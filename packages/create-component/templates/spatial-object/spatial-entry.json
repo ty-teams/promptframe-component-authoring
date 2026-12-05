@@ -1,0 +1,15 @@
+{
+  "contractVersion": "promptframe-spatial-component-entry/v1",
+  "kind": "scene_object",
+  "anchors": ["base", "face"],
+  "object": {
+    "geometry": [
+      {"kind": "box", "center": [0, 0.85, 0], "size": [1.25, 1.7, 0.82], "color": "#31767f"},
+      {"kind": "box", "center": [0.14, 1.1, 0.53], "size": [0.59, 0.5, 0.26], "color": "#e1a65c"}
+    ],
+    "anchors": [
+      {"name": "base", "position": [0, 0, 0]},
+      {"name": "face", "position": [0.14, 1.1, 0.66]}
+    ]
+  }
+}

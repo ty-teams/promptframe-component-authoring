@@ -1,0 +1,15 @@
+{
+  "contractVersion": "promptframe-spatial-component-entry/v1",
+  "kind": "motion",
+  "motion": {
+    "target": "object",
+    "keyframes": [
+      {"at": 0, "offset": [0, 0, 0], "rotationDegrees": [0, 0, 0]},
+      {"at": 0.18, "offset": [0, 0, 0], "rotationDegrees": [0, 0, 0]},
+      {"at": 0.52, "offset": [0, 0, 0], "rotationDegrees": [34, 0, 0]},
+      {"at": 0.78, "offset": [0, 0, 0], "rotationDegrees": [90, 0, 0]},
+      {"at": 1, "offset": [0, 0, 0], "rotationDegrees": [90, 0, 0]}
+    ],
+    "events": [{"id": "contact", "at": 0.78, "kind": "contact"}]
+  }
+}

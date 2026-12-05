@@ -1,0 +1,13 @@
+{
+  "contractVersion": "promptframe-spatial-component-entry/v1",
+  "kind": "motion",
+  "motion": {
+    "target": "camera",
+    "keyframes": [
+      {"at": 0, "azimuthDegrees": 0, "elevation": 1, "radius": 4.5},
+      {"at": 0.5, "azimuthDegrees": 45, "elevation": 1.35, "radius": 4.7},
+      {"at": 1, "azimuthDegrees": 90, "elevation": 1.1, "radius": 4.5}
+    ],
+    "events": []
+  }
+}

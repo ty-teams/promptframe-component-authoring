@@ -4,21 +4,35 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {canonicalizePromptFramePolicy, SPATIAL_COMPONENT_ENTRY_VERSION} from '@promptframe/contracts';
+import {canonicalizePromptFramePolicy, spatialComponentEntrySchema} from '@promptframe/contracts';
+
+const spatialTemplates = {
+  scene_object: {name: 'spatial-object', layer: 'element', category: 'shape', componentType: 'contained_widget', hint: 'spatial object with anchors'},
+  frame_effect: {name: 'spatial-effect', layer: 'motion', category: 'effect', componentType: 'overlay', hint: 'split-view effect'},
+  scene_transition: {name: 'spatial-transition', layer: 'motion', category: 'effect', componentType: 'transition_effect', hint: 'two-input spatial transition'},
+  motion: {name: 'spatial-motion', layer: 'motion', category: 'motion', componentType: 'contained_widget', hint: 'object motion with a contact event'},
+};
 
 const targetArg = process.argv[2];
 if (!targetArg || targetArg === '--help' || targetArg === '-h') {
   console.log('Usage: npm create promptframe-component <component-dir> [--name sales-funnel] [--display-name "Sales Funnel"] [--force]');
   console.log('       npm create promptframe-component <workspace-dir> --workspace --component image-particle-remotion [--component-path components/image-particle-remotion] [--id @marketplace/image-particle-remotion]');
-  console.log('       Add --spatial-entry scene_transition to start with a two-input spatial wipe.');
-  console.log('       Add --spatial-entry frame_effect to start with a split-view effect.');
+  console.log('       Add --spatial-entry scene_object|frame_effect|scene_transition|motion to select a spatial starter.');
+  console.log('       Use --spatial-entry motion --motion-target camera for an orbit track.');
   process.exit(targetArg ? 0 : 1);
 }
 
 const argv = process.argv.slice(3);
 const spatialEntry = valueAfter(argv, '--spatial-entry');
-if (hasFlag(argv, '--spatial-entry') && spatialEntry !== 'scene_transition' && spatialEntry !== 'frame_effect') {
-  console.error('create.spatial_entry_invalid: expected scene_transition or frame_effect');
+const spatialTemplate = spatialEntry && Object.hasOwn(spatialTemplates, spatialEntry)
+  ? spatialTemplates[spatialEntry as keyof typeof spatialTemplates] : undefined;
+if (hasFlag(argv, '--spatial-entry') && !spatialTemplate) {
+  console.error(`create.spatial_entry_invalid: expected ${Object.keys(spatialTemplates).join(', ')}`);
+  process.exit(1);
+}
+const motionTarget = valueAfter(argv, '--motion-target');
+if (hasFlag(argv, '--motion-target') && (spatialEntry !== 'motion' || (motionTarget !== 'object' && motionTarget !== 'camera'))) {
+  console.error('create.motion_target_invalid: choose object or camera with --spatial-entry motion');
   process.exit(1);
 }
 const targetDir = resolve(targetArg);
@@ -33,9 +47,7 @@ const displayName = valueAfter(argv, '--display-name') ?? toTitle(componentName)
 const description = valueAfter(argv, '--description') ?? `${displayName} PromptFrame component`;
 const packageRoot = dirname(fileURLToPath(import.meta.url));
 const templateDir = resolve(packageRoot, '../templates/react-remotion');
-const overlayName = spatialEntry === 'scene_transition' ? 'spatial-transition'
-  : spatialEntry === 'frame_effect' ? 'spatial-effect' : undefined;
-const overlayDir = overlayName && resolve(packageRoot, '../templates', overlayName);
+const overlayDir = spatialTemplate && resolve(packageRoot, '../templates', spatialTemplate.name);
 const createPackageJson = readJsonObject(resolve(packageRoot, '../package.json'));
 const createPackageVersion = typeof createPackageJson?.version === 'string' ? createPackageJson.version : '0.0.0';
 
@@ -86,26 +98,31 @@ function createWorkspace(root: string, argv: string[]): void {
 
 function scaffoldComponent(componentDir: string, replacements: Record<string, string>, options?: {skipEntries?: Set<string>}) {
   copyTemplate(templateDir, componentDir, replacements, options);
-  if (overlayDir) {
-    copyTemplate(overlayDir, componentDir, replacements);
+  if (overlayDir && spatialTemplate) {
+    const entryFile = motionTarget === 'camera' ? 'camera-entry.json' : 'spatial-entry.json';
+    const entry = spatialComponentEntrySchema.parse(readJsonObject(join(overlayDir, entryFile)));
+    copyTemplate(overlayDir, componentDir, replacements, {skipEntries: new Set(['spatial-entry.json', 'camera-entry.json'])});
     const manifestPath = join(componentDir, 'manifest.json');
     const manifest = readJsonObject(manifestPath)!;
-    manifest.layer = 'motion';
-    manifest.category = 'effect';
-    if (spatialEntry === 'scene_transition') {
-      manifest.componentType = 'transition_effect';
-      manifest.capabilityHints = ['two-input spatial transition'];
-      manifest.spatialEntry = {contractVersion: SPATIAL_COMPONENT_ENTRY_VERSION, kind: spatialEntry};
-    } else {
-      manifest.componentType = 'overlay';
-      manifest.capabilityHints = ['split-view effect'];
-      manifest.spatialEntry = {contractVersion: SPATIAL_COMPONENT_ENTRY_VERSION, kind: spatialEntry, views: ['left', 'right']};
+    manifest.layer = spatialTemplate.layer;
+    manifest.category = spatialTemplate.category;
+    manifest.componentType = spatialTemplate.componentType;
+    manifest.capabilityHints = [motionTarget === 'camera' ? 'camera orbit around a named target' : spatialTemplate.hint];
+    manifest.spatialEntry = entry;
+    if (entry.kind === 'scene_object') {
+      const packageJsonPath = join(componentDir, 'package.json');
+      const packageJson = readJsonObject(packageJsonPath)!;
+      const threeVersion = '0.184.0';
+      packageJson.dependencies = {...packageJson.dependencies as object, three: threeVersion};
+      packageJson.devDependencies = {...packageJson.devDependencies as object, '@types/three': '0.184.1'};
+      manifest.dependencies = {three: threeVersion};
+      writeFileSync(packageJsonPath, `${JSON.stringify(packageJson, null, 2)}\n`, 'utf8');
     }
     writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
   }
   writeScaffoldMetadata(templateDir, componentDir, {
     createdByVersion: createPackageVersion,
-    templateName: overlayName ?? 'react-remotion',
+    templateName: spatialTemplate?.name ?? 'react-remotion',
   }, overlayDir);
 }
 

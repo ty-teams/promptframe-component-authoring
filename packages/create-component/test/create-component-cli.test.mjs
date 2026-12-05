@@ -87,7 +87,7 @@ test('create CLI honors explicit component name independently of target director
   }
 });
 
-test('spatial transition uses a role-specific template for both standalone and workspace projects', async () => {
+test('spatial entries use role-specific templates in standalone and multi-entry projects', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'promptframe-create-spatial-'));
   try {
     const invalid = path.join(dir, 'invalid');
@@ -123,8 +123,28 @@ test('spatial transition uses a role-specific template for both standalone and w
     const effectMetadata = JSON.parse(await readFile(path.join(split, '.promptframe/scaffold.json'), 'utf8'));
     assert.equal(effectMetadata.templateName, 'spatial-effect');
     assert.notEqual(effectMetadata.templateDigest, digests[0]);
+
+    await execFileAsync('node', [cliPath, workspace, '--workspace', '--component', 'solid', '--spatial-entry', 'scene_object']);
+    const object = path.join(workspace, 'components/solid');
+    const objectManifest = componentManifestSchema.parse(JSON.parse(await readFile(path.join(object, 'manifest.json'), 'utf8')));
+    assert.equal(objectManifest.spatialEntry.kind, 'scene_object');
+    assert.deepEqual(objectManifest.spatialEntry.anchors, ['base', 'face']);
+    assert.equal(objectManifest.dependencies.three, '0.184.0');
+    await assert.rejects(access(path.join(object, 'spatial-entry.json')));
+
+    await execFileAsync('node', [cliPath, workspace, '--workspace', '--component', 'tip', '--spatial-entry', 'motion']);
+    const motion = path.join(workspace, 'components/tip');
+    const motionManifest = componentManifestSchema.parse(JSON.parse(await readFile(path.join(motion, 'manifest.json'), 'utf8')));
+    assert.equal(motionManifest.spatialEntry.motion.target, 'object');
+    assert.equal(motionManifest.spatialEntry.motion.events[0].id, 'contact');
     const workspaceManifest = JSON.parse(await readFile(path.join(workspace, 'promptframe-workspace.json'), 'utf8'));
-    assert.equal(workspaceManifest.components.length, 2);
+    assert.equal(workspaceManifest.components.length, 4);
+
+    const orbit = path.join(dir, 'orbit');
+    await execFileAsync('node', [cliPath, orbit, '--spatial-entry', 'motion', '--motion-target', 'camera']);
+    const cameraManifest = componentManifestSchema.parse(JSON.parse(await readFile(path.join(orbit, 'manifest.json'), 'utf8')));
+    assert.equal(cameraManifest.spatialEntry.motion.target, 'camera');
+    await assert.rejects(access(path.join(orbit, 'camera-entry.json')));
   } finally {
     await rm(dir, {recursive: true, force: true});
   }

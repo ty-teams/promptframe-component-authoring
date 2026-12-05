@@ -3,7 +3,10 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   SPATIAL_COMPONENT_ENTRY_VERSION,
+  bindSpatialMotion,
   componentManifestSchema,
+  sampleSpatialMotion,
+  spatialMotionDefinitionSchema,
 } from '../dist/index.js';
 
 const legacyManifest = JSON.parse(readFileSync(
@@ -14,13 +17,26 @@ const legacyManifest = JSON.parse(readFileSync(
   .replaceAll('__DISPLAY_NAME__', 'Test Component')
   .replaceAll('__DESCRIPTION__', 'A component for manifest validation.'));
 
+const object = {
+  geometry: [{kind: 'box', center: [0, 0.5, 0], size: [0.5, 1, 0.25], color: '#103050'}],
+  anchors: [{name: 'origin', position: [0, 0, 0]}, {name: 'contact', position: [0, 1, 0]}],
+};
+const orbit = {
+  target: 'camera',
+  keyframes: [
+    {at: 0, azimuthDegrees: 0, elevation: 1, radius: 4},
+    {at: 1, azimuthDegrees: 60, elevation: 1, radius: 4},
+  ],
+  events: [],
+};
+
 test('manifest retains one precise spatial role and leaves legacy entries unchanged', () => {
   assert.equal(Object.hasOwn(componentManifestSchema.parse(legacyManifest), 'spatialEntry'), false);
   const entries = [
-    { kind: 'scene_object', anchors: ['origin', 'contact'] },
+    { kind: 'scene_object', anchors: ['origin', 'contact'], object },
     { kind: 'frame_effect', views: ['left', 'right'] },
     { kind: 'scene_transition' },
-    { kind: 'motion', target: 'camera' },
+    { kind: 'motion', motion: orbit },
   ];
   for (const entry of entries) {
     const spatialEntry = { contractVersion: SPATIAL_COMPONENT_ENTRY_VERSION, ...entry };
@@ -31,15 +47,44 @@ test('manifest retains one precise spatial role and leaves legacy entries unchan
 test('manifest rejects incomplete inputs, duplicate names, wrong versions and claims outside the declared role', () => {
   const entries = [
     { kind: 'scene_object', anchors: [] },
-    { kind: 'scene_object', anchors: ['origin'], views: ['source'] },
+    { kind: 'scene_object', anchors: ['origin'], object },
+    { kind: 'scene_object', anchors: ['origin', 'contact'], object, views: ['source'] },
+    { kind: 'scene_object', anchors: ['origin', 'contact'], object: {
+      ...object, geometry: [{kind: 'mesh', color: '#fff000', vertices: [[0,0,0],[0,0,1],[0,1,0]], triangles: [[0,1,3]]}],
+    } },
     { kind: 'frame_effect', views: ['left', 'left'] },
     { kind: 'frame_effect', views: ['../private'] },
     { kind: 'scene_transition', approved: true },
-    { kind: 'motion', target: 'scene' },
-    { kind: 'motion', target: 'camera', contractVersion: 'unrecognized-version' },
+    { kind: 'motion', motion: {...orbit, target: 'scene'} },
+    { kind: 'motion', motion: {...orbit, keyframes: orbit.keyframes.toReversed()} },
+    { kind: 'motion', motion: orbit, contractVersion: 'unrecognized-version' },
   ];
   for (const entry of entries) {
     const spatialEntry = { contractVersion: SPATIAL_COMPONENT_ENTRY_VERSION, ...entry };
     assert.equal(componentManifestSchema.safeParse({ ...legacyManifest, spatialEntry }).success, false, JSON.stringify(entry));
   }
+});
+
+test('object contact moves with its exact keyframe and preserves identity across retiming', () => {
+  const definition = spatialMotionDefinitionSchema.parse({
+    target: 'object',
+    keyframes: [
+      {at: 0, offset: [0, 0, 0], rotationDegrees: [0, 0, 0]},
+      {at: 0.8, offset: [0, 0, 0], rotationDegrees: [90, 0, 0]},
+      {at: 1, offset: [0, 0, 0], rotationDegrees: [90, 0, 0]},
+    ],
+    events: [{id: 'contact', at: 0.8, kind: 'contact'}],
+  });
+  for (const [length, frame] of [[31, 24], [61, 48]]) {
+    const bound = bindSpatialMotion(definition, 'tile-slide', length);
+    assert.equal(bound.keyframes[1].frame, frame);
+    assert.deepEqual(bound.events, [{bindingId: 'tile-slide', eventId: 'contact', kind: 'contact', frame}]);
+    assert.deepEqual(sampleSpatialMotion(bound, frame).rotationDegrees, [90,0,0]);
+    assert.ok(sampleSpatialMotion(bound, frame - 1).rotationDegrees[0] < 90);
+    assert.deepEqual(sampleSpatialMotion(bound, length + 12), sampleSpatialMotion(bound, length - 1));
+  }
+  assert.throws(() => bindSpatialMotion(definition, 'tile-slide', 2), /round to the same frame/);
+  assert.deepEqual(bindSpatialMotion(orbit, 'new-subject', 31).keyframes.at(-1), {
+    frame: 30, azimuthDegrees: 60, elevation: 1, radius: 4,
+  });
 });
