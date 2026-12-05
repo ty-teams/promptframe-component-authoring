@@ -51,15 +51,26 @@ test('authoring standard release exposes one digest-bound package cohort', async
 test('repository release metadata binds the current templates and independently selected package versions', async () => {
   const release = authoringStandardReleaseSchema.parse(JSON.parse(await readFile(new URL('../../../authoring-release.json', import.meta.url), 'utf8')));
   assert.notEqual(release.releaseId, AUTHORING_STANDARD_RELEASE_ID);
-  const template=new URL('../../create-component/templates/react-remotion/',import.meta.url),entries=[];
-  async function files(prefix=''){
-    for(const item of await readdir(new URL(prefix,template),{withFileTypes:true})){
-      const path=prefix+item.name;if(item.isDirectory())await files(path+'/');
-      else if(item.isFile())entries.push({path,sha256:createHash('sha256').update(await readFile(new URL(path,template))).digest('hex')});
+  const templates = new URL('../../create-component/templates/', import.meta.url);
+  async function mergeFiles(template, entries, prefix = '') {
+    for (const item of await readdir(new URL(prefix, template), {withFileTypes: true})) {
+      const path = prefix + item.name;
+      if (item.isDirectory()) await mergeFiles(template, entries, path + '/');
+      else if (item.isFile()) entries.set(path, createHash('sha256').update(await readFile(new URL(path, template))).digest('hex'));
     }
   }
-  await files();entries.sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0);
-  assert.deepEqual(release.scaffoldTemplates,[{name:'react-remotion',digest:'sha256:'+createHash('sha256').update(canonicalizePromptFramePolicy(entries)).digest('hex')}]);
+  const base = new Map();
+  await mergeFiles(new URL('react-remotion/', templates), base);
+  const names = ['react-remotion', 'spatial-object', 'spatial-effect', 'spatial-transition', 'spatial-motion'];
+  assert.deepEqual(release.scaffoldTemplates.map(template => template.name), names);
+  for (const [index, name] of names.entries()) {
+    const files = new Map(base);
+    if (name !== 'react-remotion') await mergeFiles(new URL(name + '/', templates), files);
+    const entries = [...files].map(([path, sha256]) => ({path, sha256}))
+      .sort((a,b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+    const digest = 'sha256:' + createHash('sha256').update(canonicalizePromptFramePolicy(entries)).digest('hex');
+    assert.equal(release.scaffoldTemplates[index].digest, digest, name);
+  }
 
   const packageFiles = {
     contracts: new URL('../package.json', import.meta.url),

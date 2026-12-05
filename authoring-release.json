@@ -1,7 +1,7 @@
 {
   "releaseVersion": "authoring-standard-release.v0.1.0",
-  "releaseId": "authoring-release-2026-11-29.1",
-  "releaseDigest": "sha256:cef88b97427b4743ebcfa7217c16c5e541de5f3781b7bbab15bc7a5d3aeed4f8",
+  "releaseId": "authoring-release-2026-12-06.1",
+  "releaseDigest": "sha256:8a351b5921f74a469beefc70b9210cb99eeaf5c3e8c8d666a4e3a8a648074d70",
   "contractsVersion": "promptframe-contracts.v0.1.0",
   "manifestSchemaVersion": "component-manifest.v0.1.0",
   "componentRefVersion": "component-ref.v0.1.0",
@@ -19,19 +19,19 @@
   "activePackageCohort": {
     "contracts": {
       "name": "@promptframe/contracts",
-      "version": "0.1.55"
+      "version": "0.1.56"
     },
     "componentKit": {
       "name": "@promptframe/component-kit",
-      "version": "0.1.48"
+      "version": "0.1.49"
     },
     "cli": {
       "name": "@promptframe/cli",
-      "version": "0.1.99"
+      "version": "0.1.100"
     },
     "createComponent": {
       "name": "create-promptframe-component",
-      "version": "0.1.76"
+      "version": "0.1.77"
     }
   },
   "minPackageVersions": {
@@ -41,15 +41,31 @@
     "createComponent": "0.1.47"
   },
   "recommendedAuthoringPackages": {
-    "contracts": "0.1.55",
-    "componentKit": "0.1.48",
-    "cli": "0.1.99",
-    "createComponent": "0.1.76"
+    "contracts": "0.1.56",
+    "componentKit": "0.1.49",
+    "cli": "0.1.100",
+    "createComponent": "0.1.77"
   },
   "scaffoldTemplates": [
     {
       "name": "react-remotion",
-      "digest": "sha256:2c999a41c022f859888889b49b061067376c35cb0449626216a671f0ab27dfce"
+      "digest": "sha256:ffc98278c7ed4284157dc2e56f333383adea5a809c594505c5aa4fa66efab5d0"
+    },
+    {
+      "name": "spatial-object",
+      "digest": "sha256:bde3f916f227de38fd981cbe1596e8fd3bd2ed2eedf536ba6249f41daeca07c8"
+    },
+    {
+      "name": "spatial-effect",
+      "digest": "sha256:e2be5866865e311cf214f263dcadf4588060771ecf6af1e8836578e60b203e0a"
+    },
+    {
+      "name": "spatial-transition",
+      "digest": "sha256:63f868714441e1249ee47e66c3f0937aaee782761d83760c7be7eaf44109ad16"
+    },
+    {
+      "name": "spatial-motion",
+      "digest": "sha256:6eeb3e64a9410dbc965fc9b185b5060387d77ea9391f55f9e05503c24383b5d8"
     }
   ],
   "uploadTargets": [
