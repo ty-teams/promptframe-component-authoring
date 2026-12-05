@@ -63,6 +63,10 @@ import {
   PROMPTFRAME_LAYOUT_POLICY_RULE_IDS,
   PROMPTFRAME_CONTRACTS_VERSION,
   PROMPTFRAME_PUBLIC_DEPENDENCY_POLICY,
+  SPATIAL_OBJECT_DEPTH_DIAGNOSTIC,
+  SPATIAL_OBJECT_DEPTH_MESSAGE,
+  SPATIAL_OBJECT_DEPTH_REPAIR,
+  evaluateSpatialObjectDepth,
   collectPromptFrameResourceReferences,
   validateComponentActionSlotSchemas,
   assertSelfContainedGlb,
@@ -481,6 +485,7 @@ function validate(argv: string[]): void {
   const input = resolveComponentInput(argv);
   const dir = input.dir;
   const manifest = validateComponentDirectory(dir);
+  const spatialDepth = assertSpatialObjectDepth(manifest);
   const publicResources = evaluateDirectoryPublicResources(dir);
   assertPublicResourcesAccepted(publicResources);
   const dependencyPolicy = evaluateDirectoryDependencyPolicy(dir);
@@ -507,6 +512,7 @@ function validate(argv: string[]): void {
     securityEvaluatorMode: SECURITY_EVALUATOR_MODE,
     dependencyPolicy,
     publicResources,
+    ...(spatialDepth ? {spatialDepth} : {}),
     diagnostics,
     diagnostic: diagnostic('validate.completed', 'info', 'Component manifest and public source boundaries validated.'),
   };
@@ -594,11 +600,13 @@ function buildCheckOutput(
   localReusability: ReturnType<typeof evaluateDirectoryReusability>;
   dependencyPolicy: PromptFrameDependencyPolicyReceipt;
   publicResources: PublicResourceReport;
+  spatialDepth?: ReturnType<typeof evaluateSpatialObjectDepth>;
   diagnostics: PrintableDiagnostic[];
   diagnostic: { code: string; severity: 'info' | 'warning' | 'error'; message: string };
 } {
   const dir = input.dir;
   const manifest = validateComponentDirectory(dir);
+  const spatialDepth = assertSpatialObjectDepth(manifest);
   assertAuthoringPackageFreshness(dir, target);
   const localReusability = evaluateDirectoryReusability(dir, manifest, target);
   const dependencyPolicy = evaluateDirectoryDependencyPolicy(dir);
@@ -627,6 +635,7 @@ function buildCheckOutput(
     localReusability,
     dependencyPolicy,
     publicResources,
+    ...(spatialDepth ? {spatialDepth} : {}),
     diagnostics,
     diagnostic: diagnostic('check.completed', 'info', 'Component authoring checks completed.'),
   };
@@ -1063,6 +1072,7 @@ function assertDependencyPolicyAccepted(receipt: PromptFrameDependencyPolicyRece
 function packageDirectory(componentDir: string, outArg?: string): ComponentPackageArtifact {
   const dir = resolve(componentDir);
   const manifest = validateComponentDirectory(dir);
+  assertSpatialObjectDepth(manifest);
   const publicResources = evaluateDirectoryPublicResources(dir);
   assertPublicResourcesAccepted(publicResources);
   const out = resolve(outArg ?? join(dir, '.component-packages', `${manifest.name}.zip`));
@@ -4584,6 +4594,16 @@ function packageZipForUpload(path: string, uploadTarget: AuthoringUploadTarget):
   return packageArtifactFromZip(path);
 }
 
+function assertSpatialObjectDepth(manifest: ComponentManifest) {
+  const entry = manifest.spatialEntry;
+  if (entry?.kind !== 'scene_object') return undefined;
+  const evidence = evaluateSpatialObjectDepth(entry.object);
+  if (!evidence.verified) {
+    fail(SPATIAL_OBJECT_DEPTH_MESSAGE, SPATIAL_OBJECT_DEPTH_DIAGNOSTIC, 1, SPATIAL_OBJECT_DEPTH_REPAIR);
+  }
+  return evidence;
+}
+
 function validateZipPreviewParameters(path: string): void {
   const zip = readFileSync(path);
   const layout = readZipComponentSourceLayout(zip);
@@ -4596,6 +4616,7 @@ function validateZipPreviewParameters(path: string): void {
   } catch {
     return;
   }
+  assertSpatialObjectDepth(manifest);
   const schemaEntry = readZipEntry(zip, (entryName) => layout
     ? entryName === componentSourceEntryPath(layout, manifest.entry.propsSchemaPath)
     : isComponentSourceZipEntry(entryName, manifest.entry.propsSchemaPath));

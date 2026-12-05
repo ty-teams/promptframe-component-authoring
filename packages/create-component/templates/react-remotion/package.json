@@ -16,15 +16,15 @@
     "upgrade": "promptframe upgrade ."
   },
   "dependencies": {
-    "@promptframe/component-kit": "0.1.49",
-    "@promptframe/contracts": "0.1.56",
+    "@promptframe/component-kit": "0.1.50",
+    "@promptframe/contracts": "0.1.57",
     "react": "19.2.5",
     "react-dom": "19.2.5",
     "remotion": "4.0.487",
     "zod": "^3.24.0"
   },
   "devDependencies": {
-    "@promptframe/cli": "0.1.100",
+    "@promptframe/cli": "0.1.101",
     "@remotion/player": "4.0.487",
     "@eslint/js": "^10.0.1",
     "@types/react": "^19.0.0",

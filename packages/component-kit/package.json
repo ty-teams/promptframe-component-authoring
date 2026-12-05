@@ -1,6 +1,6 @@
 {
   "name": "@promptframe/component-kit",
-  "version": "0.1.49",
+  "version": "0.1.50",
   "license": "MIT AND OFL-1.1",
   "type": "module",
   "sideEffects": false,
@@ -70,7 +70,7 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@promptframe/contracts": "0.1.56"
+    "@promptframe/contracts": "0.1.57"
   },
   "peerDependencies": {
     "react": "^19.0.0",

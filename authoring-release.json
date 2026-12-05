@@ -1,7 +1,7 @@
 {
   "releaseVersion": "authoring-standard-release.v0.1.0",
-  "releaseId": "authoring-release-2026-12-06.1",
-  "releaseDigest": "sha256:8a351b5921f74a469beefc70b9210cb99eeaf5c3e8c8d666a4e3a8a648074d70",
+  "releaseId": "authoring-release-2026-12-06.2",
+  "releaseDigest": "sha256:d64155a2fc13e76d011652201abe2dc164e716672b4393d2d4e3e964579439c6",
   "contractsVersion": "promptframe-contracts.v0.1.0",
   "manifestSchemaVersion": "component-manifest.v0.1.0",
   "componentRefVersion": "component-ref.v0.1.0",
@@ -19,19 +19,19 @@
   "activePackageCohort": {
     "contracts": {
       "name": "@promptframe/contracts",
-      "version": "0.1.56"
+      "version": "0.1.57"
     },
     "componentKit": {
       "name": "@promptframe/component-kit",
-      "version": "0.1.49"
+      "version": "0.1.50"
     },
     "cli": {
       "name": "@promptframe/cli",
-      "version": "0.1.100"
+      "version": "0.1.101"
     },
     "createComponent": {
       "name": "create-promptframe-component",
-      "version": "0.1.77"
+      "version": "0.1.78"
     }
   },
   "minPackageVersions": {
@@ -41,31 +41,31 @@
     "createComponent": "0.1.47"
   },
   "recommendedAuthoringPackages": {
-    "contracts": "0.1.56",
-    "componentKit": "0.1.49",
-    "cli": "0.1.100",
-    "createComponent": "0.1.77"
+    "contracts": "0.1.57",
+    "componentKit": "0.1.50",
+    "cli": "0.1.101",
+    "createComponent": "0.1.78"
   },
   "scaffoldTemplates": [
     {
       "name": "react-remotion",
-      "digest": "sha256:ffc98278c7ed4284157dc2e56f333383adea5a809c594505c5aa4fa66efab5d0"
+      "digest": "sha256:35083e0962b7b15e6eb4858af75a0d55e88143629d57e93d25c8a6b64e9b5d3e"
     },
     {
       "name": "spatial-object",
-      "digest": "sha256:bde3f916f227de38fd981cbe1596e8fd3bd2ed2eedf536ba6249f41daeca07c8"
+      "digest": "sha256:4160858424a1b3b73127587bb62ec924a6c3d87dedf3342166f74c92aff69c11"
     },
     {
       "name": "spatial-effect",
-      "digest": "sha256:e2be5866865e311cf214f263dcadf4588060771ecf6af1e8836578e60b203e0a"
+      "digest": "sha256:967d7784596d6b954fefe88f2b08b9eabd61cf05c9e65dd291d311735af358e1"
     },
     {
       "name": "spatial-transition",
-      "digest": "sha256:63f868714441e1249ee47e66c3f0937aaee782761d83760c7be7eaf44109ad16"
+      "digest": "sha256:d4da884c43fc3535cf9215b755ba84d3edc3ba4709b395dd11d1ada2a5d53505"
     },
     {
       "name": "spatial-motion",
-      "digest": "sha256:6eeb3e64a9410dbc965fc9b185b5060387d77ea9391f55f9e05503c24383b5d8"
+      "digest": "sha256:b1261299924e6dce8e7a52ff7d395a812e9fc5b7b91d874e5fae05111ecbe975"
     }
   ],
   "uploadTargets": [

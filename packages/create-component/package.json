@@ -1,6 +1,6 @@
 {
   "name": "create-promptframe-component",
-  "version": "0.1.77",
+  "version": "0.1.78",
   "license": "MIT",
   "type": "module",
   "files": [
@@ -45,7 +45,7 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@promptframe/contracts": "0.1.56"
+    "@promptframe/contracts": "0.1.57"
   },
   "devDependencies": {
     "@types/node": "^24.12.4",
