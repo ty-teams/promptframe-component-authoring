@@ -5,7 +5,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import test from 'node:test';
-import { evaluatePromptFrameDependencyPolicy, PROMPTFRAME_COMPONENT_RUNTIME_GENERATION } from '../../contracts/dist/index.js';
+import {
+  componentManifestSchema,
+  evaluatePromptFrameDependencyPolicy,
+  PROMPTFRAME_COMPONENT_RUNTIME_GENERATION,
+  SPATIAL_COMPONENT_ENTRY_VERSION,
+} from '../../contracts/dist/index.js';
 // The independently versioned scaffold uses its own current template, while a
 // reused CLI keeps the release metadata it was actually published with.
 const PROMPTFRAME_AUTHORING_STANDARD_RELEASE = JSON.parse(await readFile(new URL('../../../authoring-release.json', import.meta.url), 'utf8'));
@@ -79,6 +84,37 @@ test('create CLI honors explicit component name independently of target director
     assert.match(scaffold.createdAt, /^\d{4}-\d{2}-\d{2}T/);
   } finally {
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('spatial transition uses a role-specific template for both standalone and workspace projects', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'promptframe-create-spatial-'));
+  try {
+    const invalid = path.join(dir, 'invalid');
+    await assert.rejects(execFileAsync('node', [cliPath, invalid, '--spatial-entry', 'unavailable']));
+    await assert.rejects(access(invalid));
+
+    const standalone = path.join(dir, 'standalone');
+    const workspace = path.join(dir, 'workspace');
+    await execFileAsync('node', [cliPath, standalone, '--spatial-entry', 'scene_transition']);
+    await execFileAsync('node', [cliPath, workspace, '--workspace', '--component', 'wipe', '--spatial-entry', 'scene_transition']);
+    const workspaceComponent = path.join(workspace, 'components/wipe');
+    const digests = [];
+    for (const component of [standalone, workspaceComponent]) {
+      const manifest = componentManifestSchema.parse(JSON.parse(await readFile(path.join(component, 'manifest.json'), 'utf8')));
+      assert.deepEqual(manifest.spatialEntry, {
+        contractVersion: SPATIAL_COMPONENT_ENTRY_VERSION, kind: 'scene_transition',
+      });
+      const preview = JSON.parse(await readFile(path.join(component, 'src/preview-props.json'), 'utf8'));
+      assert.deepEqual(preview.props, {curve: 1});
+      const metadata = JSON.parse(await readFile(path.join(component, '.promptframe/scaffold.json'), 'utf8'));
+      assert.equal(metadata.templateName, 'spatial-transition');
+      assert.match(metadata.templateDigest, /^sha256:[a-f0-9]{64}$/);
+      digests.push(metadata.templateDigest);
+    }
+    assert.equal(digests[0], digests[1]);
+  } finally {
+    await rm(dir, {recursive: true, force: true});
   }
 });
 

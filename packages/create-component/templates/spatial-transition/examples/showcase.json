@@ -1,0 +1,7 @@
+{
+  "defaultFrames": [0, 15, 30, 45, 67, 89],
+  "presets": [
+    {"id": "ease-in", "label": "Ease in", "propsOverride": {"curve": 2}},
+    {"id": "ease-out", "label": "Ease out", "propsOverride": {"curve": 0.5}}
+  ]
+}

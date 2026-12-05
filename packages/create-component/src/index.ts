@@ -4,16 +4,22 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {canonicalizePromptFramePolicy} from '@promptframe/contracts';
+import {canonicalizePromptFramePolicy, SPATIAL_COMPONENT_ENTRY_VERSION} from '@promptframe/contracts';
 
 const targetArg = process.argv[2];
 if (!targetArg || targetArg === '--help' || targetArg === '-h') {
   console.log('Usage: npm create promptframe-component <component-dir> [--name sales-funnel] [--display-name "Sales Funnel"] [--force]');
   console.log('       npm create promptframe-component <workspace-dir> --workspace --component image-particle-remotion [--component-path components/image-particle-remotion] [--id @marketplace/image-particle-remotion]');
+  console.log('       Add --spatial-entry scene_transition to start with a two-input spatial wipe.');
   process.exit(targetArg ? 0 : 1);
 }
 
 const argv = process.argv.slice(3);
+const spatialEntry = valueAfter(argv, '--spatial-entry');
+if (hasFlag(argv, '--spatial-entry') && spatialEntry !== 'scene_transition') {
+  console.error('create.spatial_entry_invalid: expected scene_transition');
+  process.exit(1);
+}
 const targetDir = resolve(targetArg);
 const isWorkspaceMode = hasFlag(argv, '--workspace');
 if (!isWorkspaceMode && existsSync(targetDir) && readdirSync(targetDir).length > 0 && !hasFlag(argv, '--force')) {
@@ -26,27 +32,25 @@ const displayName = valueAfter(argv, '--display-name') ?? toTitle(componentName)
 const description = valueAfter(argv, '--description') ?? `${displayName} PromptFrame component`;
 const packageRoot = dirname(fileURLToPath(import.meta.url));
 const templateDir = resolve(packageRoot, '../templates/react-remotion');
+const overlayDir = spatialEntry === 'scene_transition'
+  ? resolve(packageRoot, '../templates/spatial-transition')
+  : undefined;
 const createPackageJson = readJsonObject(resolve(packageRoot, '../package.json'));
 const createPackageVersion = typeof createPackageJson?.version === 'string' ? createPackageJson.version : '0.0.0';
 
 if (isWorkspaceMode) {
-  createWorkspace(targetDir, argv, templateDir);
+  createWorkspace(targetDir, argv);
 } else {
-  copyTemplate(templateDir, targetDir, {
+  scaffoldComponent(targetDir, {
     __COMPONENT_NAME__: componentName,
     __DISPLAY_NAME__: displayName,
     __DESCRIPTION__: description,
   });
-  writeScaffoldMetadata(templateDir, targetDir, {
-    createdByVersion: createPackageVersion,
-    templateName: 'react-remotion',
-  });
-
   console.log(`Created PromptFrame component at ${targetDir}`);
   console.log('Next steps: npm install && npm run validate');
 }
 
-function createWorkspace(root: string, argv: string[], templateDir: string): void {
+function createWorkspace(root: string, argv: string[]): void {
   const workspaceRootName = toKebabName(valueAfter(argv, '--workspace-name') ?? basename(root));
   const workspaceComponentName = toKebabName(valueAfter(argv, '--component') ?? valueAfter(argv, '--name') ?? 'promptframe-component');
   const workspaceDisplayName = valueAfter(argv, '--display-name') ?? toTitle(workspaceComponentName);
@@ -62,15 +66,11 @@ function createWorkspace(root: string, argv: string[], templateDir: string): voi
     componentDir,
     force,
   });
-  copyTemplate(templateDir, componentDir, {
+  scaffoldComponent(componentDir, {
     __COMPONENT_NAME__: workspaceComponentName,
     __DISPLAY_NAME__: workspaceDisplayName,
     __DESCRIPTION__: workspaceDescription,
-  }, { skipEntries: new Set(['.github']) });
-  writeScaffoldMetadata(templateDir, componentDir, {
-    createdByVersion: createPackageVersion,
-    templateName: 'react-remotion',
-  });
+  }, {skipEntries: new Set(['.github'])});
   writeWorkspaceRootFiles(root, {
     workspaceRootName,
     componentId,
@@ -81,6 +81,25 @@ function createWorkspace(root: string, argv: string[], templateDir: string): voi
   console.log(`Created PromptFrame component workspace at ${root}`);
   console.log(`Component: ${componentId} -> ${componentPath}`);
   console.log('Next steps: pnpm install && pnpm run check');
+}
+
+function scaffoldComponent(componentDir: string, replacements: Record<string, string>, options?: {skipEntries?: Set<string>}) {
+  copyTemplate(templateDir, componentDir, replacements, options);
+  if (overlayDir) {
+    copyTemplate(overlayDir, componentDir, replacements);
+    const manifestPath = join(componentDir, 'manifest.json');
+    const manifest = readJsonObject(manifestPath)!;
+    manifest.layer = 'motion';
+    manifest.category = 'effect';
+    manifest.componentType = 'transition_effect';
+    manifest.capabilityHints = ['two-input spatial transition'];
+    manifest.spatialEntry = {contractVersion: SPATIAL_COMPONENT_ENTRY_VERSION, kind: 'scene_transition'};
+    writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+  }
+  writeScaffoldMetadata(templateDir, componentDir, {
+    createdByVersion: createPackageVersion,
+    templateName: overlayDir ? 'spatial-transition' : 'react-remotion',
+  }, overlayDir);
 }
 
 function writeWorkspaceRootFiles(root: string, options: {
@@ -228,7 +247,7 @@ function writeComponentManifestId(componentDir: string, componentId: string): vo
 function writeScaffoldMetadata(templateDir: string, componentDir: string, input: {
   createdByVersion: string;
   templateName: string;
-}): void {
+}, overlayDir?: string): void {
   const metadataDir = join(componentDir, '.promptframe');
   mkdirSync(metadataDir, { recursive: true });
   writeFileSync(join(metadataDir, 'scaffold.json'), `${JSON.stringify({
@@ -236,14 +255,20 @@ function writeScaffoldMetadata(templateDir: string, componentDir: string, input:
     createdByPackage: 'create-promptframe-component',
     createdByVersion: input.createdByVersion,
     templateName: input.templateName,
-    templateDigest: hashTemplateDirectory(templateDir),
+    templateDigest: hashTemplateDirectory(templateDir, overlayDir),
     createdAt: new Date().toISOString(),
   }, null, 2)}\n`, 'utf8');
 }
 
-function hashTemplateDirectory(root: string): string {
-  const entries=listTemplateFiles(root).map(relativePath=>({path:relativePath,
-    sha256:createHash('sha256').update(readFileSync(join(root,relativePath))).digest('hex')}));
+function hashTemplateDirectory(root: string, overlayDir?: string): string {
+  const roots = new Map(listTemplateFiles(root).map(relativePath => [relativePath, root]));
+  if (overlayDir) {
+    for (const relativePath of listTemplateFiles(overlayDir)) roots.set(relativePath, overlayDir);
+  }
+  const entries = [...roots].map(([relativePath, sourceRoot]) => ({
+    path: relativePath,
+    sha256: createHash('sha256').update(readFileSync(join(sourceRoot, relativePath))).digest('hex'),
+  }));
   entries.sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0);
   return `sha256:${createHash('sha256').update(canonicalizePromptFramePolicy(entries)).digest('hex')}`;
 }
