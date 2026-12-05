@@ -5,6 +5,8 @@ import {componentContentSlotsSchema} from './content-slots.js';
 export * from './content-slots.js';
 import {componentActionSlotsSchema} from './action-slots.js';
 export * from './action-slots.js';
+import {spatialComponentEntrySchema} from './spatial-entry.js';
+export * from './spatial-entry.js';
 export {PROMPTFRAME_COMPONENT_RUNTIME_GENERATION, componentRuntimeGenerationIdSchema, resolveComponentRuntimeGeneration} from './runtime-generation.js';
 export * from './style-intent.js';
 import { createPromptFramePublicSecurityPolicyDigest } from './security-policy-fingerprint.js';
@@ -1555,6 +1557,7 @@ export const componentManifestSchema = z
     runtimeGeneration: componentRuntimeGenerationIdSchema.optional(),
     contentSlots: componentContentSlotsSchema.optional(),
     actionSlots: componentActionSlotsSchema.optional(),
+    spatialEntry: spatialComponentEntrySchema.optional(),
     id: componentIdSchema,
     name: componentNameSchema,
     displayName: nonEmptyStringSchema.max(80),
