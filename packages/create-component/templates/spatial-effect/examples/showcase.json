@@ -1,0 +1,7 @@
+{
+  "defaultFrames": [0, 15, 30, 45, 67, 89],
+  "presets": [
+    {"id": "narrow-left", "label": "Narrow left", "propsOverride": {"divider": 0.25}},
+    {"id": "wide-left", "label": "Wide left", "propsOverride": {"divider": 0.75}}
+  ]
+}

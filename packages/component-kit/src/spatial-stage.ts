@@ -39,3 +39,11 @@ export type SpatialTransitionFrame = {
   /** The host copies the matching output synchronously. Its author retains ownership. */
   readonly present: (image: ImageBitmap) => void;
 };
+
+export type SpatialEffectFrame = {
+  readonly frame: number;
+  /** View slots use the names declared by this entry. */
+  readonly views: Readonly<Partial<Record<string, SpatialColorSample>>>;
+  /** The host copies the matching output synchronously. Its author retains ownership. */
+  readonly present: (image: ImageBitmap) => void;
+};

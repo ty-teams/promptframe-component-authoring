@@ -11,13 +11,14 @@ if (!targetArg || targetArg === '--help' || targetArg === '-h') {
   console.log('Usage: npm create promptframe-component <component-dir> [--name sales-funnel] [--display-name "Sales Funnel"] [--force]');
   console.log('       npm create promptframe-component <workspace-dir> --workspace --component image-particle-remotion [--component-path components/image-particle-remotion] [--id @marketplace/image-particle-remotion]');
   console.log('       Add --spatial-entry scene_transition to start with a two-input spatial wipe.');
+  console.log('       Add --spatial-entry frame_effect to start with a split-view effect.');
   process.exit(targetArg ? 0 : 1);
 }
 
 const argv = process.argv.slice(3);
 const spatialEntry = valueAfter(argv, '--spatial-entry');
-if (hasFlag(argv, '--spatial-entry') && spatialEntry !== 'scene_transition') {
-  console.error('create.spatial_entry_invalid: expected scene_transition');
+if (hasFlag(argv, '--spatial-entry') && spatialEntry !== 'scene_transition' && spatialEntry !== 'frame_effect') {
+  console.error('create.spatial_entry_invalid: expected scene_transition or frame_effect');
   process.exit(1);
 }
 const targetDir = resolve(targetArg);
@@ -32,9 +33,9 @@ const displayName = valueAfter(argv, '--display-name') ?? toTitle(componentName)
 const description = valueAfter(argv, '--description') ?? `${displayName} PromptFrame component`;
 const packageRoot = dirname(fileURLToPath(import.meta.url));
 const templateDir = resolve(packageRoot, '../templates/react-remotion');
-const overlayDir = spatialEntry === 'scene_transition'
-  ? resolve(packageRoot, '../templates/spatial-transition')
-  : undefined;
+const overlayName = spatialEntry === 'scene_transition' ? 'spatial-transition'
+  : spatialEntry === 'frame_effect' ? 'spatial-effect' : undefined;
+const overlayDir = overlayName && resolve(packageRoot, '../templates', overlayName);
 const createPackageJson = readJsonObject(resolve(packageRoot, '../package.json'));
 const createPackageVersion = typeof createPackageJson?.version === 'string' ? createPackageJson.version : '0.0.0';
 
@@ -91,14 +92,20 @@ function scaffoldComponent(componentDir: string, replacements: Record<string, st
     const manifest = readJsonObject(manifestPath)!;
     manifest.layer = 'motion';
     manifest.category = 'effect';
-    manifest.componentType = 'transition_effect';
-    manifest.capabilityHints = ['two-input spatial transition'];
-    manifest.spatialEntry = {contractVersion: SPATIAL_COMPONENT_ENTRY_VERSION, kind: 'scene_transition'};
+    if (spatialEntry === 'scene_transition') {
+      manifest.componentType = 'transition_effect';
+      manifest.capabilityHints = ['two-input spatial transition'];
+      manifest.spatialEntry = {contractVersion: SPATIAL_COMPONENT_ENTRY_VERSION, kind: spatialEntry};
+    } else {
+      manifest.componentType = 'overlay';
+      manifest.capabilityHints = ['split-view effect'];
+      manifest.spatialEntry = {contractVersion: SPATIAL_COMPONENT_ENTRY_VERSION, kind: spatialEntry, views: ['left', 'right']};
+    }
     writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
   }
   writeScaffoldMetadata(templateDir, componentDir, {
     createdByVersion: createPackageVersion,
-    templateName: overlayDir ? 'spatial-transition' : 'react-remotion',
+    templateName: overlayName ?? 'react-remotion',
   }, overlayDir);
 }
 

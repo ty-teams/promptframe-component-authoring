@@ -113,6 +113,18 @@ test('spatial transition uses a role-specific template for both standalone and w
       digests.push(metadata.templateDigest);
     }
     assert.equal(digests[0], digests[1]);
+
+    await execFileAsync('node', [cliPath, workspace, '--workspace', '--component', 'split', '--spatial-entry', 'frame_effect']);
+    const split = path.join(workspace, 'components/split');
+    const effectManifest = componentManifestSchema.parse(JSON.parse(await readFile(path.join(split, 'manifest.json'), 'utf8')));
+    assert.deepEqual(effectManifest.spatialEntry, {
+      contractVersion: SPATIAL_COMPONENT_ENTRY_VERSION, kind: 'frame_effect', views: ['left', 'right'],
+    });
+    const effectMetadata = JSON.parse(await readFile(path.join(split, '.promptframe/scaffold.json'), 'utf8'));
+    assert.equal(effectMetadata.templateName, 'spatial-effect');
+    assert.notEqual(effectMetadata.templateDigest, digests[0]);
+    const workspaceManifest = JSON.parse(await readFile(path.join(workspace, 'promptframe-workspace.json'), 'utf8'));
+    assert.equal(workspaceManifest.components.length, 2);
   } finally {
     await rm(dir, {recursive: true, force: true});
   }
