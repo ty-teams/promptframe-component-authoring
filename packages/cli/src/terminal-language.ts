@@ -29,7 +29,11 @@ const phrases: Record<string, readonly Phrase[]> = {
     ['Schema and preview reuse evidence observed: coverage=', '已核对 schema 与预览参数的复用证据：coverage='],
     ['. Rendered behavior must be verified separately.', '；运行效果另行验证。'],
   ],
-  'standard.completed': [['Public PromptFrame component standard fetched.', '已读取公开 PromptFrame 组件标准。']],
+  'standard.completed': [['Read the installed PromptFrame component standard.', '已读取随安装包提供的 PromptFrame 组件标准。']],
+  'standard.freshness.local': [[
+    'Local authoring standard read from the installed release. Supply --endpoint to check a platform.',
+    '已读取本地安装包的创作标准。使用 --endpoint 核对目标平台。',
+  ]],
   'doctor.completed': [['Component directory contains required authoring files.', '组件目录包含全部必需的创作文件。']],
   'doctor.required_files.missing': [['Missing required files: ', '缺少必需文件：']],
   'upgrade.mode.conflict': [['upgrade accepts either --apply or --dry-run, not both.', 'upgrade 的 --apply 与 --dry-run 不能同时使用。']],

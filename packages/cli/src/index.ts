@@ -482,7 +482,7 @@ async function standard(argv: string[]): Promise<void> {
     securityEvaluatorMode: SECURITY_EVALUATOR_MODE,
     freshness: buildFreshnessDecision(
       target,
-      diagnostic('standard.freshness.local', 'info', 'The installed release was read locally. Supply --endpoint to check a platform.'),
+      diagnostic('standard.freshness.local', 'info', 'Local authoring standard read from the installed release. Supply --endpoint to check a platform.'),
     ),
     diagnostic: diagnostic('standard.completed', 'info', 'Read the installed PromptFrame component standard.'),
   });
