@@ -28,6 +28,13 @@ export function readyBuildReference(build:ObjectValue):ObjectValue|undefined {
  return ref;
 }
 
+export function readyStatusReference(payload: ObjectValue, expectedBuildId: string): ObjectValue | undefined {
+ const build = record(payload.build);
+ const observedId = build?.buildId ?? build?.id ?? payload.buildId ?? payload.jobId;
+ if (payload.success === false || !build || observedId !== expectedBuildId) return;
+ return readyBuildReference(build);
+}
+
 /** Observe a single already accepted build. It never uploads, recovers or rebuilds. */
 export async function waitForOriginalBuild(input:{
  buildId:string;timeoutMs:number;read(signal:AbortSignal):Promise<ObjectValue>;signal?:AbortSignal;
@@ -61,7 +68,7 @@ export async function waitForOriginalBuild(input:{
    if(['failed','cancelled','canceled'].includes(status))return result('failed',status);
    if(record(build.securityReview)?.decision==='reject')return result('failed','security_rejected');
    if(build.previewStatus==='failed')return result('action_required','preview_failed');
-   const reference=readyBuildReference(build);if(reference)return result('ready',undefined,reference);
+   const reference=readyStatusReference(payload,input.buildId);if(reference)return result('ready',undefined,reference);
    if(!['queued','running','succeeded'].includes(status))return result('unconfirmed','build_status_unconfirmed');
    const remaining=input.timeoutMs-(now()-started);if(remaining<=0)break;
    try{await sleep(Math.min(500*2**Math.min(reads-1,4),5000,remaining),controller.signal);}catch{if(controller.signal.aborted)break;return result('unconfirmed','observation_interrupted');}

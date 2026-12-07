@@ -92,3 +92,30 @@ test('a ready private build yields the project consumption reference and preserv
   assert.equal(build.receipt.componentRef.provider,'marketplace');
  }
 });
+
+test('status and status --wait expose the identical usable project reference, leaving the build receipt intact',async t=>{
+ const env=await isolated(t);
+ const privateBuild=ready();
+ privateBuild.build.admission={targetVisibility:'project_private'};
+ privateBuild.build.receipt.componentRef={...ref,provider:'marketplace'};
+ let payload=privateBuild;
+ const s=await serve((_req,res)=>json(res,payload));t.after(s.close);
+ const args=[cli,'status',buildId,'--endpoint',s.url,'--json'];
+ const ordinary=JSON.parse((await execute(process.execPath,args,{env})).stdout);
+ const waited=JSON.parse((await execute(process.execPath,[...args,'--wait'],{env})).stdout);
+ assert.deepEqual(ordinary.componentRef,ref);
+ assert.deepEqual(waited.componentRef,ordinary.componentRef);
+ assert.deepEqual(ordinary.build,privateBuild.build);
+ assert.deepEqual(waited.build,privateBuild.build);
+ for(const build of [
+  {...privateBuild.build,status:'queued'},
+  {...privateBuild.build,status:'failed'},
+  {...privateBuild.build,buildId:'other'},
+  {...privateBuild.build,securityReview:{decision:'manual_review'}},
+ ]){
+  payload={success:true,build,componentRef:ref};
+  const output=JSON.parse((await execute(process.execPath,args,{env})).stdout);
+  assert.equal(output.componentRef,undefined);
+ }
+ assert.ok(s.requests.every(request=>request.method==='GET'&&request.path.endsWith('/'+buildId)));
+});

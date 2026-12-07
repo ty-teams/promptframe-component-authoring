@@ -47,7 +47,7 @@ import {COMPONENT_SOURCE_LAYOUT_FILE, COMPONENT_SOURCE_LAYOUT_VERSION, component
   type ComponentSourceLayout} from '@promptframe/contracts/source-layout';
 import {componentSourceImportSpecifiers,componentSourceRequestCandidates} from '@promptframe/contracts/source-layout-evaluator';
 import {reviewClip} from './review-clip.js';
-import {BuildStatusReadError,waitForOriginalBuild,type BuildWaitState} from './build-status-wait.js';
+import {BuildStatusReadError,readyStatusReference,waitForOriginalBuild,type BuildWaitState} from './build-status-wait.js';
 import { validateShowcasePreview, validateSourceShowcase } from './showcase.js';
 import {
   COMPONENT_MANIFEST_SCHEMA_VERSION,
@@ -2598,17 +2598,21 @@ async function showStatus(argv: string[]): Promise<void> {
   if (digest && (payload.success !== true || asRecord(payload.build)?.buildId !== buildId)) {
     fail('The status response did not confirm the matched build id.', 'status.source.incomplete', 2);
   }
+  const componentRef = readyStatusReference(payload, buildId);
+  const {componentRef: _unconfirmedReference, ...observedPayload} = payload;
   const output = {
-    ...payload,
+    ...observedPayload,
     ...(digest ? {buildId, sourceSha256: digest} : {}),
     command: 'status',
     endpoint,
+    ...(componentRef ? { componentRef } : {}),
     diagnostic: diagnostic('status.completed', 'info', 'Component build status fetched.'),
   };
   if (hasFlag(argv, '--json')) {
     printJson(output);
   } else {
     printBuildSummary(output);
+    if (componentRef) console.log('ComponentRef: '+JSON.stringify(componentRef));
   }
   if (hasFlag(argv, '--fail-on-build-failed')) {
     failIfBuildFailed(output);
