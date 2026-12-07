@@ -10,8 +10,8 @@ export class BuildStatusReadError extends Error{constructor(readonly status:numb
 const record=(value:unknown):ObjectValue|undefined=>value!==null&&typeof value==='object'&&!Array.isArray(value)?value as ObjectValue:undefined;
 const hash=(value:unknown)=>typeof value==='string'&&/^sha256:[a-f0-9]{64}$/u.test(value);
 
-/** Only the platform's original completed receipt supplies a usable reference. */
-export function readyBuildReference(build:ObjectValue):ObjectValue|undefined {
+/** The immutable build receipt supplies the identity; adoption supplies its usable route. */
+export function readyBuildReference(build:ObjectValue, adoption?:unknown):ObjectValue|undefined {
  const receipt=record(build.receipt),ref=record(receipt?.componentRef),security=record(build.securityReview),store=record(receipt?.objectStore);
  if(build.status!=='succeeded'||build.previewStatus!=='ready'||!receipt||!ref||store?.status!=='mirrored'
   ||security?.decision==='manual_review'||security?.decision==='reject'
@@ -21,18 +21,34 @@ export function readyBuildReference(build:ObjectValue):ObjectValue|undefined {
   ||build.componentId!==undefined&&build.componentId!==ref.id
   ||build.version!==undefined&&build.version!==ref.version)return;
  for(const field of ['sourceHash','schemaHash','bundleHash'])if(!hash(ref[field])||ref[field]!==receipt[field])return;
- // The immutable artifact receipt can use marketplace for a private build. Its
- // authorized consumption route is determined by the original admission.
+ if(adoption!==undefined){
+  const effective=record(adoption),candidate=record(effective?.componentRef);
+  if(effective?.state!=='ready'||!candidate||!['marketplace','project_private'].includes(String(candidate.provider)))return;
+  if(['id','version','sourceHash','schemaHash','bundleHash'].some(field=>candidate[field]!==ref[field]))return;
+  return {...ref,provider:candidate.provider};
+ }
+ // On an older service, only a project-private receipt or admission gives a
+ // scoped adoption route. A marketplace receipt does not prove publication.
  const visibility=record(build.admission)?.targetVisibility;
- if(visibility==='project_private'||visibility==='user_private')return {...ref,provider:'project_private'};
- return ref;
+ if(visibility==='project_private'||(visibility===undefined&&ref.provider==='project_private'))return {...ref,provider:'project_private'};
 }
 
 export function readyStatusReference(payload: ObjectValue, expectedBuildId: string): ObjectValue | undefined {
  const build = record(payload.build);
  const observedId = build?.buildId ?? build?.id ?? payload.buildId ?? payload.jobId;
  if (payload.success === false || !build || observedId !== expectedBuildId) return;
- return readyBuildReference(build);
+ return readyBuildReference(build,payload.adoption);
+}
+
+export function buildAdoptionAction(payload:ObjectValue,expectedBuildId:string):string|undefined {
+ const build=record(payload.build),adoption=record(payload.adoption);
+ if(payload.success===false||!build||(build.buildId??build.id??payload.buildId??payload.jobId)!==expectedBuildId
+  ||build.status!=='succeeded'||build.previewStatus!=='ready')return;
+ if(adoption?.state==='action_required'&&adoption.reason==='public_delivery_inactive')return 'public_delivery_inactive';
+ if(readyStatusReference(payload,expectedBuildId))return;
+ const receipt=record(build.receipt),ref=record(receipt?.componentRef);
+ if(ref&&['marketplace','project_private'].includes(String(ref.provider))
+  &&record(receipt?.objectStore)?.status==='mirrored')return 'build_adoption_unconfirmed';
 }
 
 /** Observe a single already accepted build. It never uploads, recovers or rebuilds. */
@@ -69,6 +85,7 @@ export async function waitForOriginalBuild(input:{
    if(record(build.securityReview)?.decision==='reject')return result('failed','security_rejected');
    if(build.previewStatus==='failed')return result('action_required','preview_failed');
    const reference=readyStatusReference(payload,input.buildId);if(reference)return result('ready',undefined,reference);
+   const adoptionAction=buildAdoptionAction(payload,input.buildId);if(adoptionAction)return result('action_required',adoptionAction);
    if(!['queued','running','succeeded'].includes(status))return result('unconfirmed','build_status_unconfirmed');
    const remaining=input.timeoutMs-(now()-started);if(remaining<=0)break;
    try{await sleep(Math.min(500*2**Math.min(reads-1,4),5000,remaining),controller.signal);}catch{if(controller.signal.aborted)break;return result('unconfirmed','observation_interrupted');}

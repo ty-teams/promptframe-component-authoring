@@ -83,14 +83,59 @@ test('human and JSON status retain the same relative compiler location, stage, h
  assert.deepEqual(JSON.parse(structured.stdout).build.logs,payload.build.logs);assert.equal(s.requests.length,2);
 });
 
-test('a ready private build yields the project consumption reference and preserves its original receipt',()=>{
+test('legacy receipts confirm only a project-private route and preserve the receipt',()=>{
  for(const visibility of ['project_private','user_private','public']){
   const build=ready().build;
   build.receipt.componentRef={...ref,provider:'marketplace'};
   build.admission={targetVisibility:visibility};
-  assert.deepEqual(readyBuildReference(build),{...ref,provider:visibility==='public'?'marketplace':'project_private'});
+  assert.deepEqual(readyBuildReference(build),visibility==='project_private'?ref:undefined);
   assert.equal(build.receipt.componentRef.provider,'marketplace');
  }
+});
+
+test('normal status and wait require an effective publication for the same frozen build',async t=>{
+ const env=await isolated(t);
+ const payload=structuredClone(ready());
+ const marketRef={...ref,provider:'marketplace'};
+ payload.build.admission={targetVisibility:'public'};
+ payload.build.receipt.componentRef=marketRef;
+ let responseStatus=200;
+ const s=await serve((_req,res)=>{
+  res.statusCode=responseStatus;
+  json(res,responseStatus===200?payload:{success:false,error:'Build not found'});
+ });
+ t.after(s.close);
+ const args=[cli,'status',buildId,'--endpoint',s.url,'--json'];
+ const read=async(wait=false)=>execute(process.execPath,wait?[...args,'--wait']:args,{env})
+  .then(result=>({exit:0,output:JSON.parse(result.stdout)}),error=>({exit:error.code,output:error.stdout?JSON.parse(error.stdout):{}}));
+ for(const adoption of [undefined,{state:'action_required',reason:'public_delivery_inactive'},{state:'ready',componentRef:{...marketRef,bundleHash:h('d')}}]){
+  payload.adoption=adoption;
+  const ordinary=await read(),waited=await read(true);
+  assert.equal(ordinary.output.componentRef,undefined);
+  assert.deepEqual(ordinary.output.build.receipt.componentRef,marketRef);
+  assert.equal(waited.exit,2);
+  assert.equal(waited.output.componentRef,undefined);
+  assert.equal(waited.output.wait.reason,adoption?.reason??'build_adoption_unconfirmed');
+ }
+ responseStatus=404;
+ const denied=await read();
+ assert.notEqual(denied.exit,0);
+ assert.equal(denied.output.componentRef,undefined);
+ const deniedWait=await read(true);
+ assert.equal(deniedWait.output.wait.httpStatus,404);
+ assert.equal(deniedWait.output.componentRef,undefined);
+ responseStatus=200;
+ for(const componentRef of [ref,marketRef]){
+  payload.adoption={state:'ready',componentRef};
+  for(const wait of [false,true]){
+   const result=await read(wait);
+   assert.equal(result.exit,0);
+   assert.deepEqual(result.output.componentRef,componentRef);
+   assert.deepEqual(result.output.build.receipt.componentRef,marketRef);
+  }
+ }
+ assert.equal(s.requests.length,12);
+ assert.ok(s.requests.every(request=>request.method==='GET'&&request.path.endsWith('/'+buildId)));
 });
 
 test('status and status --wait expose the identical usable project reference, leaving the build receipt intact',async t=>{

@@ -358,4 +358,4 @@ promptframe review-clip --entry src/video.tsx --composition Film --props shot.js
 promptframe review-clip --video before-export.mp4 --from-frame 120 --frames 90 --output before.mp4
 ```
 
-`status --json` 和 `status --wait --json` 在同一构建就绪后均返回可直接写入作品的顶层 `componentRef`。项目私有构建使用 `project_private`。制品回执保留构建时的身份与摘要。
+`status --json` 和 `status --wait --json` 在同一构建可采用后均返回可直接写入作品的顶层 `componentRef`。获准的私用构建使用 `project_private`。取得 `marketplace` 引用需要服务确认该构建的公开版本已生效。公开待审时可继续查询原构建号。制品回执保留构建时的身份与摘要。

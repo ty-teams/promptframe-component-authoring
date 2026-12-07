@@ -1,6 +1,6 @@
 {
   "releaseVersion": "authoring-standard-release.v0.1.0",
-  "releaseId": "authoring-release-2026-12-07.1",
+  "releaseId": "authoring-release-2026-12-07.2",
   "contractsVersion": "promptframe-contracts.v0.1.0",
   "manifestSchemaVersion": "component-manifest.v0.1.0",
   "componentRefVersion": "component-ref.v0.1.0",
@@ -26,7 +26,7 @@
     },
     "cli": {
       "name": "@promptframe/cli",
-      "version": "0.1.102"
+      "version": "0.1.103"
     },
     "createComponent": {
       "name": "create-promptframe-component",
@@ -42,7 +42,7 @@
   "recommendedAuthoringPackages": {
     "contracts": "0.1.58",
     "componentKit": "0.1.51",
-    "cli": "0.1.102",
+    "cli": "0.1.103",
     "createComponent": "0.1.79"
   },
   "scaffoldTemplates": [
@@ -91,5 +91,5 @@
       "deterministicGateMode": "fail_closed"
     }
   ],
-  "releaseDigest": "sha256:3e33ab00a2781256f37894ffee639dbdc68f36bcd20a66578dfa29e470a321f8"
+  "releaseDigest": "sha256:9c52ab90124bc236b1581e4d3eb2eb44e1e96e29eb5cbbbf5c2263477c433be3"
 }

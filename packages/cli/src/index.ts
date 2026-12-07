@@ -48,7 +48,7 @@ import {COMPONENT_SOURCE_LAYOUT_FILE, COMPONENT_SOURCE_LAYOUT_VERSION, component
 import {hasComponentCssTransition} from '@promptframe/contracts/source-safety-evaluator';
 import {componentSourceImportSpecifiers,componentSourceRequestCandidates} from '@promptframe/contracts/source-layout-evaluator';
 import {reviewClip} from './review-clip.js';
-import {BuildStatusReadError,readyStatusReference,waitForOriginalBuild,type BuildWaitState} from './build-status-wait.js';
+import {BuildStatusReadError,buildAdoptionAction,readyStatusReference,waitForOriginalBuild,type BuildWaitState} from './build-status-wait.js';
 import { validateShowcasePreview, validateSourceShowcase } from './showcase.js';
 import {
   COMPONENT_MANIFEST_SCHEMA_VERSION,
@@ -2617,10 +2617,15 @@ async function showStatus(argv: string[]): Promise<void> {
       });
       const codes:Record<BuildWaitState,string>={ready:'status.wait.ready',failed:'status.build.failed',action_required:'status.build.action_required',timed_out:'status.wait.timed_out',cancelled:'status.wait.cancelled',unconfirmed:'status.wait.unconfirmed'};
       const messages:Record<BuildWaitState,string>={ready:'The original build has a ready preview and an exact mirrored artifact receipt.',failed:'The original build failed or was cancelled. No new build was submitted.',action_required:'The original build requires explicit action. No recovery or rebuild was submitted.',timed_out:'Observation timed out. The original build may still be running; read this same build again.',cancelled:'Observation cancelled. The original build was not cancelled or changed.',unconfirmed:'The original build state is unconfirmed. Read this same build; do not repeat upload.'};
+      const message=result.reason==='public_delivery_inactive'
+        ? 'The exact build does not have active public delivery.'
+        : result.reason==='build_adoption_unconfirmed'
+          ? 'The service has not confirmed a usable component reference.'
+          : messages[result.state];
       const {componentRef:_unconfirmedReference,...observedPayload}=result.payload??{};
       const output={...observedPayload,command:'status',endpoint,buildId,wait:{state:result.state,reads:result.reads,elapsedMs:result.elapsedMs,reason:result.reason,httpStatus:result.httpStatus},
-        ...(result.componentRef?{componentRef:result.componentRef}:{}),diagnostic:diagnostic(codes[result.state],result.state==='ready'?'info':result.state==='failed'?'error':'warning',messages[result.state])};
-      if(hasFlag(argv,'--json'))printJson(output);else{printBuildSummary(output);console.log(`${codes[result.state]}: ${messages[result.state]}`);if(result.componentRef)console.log('ComponentRef: '+JSON.stringify(result.componentRef));}
+        ...(result.componentRef?{componentRef:result.componentRef}:{}),diagnostic:diagnostic(codes[result.state],result.state==='ready'?'info':result.state==='failed'?'error':'warning',message)};
+      if(hasFlag(argv,'--json'))printJson(output);else{printBuildSummary(output);console.log(`${codes[result.state]}: ${message}`);if(result.componentRef)console.log('ComponentRef: '+JSON.stringify(result.componentRef));}
       process.exitCode=result.state==='ready'?0:result.state==='failed'?1:result.state==='cancelled'?(cancelledBy==='SIGTERM'?143:130):result.state==='timed_out'?3:2;
     }finally{process.removeListener('SIGINT',interrupt);process.removeListener('SIGTERM',terminate);}
     return;
@@ -2632,6 +2637,7 @@ async function showStatus(argv: string[]): Promise<void> {
     fail('The status response did not confirm the matched build id.', 'status.source.incomplete', 2);
   }
   const componentRef = readyStatusReference(payload, buildId);
+  const adoptionAction = buildAdoptionAction(payload, buildId);
   const {componentRef: _unconfirmedReference, ...observedPayload} = payload;
   const output = {
     ...observedPayload,
@@ -2639,12 +2645,16 @@ async function showStatus(argv: string[]): Promise<void> {
     command: 'status',
     endpoint,
     ...(componentRef ? { componentRef } : {}),
-    diagnostic: diagnostic('status.completed', 'info', 'Component build status fetched.'),
+    diagnostic: adoptionAction
+      ? diagnostic('status.adoption.'+adoptionAction, 'warning',
+        adoptionAction==='public_delivery_inactive'?'The exact build does not have active public delivery.':'The service has not confirmed a usable component reference.')
+      : diagnostic('status.completed', 'info', 'Component build status fetched.'),
   };
   if (hasFlag(argv, '--json')) {
     printJson(output);
   } else {
     printBuildSummary(output);
+    if (adoptionAction) console.log(output.diagnostic.code+': '+output.diagnostic.message);
     if (componentRef) console.log('ComponentRef: '+JSON.stringify(componentRef));
   }
   if (hasFlag(argv, '--fail-on-build-failed')) {
