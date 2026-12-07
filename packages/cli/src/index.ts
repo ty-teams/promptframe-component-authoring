@@ -348,7 +348,7 @@ async function run(name: string, argv: string[]): Promise<void> {
       await accountCommand(argv);
       break;
     case 'standard':
-      standard();
+      await standard(argv);
       break;
     case 'doctor':
       doctor(argv);
@@ -434,10 +434,35 @@ async function run(name: string, argv: string[]): Promise<void> {
   }
 }
 
-function standard(): void {
+async function standard(argv: string[]): Promise<void> {
   const target = 'marketplace_authoring';
+  const localVersion = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+  const endpoint = valueAfter(argv, '--endpoint');
+  let platform: Record<string, unknown> = {status: 'offline'};
+  if (endpoint) {
+    const base = normalizeEndpoint(endpoint);
+    try {
+      const payload = await fetchJson(`${base}/components/standard`, {
+        headers: buildRemoteHeaders(base, argv, {requireAuth:false}),
+        signal: AbortSignal.timeout(5000), redirect:'error',
+      }, 'standard.freshness.fetch_failed');
+      const sourceHash = extractRemoteStandardSourceHash(payload);
+      if (sourceHash) {
+        const observation = evaluateRemoteStandardFreshness(payload, sourceHash);
+        platform = {status: 'observed', endpoint:base, standardSourceHash:sourceHash, ...observation,
+          sourcePackageLayouts: payload.sourcePackageLayouts,
+          supportedComponentTypes: payload.supportedComponentTypes};
+      } else {
+        platform = {status: 'unconfirmed', endpoint:base, code:'standard.freshness.remote_invalid'};
+      }
+    } catch {
+      platform = {status: 'unconfirmed', endpoint:base, code:'standard.freshness.fetch_failed'};
+    }
+  }
   printJson({
     command: 'standard',
+    localCliVersion: localVersion,
+    platform,
     contractsVersion: PROMPTFRAME_CONTRACTS_VERSION,
     manifestSchemaVersion: COMPONENT_MANIFEST_SCHEMA_VERSION,
     componentStandardVersion: COMPONENT_STANDARD_VERSION,
@@ -457,9 +482,9 @@ function standard(): void {
     securityEvaluatorMode: SECURITY_EVALUATOR_MODE,
     freshness: buildFreshnessDecision(
       target,
-      diagnostic('standard.freshness.current', 'info', 'Local authoring standard matches the current public release.'),
+      diagnostic('standard.freshness.local', 'info', 'The installed release was read locally. Supply --endpoint to check a platform.'),
     ),
-    diagnostic: diagnostic('standard.completed', 'info', 'Public PromptFrame component standard fetched.'),
+    diagnostic: diagnostic('standard.completed', 'info', 'Read the installed PromptFrame component standard.'),
   });
 }
 

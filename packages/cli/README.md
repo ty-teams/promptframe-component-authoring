@@ -14,6 +14,8 @@ Use it to inspect the public component standard, check component folders, valida
 
 运行 `promptframe check . --endpoint "$PROMPTFRAME_API_BASE" --json` 可比较平台标准和各包最低版本。离线 `standard` 读取本机发行资料。项目实际依赖可从包管理器和锁文件核对。
 
+`promptframe standard --json` 读取本机 CLI 版本与随包合同。加 `--endpoint <url>` 可核对目标平台的能力与最低版本，并区分建议更新和阻止上传的差额。网络不可用时仍会显示本机结果及线上未确认状态。
+
 ### 终端诊断语言
 
 语言按 `PROMPTFRAME_LANG`、`LC_ALL`、`LC_MESSAGES`、`LANG` 的顺序取首个非空值。支持 `zh`、`en` 及其地区形式（例如 `zh_CN.UTF-8`、`en-US`）；未设置、`C`、`POSIX` 或不支持的语言回退英文。

@@ -131,7 +131,8 @@ function evaluatePatternSource(
   const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.Unknown);
   for (const rule of rules) {
     const patternSourceText=rule.id==='network.remote_url'&&/\.(?:md|markdown)$/i.test(file)
-      ? source.replace(/https?:\/\/[^\s<>()"'`]+/gi,url=>{
+      ? source.replace(/(?<!!)\[[^\]\r\n]*\]\((https:\/\/github\.com\/ty-teams\/promptframe-component-authoring\/blob\/authoring-release-[0-9.-]+\/AUTHORING\.md#authoring-decisions)\)/gu,
+        match => ' '.repeat(match.length)).replace(/https?:\/\/[^\s<>()"'`]+/gi,url=>{
         const preview=url.replace(/[.,;!?，。；！？]+$/u,'');
         if(/^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):5173(?:[/?#][^\s]*)?$/iu.test(preview))return ' '.repeat(url.length);
         return url;

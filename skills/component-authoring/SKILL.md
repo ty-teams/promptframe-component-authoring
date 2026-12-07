@@ -65,6 +65,28 @@ npx promptframe preview .
 npx promptframe package . --out ./my-component.zip
 ```
 
+### 连续空间舞台组件
+
+生成器用 `--spatial-entry` 选择作者入口。
+
+| 参数 | 生成内容 |
+| --- | --- |
+| `scene_object` | 带锚点的空间物件。采用进作品时使用 `authored_object` 图层。 |
+| `frame_effect` | 按命名视图读取画面的帧效果。 |
+| `scene_transition` | 读取前后两个幕面的交接。 |
+| `motion` | 物件动作，或通过 `--motion-target camera` 生成相机轨迹。 |
+
+独立工程在生成目录安装。
+
+```bash
+npx create-promptframe-component ./tower --spatial-entry scene_object
+cd tower
+npm install
+npx promptframe check .
+```
+
+多组件仓库在根目录安装一次。追加组件沿同一根目录生成，运行 `pnpm install` 更新根 `pnpm-lock.yaml` 的各组件 importer。在根目录用 `promptframe check . --workspace-component <id>` 校验目标组件。空间物件的 `geometry` 接受 1 到 32 个几何部分。
+
 To upload, the caller must provide the current platform endpoint:
 
 ```bash

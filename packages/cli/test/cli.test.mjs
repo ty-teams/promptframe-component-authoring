@@ -4143,6 +4143,8 @@ test('local standard, doctor, and validate expose stable JSON diagnostics', asyn
       '--json',
     ])).stdout);
     assert.equal(standard.command, 'standard');
+    assert.equal(standard.platform.status, 'offline');
+    assert.match(standard.localCliVersion, /^\d+\.\d+\.\d+$/);
     assert.equal(standard.diagnostic.code, 'standard.completed');
     assert.deepEqual(standard.supportedComponentTypes, [
       'scene_template',
@@ -5550,4 +5552,31 @@ for(const status of ['expired','denied'])test(`JSON device login keeps ${status}
  const server=await createServer(async(req,res)=>{await readRequestBody(req);if(req.url==='/cli/auth/device/start'){writeJson(res,{contractVersion:'cli-auth.v0.1.0',deviceCode:'never-print-device-secret',userCode:'PF-NO',verificationUri:server.url+'/approve',expiresAt:'2099-01-01T00:00:00Z',intervalSeconds:1},201);return;}writeJson(res,{contractVersion:'cli-auth.v0.1.0',status,diagnostic:{code,message:'Device approval '+status}});});
  try{await assert.rejects(()=>execFileAsync(process.execPath,[cliPath,'login','--endpoint',server.url,'--config',path.join(dir,'config.json'),'--json'],{env:{...process.env,PROMPTFRAME_CLI_TOKEN:'',PROMPTFRAME_CI_TOKEN:''}}),error=>{const events=parseStderrJsonLines(error.stderr);assert.equal(events.filter(e=>e.status==='waiting_for_browser_approval').length,1);assert.equal(events.at(-1).diagnostic.code,code);assert.equal(error.code,2);assert.equal(error.stdout,'');assert.doesNotMatch(error.stderr,/never-print-device-secret/u);return true;});await assert.rejects(()=>stat(path.join(dir,'config.json')),e=>e.code==='ENOENT');}
  finally{await server.close();await rm(dir,{recursive:true,force:true});}
+});
+
+test('standard distinguishes the installed cohort, a compatible platform and an incompatible write contract', async () => {
+  const release = structuredClone(PROMPTFRAME_AUTHORING_STANDARD_RELEASE);
+  const requests = [];
+  const {url, close} = await createServer(async (req,res) => {
+    requests.push([req.method,req.url]);
+    res.setHeader('content-type','application/json');
+    res.end(JSON.stringify({sourceHash: COMPONENT_STANDARD_SOURCE_HASH, authoringStandardRelease: release}));
+  });
+  try {
+    const get = async () => JSON.parse((await execFileAsync('node', [cliPath, 'standard', '--json', '--endpoint', url])).stdout);
+    release.recommendedAuthoringPackages.cli = nextAuthoringVersions.cli;
+    const compatible = await get();
+    assert.equal(compatible.platform.status, 'observed');
+    assert.equal(compatible.platform.code, 'standard.freshness.recommended_update');
+    assert.equal(compatible.platform.uploadBlocking, false);
+    assert.equal(compatible.platform.recommendedAuthoringPackages.cli, nextAuthoringVersions.cli);
+    release.minPackageVersions.cli = nextAuthoringVersions.cli;
+    const blocked = await get();
+    assert.equal(blocked.platform.status, 'observed');
+    assert.equal(blocked.platform.code, 'standard.freshness.local_below_floor');
+    assert.equal(blocked.platform.uploadBlocking, true);
+    assert.deepEqual(requests,[['GET','/components/standard'],['GET','/components/standard']]);
+  } finally {
+    await close();
+  }
 });

@@ -7,6 +7,7 @@ import {
   componentManifestSchema,
   sampleSpatialMotion,
   spatialMotionDefinitionSchema,
+  spatialObjectDefinitionSchema,
 } from '../dist/index.js';
 
 const legacyManifest = JSON.parse(readFileSync(
@@ -63,6 +64,18 @@ test('manifest rejects incomplete inputs, duplicate names, wrong versions and cl
     const spatialEntry = { contractVersion: SPATIAL_COMPONENT_ENTRY_VERSION, ...entry };
     assert.equal(componentManifestSchema.safeParse({ ...legacyManifest, spatialEntry }).success, false, JSON.stringify(entry));
   }
+});
+
+test('scene objects accept 32 geometry parts and explain a 33rd', () => {
+  const geometry = Array.from({length: 32}, () => object.geometry[0]);
+  assert.equal(spatialObjectDefinitionSchema.parse({...object, geometry}).geometry.length, 32);
+  const result = spatialObjectDefinitionSchema.safeParse({
+    ...object, geometry: [...geometry, object.geometry[0]],
+  });
+  assert.equal(result.success, false);
+  assert.deepEqual(result.error.issues.map(issue => [issue.path, issue.message]), [
+    [['geometry'], 'A scene object supports at most 32 geometry parts.'],
+  ]);
 });
 
 test('object contact moves with its exact keyframe and preserves identity across retiming', () => {

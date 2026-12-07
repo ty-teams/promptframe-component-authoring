@@ -31,7 +31,7 @@ const mesh = z.object({
 }).strict();
 
 export const spatialObjectDefinitionSchema = z.object({
-  geometry: z.array(z.discriminatedUnion('kind', [box, mesh])).min(1).max(32),
+  geometry: z.array(z.discriminatedUnion('kind', [box, mesh])).min(1).max(32, 'A scene object supports at most 32 geometry parts.'),
   anchors: z.array(z.object({name: slotName, position: point}).strict()).min(1).max(16),
 }).strict().superRefine(({geometry, anchors}, context) => {
   if (new Set(anchors.map(anchor => anchor.name)).size !== anchors.length) {
