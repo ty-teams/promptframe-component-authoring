@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, rm, symlink, unlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, stat, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { request as httpRequest } from 'node:http';
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { captureDevelopmentModule, startDevelopmentWorkspace } from '../dist/development-workspace.js';
@@ -245,12 +245,19 @@ test('the actual workspace CLI publishes one real bound connection and joins its
       timeout,
     ]);
     assert.equal(connection.command, 'dev.workspace'); assert.equal(connection.playerLoaded, false);
+    assert.equal(connection.credential, undefined);
+    const pairing = JSON.parse(await readFile(connection.connectionFile, 'utf8'));
+    if (process.platform !== 'win32') {
+      assert.equal((await stat(dirname(connection.connectionFile))).mode & 0o777, 0o700);
+      assert.equal((await stat(connection.connectionFile)).mode & 0o777, 0o600);
+    }
     const response = await fetch(connection.url + '/__promptframe/registry', {
-      headers: { Origin: origin, Authorization: 'Bearer ' + connection.credential }, signal: AbortSignal.timeout(5000),
+      headers: { Origin: origin, Authorization: 'Bearer ' + pairing.credential }, signal: AbortSignal.timeout(5000),
     });
     assert.equal(response.status, 200); await response.arrayBuffer();
     child.kill('SIGTERM');
     const result = await Promise.race([closed, timeout]); assert.deepEqual(result, { code: 0, signal: null }, stderr);
+    await assert.rejects(stat(connection.connectionFile), {code:'ENOENT'});
     await assert.rejects(fetch(connection.url + '/__promptframe/registry', { signal: AbortSignal.timeout(2000) }));
   } finally {
     clearTimeout(deadline);

@@ -32,12 +32,21 @@ test('real workspace CLI: one instance, exact local stop/replace, stable identit
  const root=await fixture(),processes=[];
  try{
   const first=start(root);processes.push(first);const a=await first.ready;
+  assert.equal(a.credential,undefined);
+  const firstConnection=JSON.parse(await readFile(a.connectionFile,'utf8'));
+  assert.equal(firstConnection.connectionId,a.connectionId);
   assert.equal(a.contractVersion,'promptframe-development.v2');assert.match(a.connectionId,/^[a-f0-9]{32}$/);assert(Number(new URL(a.url).port)>=24000&&Number(new URL(a.url).port)<=24999);assert.equal(a.lifecycle.idleTimeoutSeconds,1800);
-  for(const name of['state.json','owner.json']){const raw=await readFile(join(root,'.promptframe/dev',name),'utf8');assert(!raw.includes(a.credential));}
+  for(const name of['state.json','owner.json']){const raw=await readFile(join(root,'.promptframe/dev',name),'utf8');assert(!raw.includes(firstConnection.credential));}
   await assert.rejects(execute(process.execPath,[cli,'dev',root,'--studio-origin',origin],{timeout:10000}),error=>/already_running/.test(error.stderr));
   const replacement=start(root,['--replace']);processes.push(replacement);const b=await replacement.ready;
-  assert.equal((await first.exited).code,0);assert.equal(b.url,a.url);assert.equal(b.connectionId,a.connectionId);assert.notEqual(b.credential,a.credential);
+  assert.equal((await first.exited).code,0);assert.equal(b.url,a.url);assert.equal(b.connectionId,a.connectionId);assert.notEqual(b.connectionFile,a.connectionFile);
+  await assert.rejects(access(a.connectionFile),{code:'ENOENT'});
+  const replacementConnection=JSON.parse(await readFile(b.connectionFile,'utf8'));
+  assert.notEqual(replacementConnection.credential,firstConnection.credential);
+  assert.equal((await fetch(b.url+'/__promptframe/registry',{headers:{Origin:origin,Authorization:'Bearer '+firstConnection.credential}})).status,401);
+  assert.equal((await fetch(b.url+'/__promptframe/registry',{headers:{Origin:origin,Authorization:'Bearer '+replacementConnection.credential}})).status,200);
   assert.equal((await stop(root)).stopped,true);assert.equal((await replacement.exited).code,0);await noLock(root);
+  await assert.rejects(access(b.connectionFile),{code:'ENOENT'});
   await assert.rejects(fetch(b.url+'/__promptframe/registry',{signal:AbortSignal.timeout(1000)}));
   const third=start(root,['--idle-timeout','0.002']);processes.push(third);const c=await third.ready;
   assert.equal(c.url,a.url);assert.equal(c.connectionId,a.connectionId);const result=await third.exited;assert.equal(result.code,0);assert.match(result.stderr,/idle interval/);await noLock(root);

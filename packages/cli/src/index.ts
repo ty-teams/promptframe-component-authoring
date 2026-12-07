@@ -45,6 +45,7 @@ import { workspaceCiWorkflow } from './workspace-ci-workflow.js';
 import {COMPONENT_SOURCE_LAYOUT_FILE, COMPONENT_SOURCE_LAYOUT_VERSION, componentSourceEntryPath,
   componentSourceLayoutSchema, componentSourceWorkspaceSchema, readComponentSourceLayout,
   type ComponentSourceLayout} from '@promptframe/contracts/source-layout';
+import {hasComponentCssTransition} from '@promptframe/contracts/source-safety-evaluator';
 import {componentSourceImportSpecifiers,componentSourceRequestCandidates} from '@promptframe/contracts/source-layout-evaluator';
 import {reviewClip} from './review-clip.js';
 import {BuildStatusReadError,readyStatusReference,waitForOriginalBuild,type BuildWaitState} from './build-status-wait.js';
@@ -288,7 +289,7 @@ async function run(name: string, argv: string[]): Promise<void> {
     '--user-id', '--version-notes', '--workspace-component', '--workspace-config', '--workspace-source-receipt',
   ]);
   const flagOptions = new Set([
-    '--apply', '--check-latest', '--dry-run', '--fail-on-build-failed', '--force', '--watch', '--resources-only',
+    '--apply', '--check-latest', '--connection-json', '--dry-run', '--fail-on-build-failed', '--force', '--watch', '--resources-only',
     '--help', '-h', '--json', '--replace', '--show', '--strict', '--upgrade',
     '--wait', '--with-assets', '--workspace', '--write-local-report',
   ]);
@@ -947,6 +948,7 @@ async function devWorkspace(root: string, argv: string[]): Promise<void> {
   }
   const {startDevelopmentWorkspace}=await import('./development-workspace.js');
   const {acquireDevelopmentOwner}=await import('./development-owner.js');
+  const {writeDevelopmentPairing}=await import('./development-pairing.js');
   let stop!:(reason:string)=>void;const stopped=new Promise<string>(resolve=>{stop=resolve;});
   const signal=()=>stop('signal');process.once('SIGINT',signal);process.once('SIGTERM',signal);
   let owner:Awaited<ReturnType<typeof acquireDevelopmentOwner>>|undefined;
@@ -958,15 +960,21 @@ async function devWorkspace(root: string, argv: string[]): Promise<void> {
     });
     const server=active=await startDevelopmentWorkspace({root,modules:workspace.components,studioOrigin,host,
       connectionId:owner.connectionId,port:port??owner.preferredPort,portFallback:port===undefined,idleTimeoutMs:idleMinutes*60_000});
+    let pairing: ReturnType<typeof writeDevelopmentPairing> | undefined;
     try{
       owner.recordPort(Number(new URL(server.url).port));
-      printJson({command:'dev.workspace',contractVersion:'promptframe-development.v2',connectionId:server.connectionId,url:server.url,
-        studioOrigin:server.studioOrigin,credential:server.credential,lifecycle:server.lifecycle,playerLoaded:false});
+      const {credential, ...status} = {command:'dev.workspace',contractVersion:'promptframe-development.v2',connectionId:server.connectionId,
+        url:server.url,studioOrigin:server.studioOrigin,credential:server.credential,lifecycle:server.lifecycle,playerLoaded:false};
+      pairing = writeDevelopmentPairing({...status, credential});
+      printJson(hasFlag(argv,'--connection-json') ? {...status,credential} : {...status,connectionFile:pairing.file});
       const result=await Promise.race([stopped.then(reason=>({reason,failed:false})),server.closed]);
       await server.close(result.reason);
       if(result.failed||result.reason==='fatal')throw Error('development.workspace.close_failed');
       if(result.reason==='idle')console.error('Workspace dev stopped after the configured idle interval.');
-    }finally{await server.close();}
+    }finally {
+      try { await server.close(); }
+      finally { pairing?.close(); }
+    }
   }finally{
     await owner?.close();process.removeListener('SIGINT',signal);process.removeListener('SIGTERM',signal);
   }
@@ -4471,8 +4479,10 @@ function validateSourceSafety(dir: string, options: ComponentDirectoryValidation
     if (!isSourceSafetyScannableFile(context&&!entry.name.startsWith(prefix)?'src/'+entry.name:local)) continue;
     const source = entry.data.toString('utf8');
     for (const rule of PROMPTFRAME_PUBLIC_STANDARD_POLICY.sourceSafetyRules) {
-      const match = source.match(new RegExp(rule.pattern, sourceSafetyRuleFlags(rule.id)));
-      if (!match) continue;
+      const violation = rule.id === 'component_standard.source.no_css_transition'
+        ? hasComponentCssTransition(entry.name, source)
+        : new RegExp(rule.pattern, sourceSafetyRuleFlags(rule.id)).test(source);
+      if (!violation) continue;
       fail(`${entry.name}: ${rule.message} ${rule.repairHint}`, rule.id);
     }
   }
@@ -5568,6 +5578,7 @@ Commands:
   resource clear <dir> --studio-slot <fileTarget>
   dev <dir> --resources-only --studio-origin <origin>   Connect selected files without a component workspace
     --studio-origin <origin>        Required for a multi-component workspace
+    --connection-json              Explicitly print the private pairing descriptor
     --idle-timeout <minutes>        Workspace idle exit (default 30; 0 disables)
     --port <port>                   Workspace default range 24000–24999; single component default 5173
     --replace                       Normally close this workspace's existing instance, then start

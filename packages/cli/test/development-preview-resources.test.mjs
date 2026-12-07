@@ -149,7 +149,7 @@ test('a file-only owner serves the requested page, watches the selected GLB and 
   const {fileURLToPath}=await import('node:url');
   const root=await mkdtemp(join(tmpdir(),'pf-slot-owner-')), origin='https://studio.example';
   const cli=fileURLToPath(new URL('../dist/index.js',import.meta.url));
-  const child=spawn(process.execPath,[cli,'dev',root,'--resources-only','--studio-origin',origin],{stdio:['ignore','pipe','pipe']});
+  const child=spawn(process.execPath,[cli,'dev',root,'--resources-only','--studio-origin',origin,'--connection-json'],{stdio:['ignore','pipe','pipe']});
   const done=once(child,'exit');
   const timer=setTimeout(()=>child.kill(),25_000);
   const lines=createInterface({input:child.stdout});

@@ -42,6 +42,10 @@
       "import": "./dist/source-layout.js",
       "types": "./dist/source-layout.d.ts"
     },
+    "./source-safety-evaluator": {
+      "import": "./dist/source-safety-evaluator.js",
+      "types": "./dist/source-safety-evaluator.d.ts"
+    },
     "./source-layout-evaluator": {
       "import": "./dist/source-layout-evaluator.js",
       "types": "./dist/source-layout-evaluator.d.ts"
