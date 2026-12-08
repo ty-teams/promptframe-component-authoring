@@ -18,7 +18,7 @@ importers:
   packages/cli:
     dependencies:
       '@promptframe/contracts':
-        specifier: 0.1.61
+        specifier: 0.1.62
         version: link:../contracts
       ignore:
         specifier: 7.0.14
@@ -26,6 +26,9 @@ importers:
       picomatch:
         specifier: 4.0.7
         version: 4.0.7
+      playwright-core:
+        specifier: 1.61.1
+        version: 1.61.1
       postcss:
         specifier: 8.5.30
         version: 8.5.30
@@ -49,8 +52,8 @@ importers:
   packages/component-kit:
     dependencies:
       '@promptframe/contracts':
-        specifier: 0.1.60
-        version: 0.1.60
+        specifier: 0.1.62
+        version: link:../contracts
       react:
         specifier: ^19.0.0
         version: 19.2.6
@@ -92,8 +95,8 @@ importers:
   packages/create-component:
     dependencies:
       '@promptframe/contracts':
-        specifier: 0.1.60
-        version: 0.1.60
+        specifier: 0.1.62
+        version: link:../contracts
     devDependencies:
       '@types/node':
         specifier: ^24.12.4
@@ -286,9 +289,6 @@ packages:
     resolution: {integrity: sha512-8nKv6+0RJSL9FE4jYOEGXnPeM/Hg12qZpmqzZjRh3qM0Y7c3z1mrOTfFLids72RDQYVh9WpLEfR5WdpNX4fkig==}
     engines: {node: '>=18'}
     hasBin: true
-
-  '@promptframe/contracts@0.1.60':
-    resolution: {integrity: sha512-A9WBWId1Ks5DyaM0xvr3iF0T/leupdP/MrxWL0DGr5+LoccKZNmaeBdKL+3hRfFiyUATZaccbOwKel6CAStRBQ==}
 
   '@rolldown/binding-android-arm64@1.0.0-rc.17':
     resolution: {integrity: sha512-s70pVGhw4zqGeFnXWvAzJDlvxhlRollagdCCKRgOsgUOH3N1l0LIxf83AtGzmb5SiVM4Hjl5HyarMRfdfj3DaQ==}
@@ -783,11 +783,6 @@ snapshots:
   '@playwright/test@1.61.1':
     dependencies:
       playwright: 1.61.1
-
-  '@promptframe/contracts@0.1.60':
-    dependencies:
-      typescript: 5.7.3
-      zod: 3.25.76
 
   '@rolldown/binding-android-arm64@1.0.0-rc.17':
     optional: true

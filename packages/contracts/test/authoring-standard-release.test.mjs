@@ -61,7 +61,7 @@ test('repository release metadata binds the current templates and independently 
   }
   const base = new Map();
   await mergeFiles(new URL('react-remotion/', templates), base);
-  const names = ['react-remotion', 'spatial-object', 'spatial-effect', 'spatial-transition', 'spatial-motion'];
+  const names = ['react-remotion', 'spatial-object', 'spatial-effect', 'spatial-transition', 'spatial-motion', 'audio'];
   assert.deepEqual(release.scaffoldTemplates.map(template => template.name), names);
   for (const [index, name] of names.entries()) {
     const files = new Map(base);

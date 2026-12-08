@@ -1,6 +1,6 @@
 {
   "name": "@promptframe/component-kit",
-  "version": "0.1.53",
+  "version": "0.1.54",
   "license": "MIT AND OFL-1.1",
   "type": "module",
   "sideEffects": false,
@@ -40,6 +40,10 @@
       "import": "./dist/spatial-program.js",
       "types": "./dist/spatial-program.d.ts"
     },
+    "./audio": {
+      "import": "./dist/audio.js",
+      "types": "./dist/audio.d.ts"
+    },
     "./package.json": {
       "default": "./package.json"
     },
@@ -74,7 +78,7 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@promptframe/contracts": "0.1.60"
+    "@promptframe/contracts": "0.1.62"
   },
   "peerDependencies": {
     "react": "^19.0.0",

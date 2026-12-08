@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import {
   SPATIAL_COMPONENT_ENTRY_VERSION,
   SPATIAL_COMPONENT_PROGRAM_VERSION,
+  audioEntryV2,
   bindSpatialMotion,
   componentManifestSchema,
   hdrEffectEntryV2,
@@ -13,6 +14,7 @@ import {
   spatialMotionDefinitionSchema,
   spatialObjectDefinitionSchema,
 } from '../dist/index.js';
+import {evaluatePromptFrameSecurityPolicySource} from '../dist/security-policy-evaluator.js';
 
 const legacyManifest = JSON.parse(readFileSync(
   new URL('../../create-component/templates/react-remotion/manifest.json', import.meta.url),
@@ -34,6 +36,30 @@ const orbit = {
   ],
   events: [],
 };
+
+test('audio v2 defaults to mono and enforces its mode-specific duration and export', () => {
+  const base = {contractVersion: SPATIAL_COMPONENT_PROGRAM_VERSION, kind: 'audio', exportName: 'createAudio'};
+  const oneShot = {...base, mode: 'one_shot', maxDurationSeconds: 10};
+  assert.equal(audioEntryV2.parse(oneShot).channels, 1);
+  assert.equal(audioEntryV2.parse({...base, mode: 'track', maxDurationSeconds: 30, channels: 2}).channels, 2);
+  assert.equal(componentManifestSchema.parse({...legacyManifest, spatialEntry: oneShot}).spatialEntry.kind, 'audio');
+  for (const invalid of [{...oneShot, maxDurationSeconds: 10.001},
+    {...base, mode: 'track', maxDurationSeconds: 30.001},
+    {...oneShot, channels: 3}, {...oneShot, exportName: 'createMotion'}]) {
+    assert.equal(audioEntryV2.safeParse(invalid).success, false);
+  }
+});
+
+test('only audio entries reject direct offline context access and preserve other browser rules', () => {
+  const file = 'src/audio.ts';
+  const source = 'new globalThis.OfflineAudioContext(1, 24000, 48000);';
+  const ids = (source, audioEntry) => evaluatePromptFrameSecurityPolicySource({file, source, audioEntry})
+    .findings.map(finding => finding.ruleId);
+  assert.ok(ids(source, true).includes('browser.offline_audio_context_direct'));
+  assert.ok(!ids(source, false).includes('browser.offline_audio_context_direct'));
+  assert.ok(ids('new AudioContext();', true).includes('browser.audio_context'));
+  assert.ok(!ids('ctx.createOfflineContext();', true).length);
+});
 
 test('manifest retains one precise spatial role and leaves legacy entries unchanged', () => {
   assert.equal(Object.hasOwn(componentManifestSchema.parse(legacyManifest), 'spatialEntry'), false);

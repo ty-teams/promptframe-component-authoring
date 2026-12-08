@@ -1,0 +1,8 @@
+{
+  "contractVersion": "promptframe-spatial-component-entry/v2",
+  "kind": "audio",
+  "exportName": "createAudio",
+  "mode": "one_shot",
+  "channels": 1,
+  "maxDurationSeconds": 10
+}

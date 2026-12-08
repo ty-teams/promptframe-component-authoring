@@ -35,6 +35,7 @@ export interface EvaluatePromptFrameSecurityPolicySourceInput {
   source: string;
   policy?: typeof PROMPTFRAME_PUBLIC_SECURITY_POLICY;
   mode?: 'ast' | 'pattern_fallback';
+  audioEntry?: boolean;
 }
 
 export interface PromptFrameSecurityPolicyEvaluationReceipt {
@@ -69,6 +70,7 @@ interface PublicSecurityRule {
   patterns?: readonly string[];
   rawApis?: readonly string[];
   astMatchers?: AstMatchers;
+  audioOnly?: boolean;
 }
 
 export function evaluatePromptFrameSecurityPolicySource(
@@ -76,9 +78,10 @@ export function evaluatePromptFrameSecurityPolicySource(
 ): PromptFrameSecurityPolicyEvaluationReceipt {
   const policy = input.policy ?? PROMPTFRAME_PUBLIC_SECURITY_POLICY;
   const evaluatorMode = input.mode ?? (isAstScannableSourceFile(input.file) ? 'ast' : 'pattern_fallback');
+  const rules = collectPublicSecurityRules(policy).filter(rule => !rule.audioOnly || input.audioEntry);
   const findings = evaluatorMode === 'ast'
-    ? evaluateAstSource(input.file, input.source, collectPublicSecurityRules(policy))
-    : evaluatePatternSource(input.file, input.source, collectPublicSecurityRules(policy));
+    ? evaluateAstSource(input.file, input.source, rules)
+    : evaluatePatternSource(input.file, input.source, rules);
 
   return {
     policyVersion: COMPONENT_SECURITY_POLICY_VERSION,

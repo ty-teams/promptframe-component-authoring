@@ -563,7 +563,7 @@ async function check(argv: string[]): Promise<void> {
   const input = resolveComponentInput(argv);
   const target = resolveUploadTarget(argv);
   const freshness = await resolveSoftRemoteStandardFreshness(argv, target, 'check', [input.dir]);
-  const output = buildCheckOutput(input, target, freshness);
+  const output = await buildCheckOutput(input, target, freshness);
   if (hasFlag(argv, '--json')) {
     printJson(output);
     return;
@@ -579,11 +579,14 @@ async function checkWorkspace(argv: string[], root: string): Promise<void> {
   const target = resolveUploadTarget(argv);
   const reports = collectWorkspaceComponentReports(root);
   const freshness = await resolveSoftRemoteStandardFreshness(argv, target, 'check', reports.map(report => workspaceComponentInput(report).dir));
-  const components = reports.map((report) => ({
-    id: report.id,
-    path: report.path,
-    ...buildCheckOutput(workspaceComponentInput(report), target, freshness),
-  }));
+  const components = [];
+  for (const report of reports) {
+    components.push({
+      id: report.id,
+      path: report.path,
+      ...await buildCheckOutput(workspaceComponentInput(report), target, freshness),
+    });
+  }
   const diagnostics = [
     ...workflowTemplateDiagnostics(workflowPathForMode(root, true), true, root),
     ...components.flatMap((component) => component.diagnostics),
@@ -613,11 +616,11 @@ async function checkWorkspace(argv: string[], root: string): Promise<void> {
   printDiagnostics(diagnostics);
 }
 
-function buildCheckOutput(
+async function buildCheckOutput(
   input: ResolvedComponentInput,
   target: AuthoringUploadTarget,
   freshness: AuthoringStandardFreshnessDecision,
-): {
+): Promise<{
   command: 'check';
   dir: string;
   source: ComponentSourceMetadata;
@@ -631,9 +634,10 @@ function buildCheckOutput(
   dependencyPolicy: PromptFrameDependencyPolicyReceipt;
   publicResources: PublicResourceReport;
   spatialDepth?: ReturnType<typeof evaluateSpatialObjectDepth>;
+  audioCheck?: Awaited<ReturnType<typeof import('./checkAudioComponent.js')['checkAudioComponent']>>;
   diagnostics: PrintableDiagnostic[];
   diagnostic: { code: string; severity: 'info' | 'warning' | 'error'; message: string };
-} {
+}> {
   const dir = input.dir;
   const sourceWarnings: PrintableDiagnostic[] = [];
   const manifest = validateComponentDirectory(dir, {sourceWarnings});
@@ -643,8 +647,18 @@ function buildCheckOutput(
   const dependencyPolicy = evaluateDirectoryDependencyPolicy(dir);
   const publicResources = evaluateDirectoryPublicResources(dir);
   assertPublicResourcesAccepted(publicResources);
+  const audio = manifest.spatialEntry?.kind === 'audio' ? manifest.spatialEntry : undefined;
+  const audioCheck = audio && await import('./checkAudioComponent.js')
+    .then(module => module.checkAudioComponent(dir, manifest, audio))
+    .catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      const code = message.match(/\baudio\.[a-z0-9_.]+/u)?.[0] ?? 'audio.check.failed';
+      return fail(message, code);
+    });
   const diagnostics = [
     ...sourceWarnings,
+    ...(audioCheck ? [diagnostic('audio.check.deterministic', 'info',
+      `Matching WAV outputs for ${audioCheck.frames} sample frames (sha256:${audioCheck.sha256}).`)] : []),
     ...reusabilityDiagnostics(localReusability),
     ...marketplaceMetadataLocaleDiagnostics(manifest, target),
     ...layoutPolicyDiagnostics(dir, manifest),
@@ -668,6 +682,7 @@ function buildCheckOutput(
     dependencyPolicy,
     publicResources,
     ...(spatialDepth ? {spatialDepth} : {}),
+    ...(audioCheck ? {audioCheck} : {}),
     diagnostics,
     diagnostic: diagnostic('check.completed', 'info', 'Component authoring checks completed.'),
   };
@@ -864,12 +879,13 @@ async function dev(argv: string[]): Promise<void> {
   const port = parsePort(valueAfter(argv, '--port') ?? '5173');
   const devScript = resolveLocalPreviewScript(readPackageManifest(join(dir, 'package.json')));
   const devCommand = ['npm', 'run', devScript, '--', '--host', host, '--port', String(port)];
+  const audio = manifest.spatialEntry?.kind === 'audio';
   const output = {
     command: 'dev',
     dir,
     source: input.source,
     manifest: manifestSummary(manifest),
-    renderingSystem: 'remotion-player',
+    renderingSystem: audio ? 'offline-audio' : 'remotion-player',
     previewSource: 'src/preview-props.json',
     preview: previewEnvelope,
     freshness,
@@ -878,7 +894,7 @@ async function dev(argv: string[]): Promise<void> {
       url: `http://${host}:${port}`,
       command: devCommand,
     },
-    diagnostic: diagnostic('dev.ready', 'info', 'Local Remotion Player preview command is ready.'),
+    diagnostic: diagnostic('dev.ready', 'info', audio ? 'Local audio preview command is ready.' : 'Local Remotion Player preview command is ready.'),
   };
 
   if (hasFlag(argv, '--json')) {
@@ -1037,7 +1053,7 @@ function validateComponentDirectory(dir: string, options: ComponentDirectoryVali
   assertLayoutPolicyAccepted(dir, parsed, options);
   validatePreviewProps(dir, parsed);
   validateSourceSafety(dir, parsed.spatialEntry !== undefined && 'exportName' in parsed.spatialEntry, options);
-  validateSecurityPolicy(dir, options);
+  validateSecurityPolicy(dir, options, parsed.spatialEntry?.kind === 'audio');
   checkImportBoundary(dir);
   assertDependencyPolicyAccepted(dependencyPolicy);
   return parsed;
@@ -4544,20 +4560,20 @@ function validateSourceSafety(dir: string, programmable: boolean, options: Compo
   }
 }
 
-function validateSecurityPolicy(dir: string, options: ComponentDirectoryValidationOptions = {}): void {
+function validateSecurityPolicy(dir: string, options: ComponentDirectoryValidationOptions = {}, audioEntry = false): void {
   const context=componentSourceWorkspaceContext(dir),prefix=context?context.module.path+'/':'';
   for (const entry of collectPackageFiles(dir)) {
     if (shouldSkipGeneratedPreviewRoot(prefix&&entry.name.startsWith(prefix)?entry.name.slice(prefix.length):entry.name, options)) continue;
     if (!isSecurityScannableFile(entry.name)) continue;
     const source = entry.data.toString('utf8');
-    const finding = firstBlockingSecurityFindingFromEvaluator(entry.name, source);
+    const finding = firstBlockingSecurityFindingFromEvaluator(entry.name, source, audioEntry);
     if (!finding) continue;
     fail(formatSecurityFindingFailure(entry.name, finding), finding.ruleId);
   }
 }
 
-function firstBlockingSecurityFindingFromEvaluator(file: string, source: string): PromptFrameSecurityPolicyFinding | undefined {
-  const receipt = evaluatePromptFrameSecurityPolicySource({ file, source });
+function firstBlockingSecurityFindingFromEvaluator(file: string, source: string, audioEntry: boolean): PromptFrameSecurityPolicyFinding | undefined {
+  const receipt = evaluatePromptFrameSecurityPolicySource({ file, source, audioEntry });
   return receipt.findings.find((finding) => (
     shouldScanSecurityRule(file, finding.ruleId) && finding.action !== 'warn'
   ));

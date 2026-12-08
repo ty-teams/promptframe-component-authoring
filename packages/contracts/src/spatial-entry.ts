@@ -142,9 +142,40 @@ export const motionEntryV2 = z.object({
   exportName: z.literal('createMotion'),
 }).strict();
 
+const audioEntryObject = z.object({
+  contractVersion: programVersion,
+  kind: z.literal('audio'),
+  exportName: z.literal('createAudio'),
+  mode: z.enum(['one_shot', 'track']),
+  channels: z.union([z.literal(1), z.literal(2)]).default(1),
+  maxDurationSeconds: z.number().positive().max(30),
+}).strict();
+
+function checkAudioDuration(entry: z.infer<typeof audioEntryObject>, context: z.RefinementCtx) {
+  if (entry.mode === 'one_shot' && entry.maxDurationSeconds > 10) {
+    context.addIssue({code: 'custom', path: ['maxDurationSeconds'], message: 'A one-shot sound is limited to 10 seconds.'});
+  }
+}
+
+export const audioEntryV2 = audioEntryObject.superRefine(checkAudioDuration);
+export type AudioEntryV2 = z.infer<typeof audioEntryV2>;
+
+export function createSeededAudioRandom(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let value = Math.imul(state ^ (state >>> 15), state | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 4_294_967_296;
+  };
+}
+
 export const spatialComponentEntrySchema = z.union([
   legacySpatialComponentEntrySchema,
-  z.discriminatedUnion('kind', [programEntryV2, hdrEffectEntryV2, motionEntryV2]),
+  z.discriminatedUnion('kind', [programEntryV2, hdrEffectEntryV2, motionEntryV2, audioEntryObject])
+    .superRefine((entry, context) => {
+      if (entry.kind === 'audio') checkAudioDuration(entry, context);
+    }),
 ]);
 
 export type LegacySpatialComponentEntry = z.infer<typeof legacySpatialComponentEntrySchema>;

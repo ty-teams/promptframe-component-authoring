@@ -11,14 +11,16 @@ const spatialTemplates = {
   frame_effect: {name: 'spatial-effect', layer: 'motion', category: 'effect', componentType: 'overlay', hint: 'split-view effect'},
   scene_transition: {name: 'spatial-transition', layer: 'motion', category: 'effect', componentType: 'transition_effect', hint: 'two-input spatial transition'},
   motion: {name: 'spatial-motion', layer: 'motion', category: 'motion', componentType: 'contained_widget', hint: 'object motion with a contact event'},
+  audio: {name: 'audio', layer: 'element', category: 'shape', componentType: 'contained_widget', hint: 'deterministic offline sound'},
 };
 
 const targetArg = process.argv[2];
 if (!targetArg || targetArg === '--help' || targetArg === '-h') {
   console.log('Usage: npm create promptframe-component <component-dir> [--name sales-funnel] [--display-name "Sales Funnel"] [--force]');
   console.log('       npm create promptframe-component <workspace-dir> --workspace --component image-particle-remotion [--component-path components/image-particle-remotion] [--id @marketplace/image-particle-remotion]');
-  console.log('       Add --spatial-entry scene_object|frame_effect|scene_transition|motion to select a spatial starter.');
+  console.log('       Add --spatial-entry scene_object|frame_effect|scene_transition|motion|audio to select a starter.');
   console.log('       Use --spatial-entry motion --motion-target camera for an orbit track.');
+  console.log('       Use --spatial-entry audio --audio-mode one_shot|track for offline sound.');
   process.exit(targetArg ? 0 : 1);
 }
 
@@ -33,6 +35,11 @@ if (hasFlag(argv, '--spatial-entry') && !spatialTemplate) {
 const motionTarget = valueAfter(argv, '--motion-target');
 if (hasFlag(argv, '--motion-target') && (spatialEntry !== 'motion' || (motionTarget !== 'object' && motionTarget !== 'camera'))) {
   console.error('create.motion_target_invalid: choose object or camera with --spatial-entry motion');
+  process.exit(1);
+}
+const audioMode = valueAfter(argv, '--audio-mode');
+if (hasFlag(argv, '--audio-mode') && (spatialEntry !== 'audio' || (audioMode !== 'one_shot' && audioMode !== 'track'))) {
+  console.error('create.audio_mode_invalid: choose one_shot or track with --spatial-entry audio');
   process.exit(1);
 }
 const targetDir = resolve(targetArg);
@@ -100,8 +107,14 @@ function scaffoldComponent(componentDir: string, replacements: Record<string, st
   copyTemplate(templateDir, componentDir, replacements, options);
   if (overlayDir && spatialTemplate) {
     const entryFile = motionTarget === 'camera' ? 'camera-entry.json' : 'spatial-entry.json';
-    const entry = spatialComponentEntrySchema.parse(readJsonObject(join(overlayDir, entryFile)));
-    copyTemplate(overlayDir, componentDir, replacements, {skipEntries: new Set(['spatial-entry.json', 'camera-entry.json'])});
+    const entry = spatialComponentEntrySchema.parse({
+      ...readJsonObject(join(overlayDir, entryFile)),
+      ...(spatialEntry === 'audio' && audioMode === 'track' ? {mode: 'track', maxDurationSeconds: 30} : {}),
+    });
+    copyTemplate(overlayDir, componentDir, {
+      ...replacements,
+      __AUDIO_IMPLEMENTATION__: audioMode === 'track' ? 'createNoiseTrack' : 'createSnap',
+    }, {skipEntries: new Set(['spatial-entry.json', 'camera-entry.json'])});
     const manifestPath = join(componentDir, 'manifest.json');
     const manifest = readJsonObject(manifestPath)!;
     manifest.layer = spatialTemplate.layer;
