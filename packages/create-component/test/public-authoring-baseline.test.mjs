@@ -3,13 +3,13 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import semver from 'semver';
-import { createRequire } from 'node:module';
 import {PROMPTFRAME_COMPONENT_RUNTIME_GENERATION} from '../../contracts/dist/index.js';
 
 const repoRoot = path.resolve(import.meta.dirname, '../../..');
 const release = JSON.parse(await readFile(path.join(repoRoot, 'authoring-release.json'), 'utf8'));
-const scaffoldRequire = createRequire(new URL('../package.json', import.meta.url));
-const scaffoldContracts = JSON.parse(await readFile(scaffoldRequire.resolve('@promptframe/contracts/package.json'), 'utf8'));
+// A standalone scaffold release keeps its own dependency pins even when
+// a newer contracts package is linked by the source workspace.
+const scaffold = JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8'));
 function assertCompatibleRange(specifier, current) {
   assert.ok(semver.satisfies(current, specifier), 'generated dependency must accept the selected release version');
 }
@@ -23,7 +23,7 @@ test('public templates retain their own supported SDK and runtime inputs across 
     const kit = packageJson.dependencies?.['@promptframe/component-kit'];
     assert.ok(semver.validRange(kit));
     assert.ok(semver.subset(kit, `^${PROMPTFRAME_COMPONENT_RUNTIME_GENERATION.componentKit}`), 'the template keeps a supported SDK without following unrelated patch releases');
-    assertCompatibleRange(packageJson.dependencies?.['@promptframe/contracts'], scaffoldContracts.version);
+    assertCompatibleRange(packageJson.dependencies?.['@promptframe/contracts'], scaffold.dependencies['@promptframe/contracts']);
     assert.equal(packageJson.dependencies?.['@remotion/player'], undefined, templatePackagePath);
     assert.equal(packageJson.devDependencies?.['@remotion/player'], PROMPTFRAME_COMPONENT_RUNTIME_GENERATION.remotion, templatePackagePath);
     assert.equal(packageJson.devDependencies?.['@vitejs/plugin-react'], '^6.0.1', templatePackagePath);

@@ -26,7 +26,7 @@
     },
     "cli": {
       "name": "@promptframe/cli",
-      "version": "0.1.105"
+      "version": "0.1.106"
     },
     "createComponent": {
       "name": "create-promptframe-component",
@@ -42,7 +42,7 @@
   "recommendedAuthoringPackages": {
     "contracts": "0.1.60",
     "componentKit": "0.1.53",
-    "cli": "0.1.105",
+    "cli": "0.1.106",
     "createComponent": "0.1.81"
   },
   "scaffoldTemplates": [
@@ -91,5 +91,5 @@
       "deterministicGateMode": "fail_closed"
     }
   ],
-  "releaseDigest": "sha256:ca6fcad9eb8fc0b045b6a3cb5042955ac28d2bb3a3c53dd63fe4e2643d779eb9"
+  "releaseDigest": "sha256:98db9ab91123bfad26a4968b94585ca54290fbf74ed9e65bd4ad7b800998a37a"
 }

@@ -3014,9 +3014,17 @@ async function whoami(argv: string[]): Promise<void> {
       ...(accountRoute && {[EXPECTED_IDENTITY_HEADER]: JSON.stringify(accountRoute.identity)})});
   }
   const accountDirectory = recordObservation(payload, endpoint, configFile, tokenSecret);
+  const expiresAt = stringValue(payload.expiresAt);
+  const remaining = Date.parse(expiresAt ?? '') - Date.now();
+  const authorizationRenewal = payload.revoked === false && remaining > 0 && remaining <= 7 * 86400_000
+    ? {expiresAt,noticeDays:7,next:payload.tokenKind==='ci'
+      ? 'Create a replacement CLI authorization and update the configured CI credential.'
+      : 'Run promptframe login for this endpoint and approve the new credential in your browser.'}
+    : undefined;
   const output = {
     ...payload,
     accountDirectory,
+    ...(authorizationRenewal ? {authorizationRenewal} : {}),
     command: 'whoami',
     endpoint,
     diagnostic: diagnostic('whoami.completed', 'info', 'PromptFrame CLI identity fetched.'),
@@ -3028,6 +3036,7 @@ async function whoami(argv: string[]): Promise<void> {
   const principal = asRecord(payload.principal);
   console.log(`Endpoint: ${endpoint}`);
   printAuthSummary(describeAuthFromWhoamiPayload(payload));
+  if(authorizationRenewal)console.log(`Authorization renewal: ${authorizationRenewal.next}`);
   console.log(`Tenant: ${stringValue(principal?.tenantId) ?? 'unknown'}`);
   console.log(`Project: ${stringValue(principal?.projectId) ?? '<none>'}`);
   console.log(`User: ${stringValue(principal?.displayIdentifier) ?? stringValue(principal?.email) ?? stringValue(principal?.userId) ?? 'unknown'}`);
