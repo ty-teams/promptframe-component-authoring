@@ -1,27 +1,27 @@
 {
   "schemaVersion": "promptframe-authoring-release-intent/v1",
-  "releaseId": "authoring-release-2026-12-08.1",
-  "artifactTag": "authoring-candidate-2026-12-08.1-r1",
+  "releaseId": "authoring-release-2026-12-08.2",
+  "artifactTag": "authoring-candidate-2026-12-08.2-r1",
   "registry": "https://registry.npmjs.org/",
-  "createdAt": "2026-12-08T07:16:21.420Z",
-  "expiresAt": "2026-12-12T07:16:21.420Z",
+  "createdAt": "2026-12-08T07:51:44.389Z",
+  "expiresAt": "2026-12-12T07:51:44.389Z",
   "packages": [
     {
       "name": "@promptframe/contracts",
-      "version": "0.1.59"
+      "version": "0.1.60"
     },
     {
       "name": "@promptframe/component-kit",
-      "version": "0.1.52"
+      "version": "0.1.53"
     },
     {
       "name": "@promptframe/cli",
-      "version": "0.1.104"
+      "version": "0.1.105"
     },
     {
       "name": "create-promptframe-component",
-      "version": "0.1.80"
+      "version": "0.1.81"
     }
   ],
-  "intentDigest": "sha256:02b7f96d668f4c6d5860b5232a12e17c9c55bda61f3453e2eaa247256768466a"
+  "intentDigest": "sha256:3e3f939ef9f9354da5da636428091581019aabfbbd018935fb952ab12697658c"
 }

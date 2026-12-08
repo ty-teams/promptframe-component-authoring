@@ -1,6 +1,6 @@
 {
   "releaseVersion": "authoring-standard-release.v0.1.0",
-  "releaseId": "authoring-release-2026-12-08.1",
+  "releaseId": "authoring-release-2026-12-08.2",
   "contractsVersion": "promptframe-contracts.v0.1.0",
   "manifestSchemaVersion": "component-manifest.v0.1.0",
   "componentRefVersion": "component-ref.v0.1.0",
@@ -18,19 +18,19 @@
   "activePackageCohort": {
     "contracts": {
       "name": "@promptframe/contracts",
-      "version": "0.1.59"
+      "version": "0.1.60"
     },
     "componentKit": {
       "name": "@promptframe/component-kit",
-      "version": "0.1.52"
+      "version": "0.1.53"
     },
     "cli": {
       "name": "@promptframe/cli",
-      "version": "0.1.104"
+      "version": "0.1.105"
     },
     "createComponent": {
       "name": "create-promptframe-component",
-      "version": "0.1.80"
+      "version": "0.1.81"
     }
   },
   "minPackageVersions": {
@@ -40,31 +40,31 @@
     "createComponent": "0.1.47"
   },
   "recommendedAuthoringPackages": {
-    "contracts": "0.1.59",
-    "componentKit": "0.1.52",
-    "cli": "0.1.104",
-    "createComponent": "0.1.80"
+    "contracts": "0.1.60",
+    "componentKit": "0.1.53",
+    "cli": "0.1.105",
+    "createComponent": "0.1.81"
   },
   "scaffoldTemplates": [
     {
       "name": "react-remotion",
-      "digest": "sha256:77b1a97190057a3d2f5055fdb114f2225d0c7079b6c569267dabd4019cdee969"
+      "digest": "sha256:97160b425b434cd551cff7cc243bb66eace427436f9377870afc6048d9b9fa38"
     },
     {
       "name": "spatial-object",
-      "digest": "sha256:a910eb1116d83e330cf980c7c59ea335ef39a4b40e329d5fca1cd9e2acbcff12"
+      "digest": "sha256:4369795a2d74869fcd98720b3256d6bb058217150505a17fd1e8d609c618a7ef"
     },
     {
       "name": "spatial-effect",
-      "digest": "sha256:f6d83c16678dba34ad65ab4a1e1f8b81a8bf77639e8f0353addc72caf27cd17a"
+      "digest": "sha256:97b83ac4e08686150427f4a6d32f20aa5a9867f6d64b654b4091cd4c8bbf516d"
     },
     {
       "name": "spatial-transition",
-      "digest": "sha256:e0d1e3bcd337852f85764a2b6620b2aaa65d7604be832e0babe39f282ec8fd4b"
+      "digest": "sha256:70974361805c3dd06f1a31bb16ccd44c856ed804f5a7507d536425c433438cc7"
     },
     {
       "name": "spatial-motion",
-      "digest": "sha256:98041de02d60b48d1d685c4cb884eb6b01071f957d01ef6c99de35e29ae61c88"
+      "digest": "sha256:5a9dcf159c11384767257d5420df1b1fce637d38ac4358c3f90990eae533b5e1"
     }
   ],
   "uploadTargets": [
@@ -91,5 +91,5 @@
       "deterministicGateMode": "fail_closed"
     }
   ],
-  "releaseDigest": "sha256:42d6559242e20fd7fafe23c209e68daa753cf348a2d7a7343b290b3f8477f6b6"
+  "releaseDigest": "sha256:f6a61032f537ab654aefb3c49647bf58c027bf7ebc69df39cc50245a7444c777"
 }

@@ -19,9 +19,11 @@ describe('scene object', () => {
       device: {maxAnisotropy: 1, maxSamples: 1, floatColorTarget: false},
       assets: {bytes: unavailable, texture: unavailable, videoTexture: unavailable, model: unavailable, font: unavailable}});
     const props = propsSchema.parse({foldDegrees: 80});
+    const fps = 30;
+    const duration = 90;
     const at = (frame: number) => {
-      instance.sample({frame, fps: 30, worldFrame: frame, localFrame: frame,
-        seconds: frame / 30, progress: frame / 89, seed: 1, props, beat: null});
+      instance.sample({frame, fps, worldFrame: frame, localFrame: frame,
+        seconds: frame / fps, progress: frame / (duration - 1), seed: 1, props, beat: null});
       return instance.anchor('face')!.toArray();
     };
     const first = at(45);
