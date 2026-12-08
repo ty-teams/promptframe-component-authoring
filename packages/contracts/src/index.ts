@@ -112,7 +112,15 @@ export const PROMPTFRAME_PUBLIC_STANDARD_POLICY = {
       severity: 'error',
       pattern: 'Date\\.now\\s*\\(',
       message: 'Date.now() is not allowed because renders must be deterministic.',
-      repairHint: 'Use useCurrentFrame(), useVideoConfig(), and props-derived timing.',
+      repairHint: 'Use the spatial clock, or useCurrentFrame() and useVideoConfig() in React components.',
+    },
+    {
+      id: 'component_standard.source.no_performance_now',
+      stage: 'build',
+      severity: 'error',
+      pattern: 'performance\\.now\\s*\\(',
+      message: 'performance.now() is not allowed because renders must be deterministic.',
+      repairHint: 'Use clock.seconds for local time or clock.frame / clock.fps for work time.',
     },
     {
       id: 'component_standard.source.no_native_img',

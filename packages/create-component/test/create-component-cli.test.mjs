@@ -128,6 +128,8 @@ test('spatial entries use role-specific templates in standalone and multi-entry 
     const object = path.join(workspace, 'components/solid');
     const objectManifest = componentManifestSchema.parse(JSON.parse(await readFile(path.join(object, 'manifest.json'), 'utf8')));
     assert.equal(objectManifest.spatialEntry.kind, 'scene_object');
+    assert.equal(objectManifest.spatialEntry.contractVersion, 'promptframe-spatial-component-entry/v2');
+    assert.equal(objectManifest.spatialEntry.exportName, 'createSpatial');
     assert.deepEqual(objectManifest.spatialEntry.anchors, ['base', 'face']);
     assert.equal(objectManifest.dependencies.three, '0.184.0');
     await assert.rejects(access(path.join(object, 'spatial-entry.json')));

@@ -1,6 +1,6 @@
 {
   "name": "@promptframe/component-kit",
-  "version": "0.1.51",
+  "version": "0.1.52",
   "license": "MIT AND OFL-1.1",
   "type": "module",
   "sideEffects": false,
@@ -36,6 +36,10 @@
       "import": "./dist/model-react.js",
       "types": "./dist/model-react.d.ts"
     },
+    "./spatial-program": {
+      "import": "./dist/spatial-program.js",
+      "types": "./dist/spatial-program.d.ts"
+    },
     "./package.json": {
       "default": "./package.json"
     },
@@ -70,11 +74,12 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@promptframe/contracts": "0.1.58"
+    "@promptframe/contracts": "0.1.59"
   },
   "peerDependencies": {
     "react": "^19.0.0",
-    "remotion": ">=4.0.374 <5"
+    "remotion": ">=4.0.374 <5",
+    "three": "0.184.0"
   },
   "peerDependenciesMeta": {
     "react": {
@@ -82,12 +87,17 @@
     },
     "remotion": {
       "optional": true
+    },
+    "three": {
+      "optional": true
     }
   },
   "devDependencies": {
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
+    "@types/three": "0.184.1",
     "react-dom": "^19.2.6",
+    "three": "0.184.0",
     "tsx": "^4.19.0",
     "typescript": "~5.7.0"
   }

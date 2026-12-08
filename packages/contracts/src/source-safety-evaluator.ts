@@ -11,7 +11,7 @@ function cssContainsTransition(source: string): boolean {
 function expressionValue(input: ts.Expression): ts.Expression {
   let value = input;
   while (ts.isParenthesizedExpression(value) || ts.isAsExpression(value) || ts.isSatisfiesExpression(value)
-    || ts.isNonNullExpression(value)) value = value.expression;
+    || ts.isTypeAssertionExpression(value) || ts.isNonNullExpression(value)) value = value.expression;
   return value;
 }
 
@@ -76,4 +76,101 @@ export function hasComponentCssTransition(file: string, source: string): boolean
     return ts.forEachChild(node, visit) ?? false;
   }
   return visit(parsed);
+}
+
+const clockRules = new Map([
+  ['Math.random', 'component_standard.source.no_math_random'],
+  ['Date.now', 'component_standard.source.no_date_now'],
+  ['performance.now', 'component_standard.source.no_performance_now'],
+]);
+const clockRuleIds = new Set(clockRules.values());
+const globalQualifiers = new Set(['globalThis', 'window', 'self', 'global']);
+type SourceLocation = {line: number; column: number};
+
+function memberAccess(expression: ts.Expression) {
+  const value = expressionValue(expression);
+  if (ts.isPropertyAccessExpression(value)) return {receiver: value.expression, name: value.name.text};
+  if (ts.isElementAccessExpression(value)) {
+    const key = expressionValue(value.argumentExpression);
+    if (ts.isStringLiteralLike(key)) return {receiver: value.expression, name: key.text};
+  }
+}
+
+function isTypeOnlyImport(declaration: ts.Declaration): boolean {
+  if (ts.isImportSpecifier(declaration)) return declaration.isTypeOnly || declaration.parent.parent.isTypeOnly;
+  if (ts.isNamespaceImport(declaration)) return declaration.parent.isTypeOnly;
+  return (ts.isImportClause(declaration) || ts.isImportEqualsDeclaration(declaration)) && declaration.isTypeOnly;
+}
+
+function sourceClockLocations(file: string, source: string): Map<string, SourceLocation> {
+  const locations = new Map<string, SourceLocation>();
+  const extension = file.match(/\.[mc]?[jt]sx?$/iu)?.[0];
+  if (!extension) return locations;
+  const virtualPath = '/component-source' + extension;
+  const parsed = ts.createSourceFile(virtualPath, source, ts.ScriptTarget.Latest, true);
+  const candidates: Array<{call: ts.CallExpression; root: ts.Identifier; ruleId: string}> = [];
+  function inspect(node: ts.Node): void {
+    if (ts.isCallExpression(node)) {
+      const method = memberAccess(node.expression);
+      if (method) {
+        const receiver = expressionValue(method.receiver);
+        const qualifier = memberAccess(receiver);
+        const root = qualifier ? expressionValue(qualifier.receiver) : receiver;
+        if (ts.isIdentifier(root) && (!qualifier || globalQualifiers.has(root.text))) {
+          const ruleId = clockRules.get((qualifier?.name ?? root.text) + '.' + method.name);
+          if (ruleId) candidates.push({call: node, root, ruleId});
+        }
+      }
+    }
+    ts.forEachChild(node, inspect);
+  }
+  inspect(parsed);
+  if (candidates.length === 0) return locations;
+
+  // Bind just the author's file. The checker resolves lexical shadows and
+  // imports without reading a dependency or the machine's global declarations.
+  const options: ts.CompilerOptions = {allowJs: true, noLib: true, noResolve: true, types: []};
+  const host = ts.createCompilerHost(options);
+  const checker = ts.createProgram([virtualPath], options, {
+    ...host,
+    getSourceFile: name => name === virtualPath ? parsed : undefined,
+    fileExists: name => name === virtualPath,
+    readFile: name => name === virtualPath ? source : undefined,
+  }).getTypeChecker();
+  for (const {call, root, ruleId} of candidates) {
+    if (locations.has(ruleId)) continue;
+    const symbol = checker.getSymbolAtLocation(root);
+    const local = symbol && (
+      (symbol.flags & ts.SymbolFlags.Value) !== 0 && symbol.valueDeclaration
+      || (symbol.flags & ts.SymbolFlags.Alias) !== 0
+        && symbol.declarations?.some(declaration => !isTypeOnlyImport(declaration))
+    );
+    if (local) continue;
+    const {line, character} = parsed.getLineAndCharacterOfPosition(call.getStart(parsed));
+    locations.set(ruleId, {line: line + 1, column: character + 1});
+  }
+  return locations;
+}
+
+/** Check the same declared source rules in the CLI and server-side admission. */
+export function matchComponentSourceSafety(
+  file: string,
+  source: string,
+  rules: readonly {id: string; pattern: string}[],
+): Array<{ruleId: string; location?: SourceLocation}> {
+  const clocks = rules.some(rule => clockRuleIds.has(rule.id)) ? sourceClockLocations(file, source) : new Map();
+  const matches: Array<{ruleId: string; location?: SourceLocation}> = [];
+  for (const {id, pattern} of rules) {
+    if (clockRuleIds.has(id)) {
+      const location = clocks.get(id);
+      if (location) matches.push({ruleId: id, location});
+      continue;
+    }
+    const match = id === 'component_standard.source.no_css_transition'
+      ? hasComponentCssTransition(file, source)
+      : new RegExp(pattern,
+        id === 'component_standard.source.no_native_img' || id === 'component_standard.source.no_native_video' ? '' : 'i').test(source);
+    if (match) matches.push({ruleId: id});
+  }
+  return matches;
 }

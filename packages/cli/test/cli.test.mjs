@@ -4952,6 +4952,39 @@ test('validate rejects deterministic source and security policy violations', asy
   }
 });
 
+test('check and package diagnose author timing calls in locally imported source', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'promptframe-cli-clock-'));
+  try {
+    const componentDir = path.join(dir, 'component');
+    await writeFixtureComponent(componentDir);
+    const sourceFile = path.join(componentDir, 'src/Component.tsx');
+    const original = await readFile(sourceFile, 'utf8');
+    await writeFile(sourceFile, 'import "./clock";\n' + original);
+    const helper = path.join(componentDir, 'src/clock.ts');
+    for (const [call, code, api] of [
+      ['Math.random()', 'no_math_random', /Math\.random/],
+      ['globalThis.Date.now()', 'no_date_now', /Date\.now/],
+      ['self["performance"].now()', 'no_performance_now', /performance\.now/],
+    ]) {
+      await writeFile(helper, `// author helper\nexport const start = ${call};\n`);
+      for (const command of ['check', 'package']) {
+        await assert.rejects(execFileAsync('node', [cliPath, command, componentDir, '--json']), error => {
+          const diagnostic = JSON.parse(error.stderr);
+          assert.equal(diagnostic.diagnostic.code, 'component_standard.source.' + code);
+          assert.match(diagnostic.failureReason, /src\/clock\.ts:2:22/);
+          assert.match(diagnostic.failureReason, api);
+          return true;
+        });
+      }
+    }
+    await writeFile(helper, 'export const performance = {now: () => 3}; export const value = performance.now();\n');
+    const {stdout} = await execFileAsync('node', [cliPath, 'check', componentDir, '--json']);
+    assert.equal(JSON.parse(stdout).diagnostic.code, 'check.completed');
+  } finally {
+    await rm(dir, {recursive: true, force: true});
+  }
+});
+
 test('validate accepts Remotion Img while still rejecting native img tags', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'promptframe-cli-img-policy-'));
   try {

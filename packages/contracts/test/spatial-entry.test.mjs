@@ -3,8 +3,12 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   SPATIAL_COMPONENT_ENTRY_VERSION,
+  SPATIAL_COMPONENT_PROGRAM_VERSION,
   bindSpatialMotion,
   componentManifestSchema,
+  hdrEffectEntryV2,
+  motionEntryV2,
+  programEntryV2,
   sampleSpatialMotion,
   spatialMotionDefinitionSchema,
   spatialObjectDefinitionSchema,
@@ -76,6 +80,23 @@ test('scene objects accept 32 geometry parts and explain a 33rd', () => {
   assert.deepEqual(result.error.issues.map(issue => [issue.path, issue.message]), [
     [['geometry'], 'A scene object supports at most 32 geometry parts.'],
   ]);
+});
+
+test('program declarations encode their exports and bindings independently of the legacy geometry', () => {
+  const shape = {contractVersion: SPATIAL_COMPONENT_PROGRAM_VERSION, kind: 'scene_object',
+    scope: 'world', exportName: 'createSpatial'};
+  const spatialEntry = programEntryV2.parse(shape);
+  assert.deepEqual(spatialEntry, {...shape, anchors: [], assets: []});
+  assert.deepEqual(componentManifestSchema.parse({...legacyManifest, spatialEntry}).spatialEntry, spatialEntry);
+  const anchors = Array.from({length: 50}, (_, i) => `纸页 ${i + 1}`);
+  assert.deepEqual(programEntryV2.parse({...shape, anchors}).anchors, anchors);
+  assert.equal(programEntryV2.safeParse({...shape, assets: ['screen', ' screen ']}).success, false);
+  assert.equal(programEntryV2.safeParse({...shape, object}).success, false);
+  const hdr = {surface: 'linear-hdr', exportName: 'createHdrPass', output: 'display-srgb'};
+  assert.equal(programEntryV2.parse({...shape, lookPass: hdr}).lookPass.needsDepth, false);
+  assert.ok(hdrEffectEntryV2.safeParse({...hdr, contractVersion: shape.contractVersion, kind: 'frame_effect'}).success);
+  assert.ok(motionEntryV2.safeParse({contractVersion: shape.contractVersion, kind: 'motion', exportName: 'createMotion'}).success);
+  assert.equal(motionEntryV2.safeParse({contractVersion: shape.contractVersion, kind: 'motion', motion: orbit}).success, false);
 });
 
 test('object contact moves with its exact keyframe and preserves identity across retiming', () => {

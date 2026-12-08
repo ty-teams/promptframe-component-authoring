@@ -1,6 +1,7 @@
 import {z} from 'zod';
 
 export const SPATIAL_COMPONENT_ENTRY_VERSION = 'promptframe-spatial-component-entry/v1' as const;
+export const SPATIAL_COMPONENT_PROGRAM_VERSION = 'promptframe-spatial-component-entry/v2' as const;
 
 const contractVersion = z.literal(SPATIAL_COMPONENT_ENTRY_VERSION);
 const slotName = z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/);
@@ -79,7 +80,7 @@ export const spatialMotionDefinitionSchema = z.discriminatedUnion('target', [
 export type SpatialObjectDefinition = z.infer<typeof spatialObjectDefinitionSchema>;
 export type SpatialMotionDefinition = z.infer<typeof spatialMotionDefinitionSchema>;
 
-export const spatialComponentEntrySchema = z.discriminatedUnion('kind', [
+const legacySpatialComponentEntrySchema = z.discriminatedUnion('kind', [
   z.object({
     contractVersion,
     kind: z.literal('scene_object'),
@@ -107,6 +108,46 @@ export const spatialComponentEntrySchema = z.discriminatedUnion('kind', [
   }
 });
 
+const bindingName = z.string().trim().min(1);
+const bindingNames = z.array(bindingName).refine(
+  names => new Set(names).size === names.length,
+  'Use unique binding names.',
+);
+const hdrPassSchema = z.object({
+  surface: z.literal('linear-hdr'),
+  exportName: z.literal('createHdrPass'),
+  output: z.enum(['linear-hdr', 'display-srgb']),
+  needsDepth: z.boolean().default(false),
+}).strict();
+const programVersion = z.literal(SPATIAL_COMPONENT_PROGRAM_VERSION);
+
+export const programEntryV2 = z.object({
+  contractVersion: programVersion,
+  kind: z.literal('scene_object'),
+  scope: z.enum(['object', 'world']),
+  exportName: z.literal('createSpatial'),
+  anchors: bindingNames.default([]),
+  assets: bindingNames.default([]),
+  lookPass: hdrPassSchema.optional(),
+}).strict();
+
+export const hdrEffectEntryV2 = hdrPassSchema.extend({
+  contractVersion: programVersion,
+  kind: z.literal('frame_effect'),
+}).strict();
+
+export const motionEntryV2 = z.object({
+  contractVersion: programVersion,
+  kind: z.literal('motion'),
+  exportName: z.literal('createMotion'),
+}).strict();
+
+export const spatialComponentEntrySchema = z.union([
+  legacySpatialComponentEntrySchema,
+  z.discriminatedUnion('kind', [programEntryV2, hdrEffectEntryV2, motionEntryV2]),
+]);
+
+export type LegacySpatialComponentEntry = z.infer<typeof legacySpatialComponentEntrySchema>;
 export type SpatialComponentEntry = z.infer<typeof spatialComponentEntrySchema>;
 
 /** Bind an authored track to a local timeline and preserve the identity of each event across retiming. */

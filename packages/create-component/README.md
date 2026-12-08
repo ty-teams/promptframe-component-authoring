@@ -14,7 +14,7 @@ npx create-promptframe-component ./my-component --name my-component --display-na
 
 | 参数 | 生成内容 |
 | --- | --- |
-| `scene_object` | 带锚点的空间物件。采用进作品时使用 `authored_object` 图层。 |
+| `scene_object` | 由 `createSpatial` 创建 Three 物件、逐帧更新姿态和可选锚点。在支持空间入口 v2 的平台使用 `authored_object` 图层。 |
 | `frame_effect` | 按命名视图读取画面的帧效果。 |
 | `scene_transition` | 读取前后两个幕面的交接。 |
 | `motion` | 物件动作，或通过 `--motion-target camera` 生成相机轨迹。 |

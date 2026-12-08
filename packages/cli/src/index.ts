@@ -45,7 +45,7 @@ import { workspaceCiWorkflow } from './workspace-ci-workflow.js';
 import {COMPONENT_SOURCE_LAYOUT_FILE, COMPONENT_SOURCE_LAYOUT_VERSION, componentSourceEntryPath,
   componentSourceLayoutSchema, componentSourceWorkspaceSchema, readComponentSourceLayout,
   type ComponentSourceLayout} from '@promptframe/contracts/source-layout';
-import {hasComponentCssTransition} from '@promptframe/contracts/source-safety-evaluator';
+import {matchComponentSourceSafety} from '@promptframe/contracts/source-safety-evaluator';
 import {componentSourceImportSpecifiers,componentSourceRequestCandidates} from '@promptframe/contracts/source-layout-evaluator';
 import {reviewClip} from './review-clip.js';
 import {BuildStatusReadError,buildAdoptionAction,readyStatusReference,waitForOriginalBuild,type BuildWaitState} from './build-status-wait.js';
@@ -64,6 +64,7 @@ import {
   PROMPTFRAME_LAYOUT_POLICY_RULE_IDS,
   PROMPTFRAME_CONTRACTS_VERSION,
   PROMPTFRAME_PUBLIC_DEPENDENCY_POLICY,
+  SPATIAL_COMPONENT_ENTRY_VERSION,
   SPATIAL_OBJECT_DEPTH_DIAGNOSTIC,
   SPATIAL_OBJECT_DEPTH_MESSAGE,
   SPATIAL_OBJECT_DEPTH_REPAIR,
@@ -4508,29 +4509,19 @@ async function runDevServer(dir: string, commandLine: string[]): Promise<void> {
 
 function validateSourceSafety(dir: string, options: ComponentDirectoryValidationOptions = {}): void {
   const context=componentSourceWorkspaceContext(dir),prefix=context?context.module.path+'/':'';
+  const rules = PROMPTFRAME_PUBLIC_STANDARD_POLICY.sourceSafetyRules;
   for (const entry of collectPackageFiles(dir)) {
     const local=prefix&&entry.name.startsWith(prefix)?entry.name.slice(prefix.length):entry.name;
     if (shouldSkipGeneratedPreviewRoot(local, options)) continue;
     if (!isSourceSafetyScannableFile(context&&!entry.name.startsWith(prefix)?'src/'+entry.name:local)) continue;
     const source = entry.data.toString('utf8');
-    for (const rule of PROMPTFRAME_PUBLIC_STANDARD_POLICY.sourceSafetyRules) {
-      const violation = rule.id === 'component_standard.source.no_css_transition'
-        ? hasComponentCssTransition(entry.name, source)
-        : new RegExp(rule.pattern, sourceSafetyRuleFlags(rule.id)).test(source);
-      if (!violation) continue;
-      fail(`${entry.name}: ${rule.message} ${rule.repairHint}`, rule.id);
-    }
+    const [violation] = matchComponentSourceSafety(entry.name, source, rules);
+    if (!violation) continue;
+    const rule = rules.find(rule => rule.id === violation.ruleId)!;
+    const {location} = violation;
+    const sourcePath = location ? `${entry.name}:${location.line}:${location.column}` : entry.name;
+    fail(`${sourcePath}: ${rule.message} ${rule.repairHint}`, rule.id);
   }
-}
-
-function sourceSafetyRuleFlags(ruleId: string): string {
-  if (
-    ruleId === 'component_standard.source.no_native_img' ||
-    ruleId === 'component_standard.source.no_native_video'
-  ) {
-    return '';
-  }
-  return 'i';
 }
 
 function validateSecurityPolicy(dir: string, options: ComponentDirectoryValidationOptions = {}): void {
@@ -4645,7 +4636,7 @@ function packageZipForUpload(path: string, uploadTarget: AuthoringUploadTarget):
 
 function assertSpatialObjectDepth(manifest: ComponentManifest) {
   const entry = manifest.spatialEntry;
-  if (entry?.kind !== 'scene_object') return undefined;
+  if (entry?.kind !== 'scene_object' || entry.contractVersion !== SPATIAL_COMPONENT_ENTRY_VERSION) return undefined;
   const evidence = evaluateSpatialObjectDepth(entry.object);
   if (!evidence.verified) {
     fail(SPATIAL_OBJECT_DEPTH_MESSAGE, SPATIAL_OBJECT_DEPTH_DIAGNOSTIC, 1, SPATIAL_OBJECT_DEPTH_REPAIR);

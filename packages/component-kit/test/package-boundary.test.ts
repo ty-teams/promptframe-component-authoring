@@ -35,6 +35,7 @@ test('component-kit exposes only public authoring entrypoints', () => {
     './preview',
     './preview-react',
     './runtime-fonts',
+    './spatial-program',
     './standard',
   ]);
   assert.equal(packageJson.sideEffects, false);
@@ -50,11 +51,13 @@ test('component-kit records PromptFrame public release provenance metadata', () 
   assert.equal(packageJson.homepage, 'https://github.com/ty-teams/promptframe-component-authoring#readme');
 });
 
-test('component-kit keeps Remotion and React as optional peers', () => {
+test('component-kit keeps React, Remotion and the spatial Three runtime as optional peers', () => {
   assert.match(packageJson.peerDependencies?.react ?? '', /^\^19/);
   assert.equal(packageJson.peerDependencies?.remotion, '>=4.0.374 <5');
   assert.equal(packageJson.peerDependenciesMeta?.react?.optional, true);
   assert.equal(packageJson.peerDependenciesMeta?.remotion?.optional, true);
+  assert.equal(packageJson.peerDependencies?.three, '0.184.0');
+  assert.equal(packageJson.peerDependenciesMeta?.three?.optional, true);
 });
 
 test('component-kit publish metadata is open for the confirmed PromptFrame release path', () => {
