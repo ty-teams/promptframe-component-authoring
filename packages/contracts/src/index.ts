@@ -1558,6 +1558,16 @@ export const componentManifestEntrySchema = z.object({
   bundleHash: sha256Schema.optional(),
 });
 
+export const componentOverlayRoleSchema = z.enum(['graphic', 'information']);
+
+/** Advisory for a host that scopes a deterministic Math.random to a spatial program. */
+export const SPATIAL_SEEDED_MATH_RANDOM_GUIDANCE = Object.freeze({
+  ruleId: 'component_standard.source.no_math_random',
+  severity: 'warning',
+  message: 'Math.random() in a spatial program uses the work seed and component instance.',
+  repairHint: 'Use the spatial clock for time. Date.now() and performance.now() remain unsupported.',
+} as const);
+
 export const componentManifestSchema = z
   .object({
     schemaVersion: z.literal(COMPONENT_MANIFEST_SCHEMA_VERSION),
@@ -1575,6 +1585,7 @@ export const componentManifestSchema = z
     layer: promptFrameManifestLayerSchema.optional(),
     category: promptFrameManifestCategorySchema.optional(),
     trustLevel: z.enum(['trusted_builtin', 'trusted_private', 'trusted_marketplace', 'untrusted_temporary']).optional(),
+    overlayRole: componentOverlayRoleSchema.optional(),
     author: componentManifestAuthorSchema,
     description: z.string().trim().min(8).max(600),
     tags: z.array(nonEmptyStringSchema.max(40)).min(1).max(16),

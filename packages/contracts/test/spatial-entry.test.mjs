@@ -122,3 +122,12 @@ test('object contact moves with its exact keyframe and preserves identity across
     frame: 30, azimuthDegrees: 60, elevation: 1, radius: 4,
   });
 });
+
+
+test('only a declared information overlay opts into information layout treatment', () => {
+  assert.equal(Object.hasOwn(componentManifestSchema.parse(legacyManifest), 'overlayRole'), false);
+  for (const overlayRole of ['graphic','information']) {
+    assert.equal(componentManifestSchema.parse({...legacyManifest,overlayRole}).overlayRole,overlayRole);
+  }
+  assert.equal(componentManifestSchema.safeParse({...legacyManifest,overlayRole:'unknown'}).success,false);
+});

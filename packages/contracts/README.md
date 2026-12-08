@@ -89,3 +89,5 @@ The helper requires no component-kit update and does not change the runtime gene
 `@promptframe/contracts/reusability-evaluator` 提供 `evaluateSchemaReusability({ schemaSourceText, previewProps })`。它复用静态 schema 事实，列出可配置输入、可验证的默认或可省略输入，以及预设中类型与已知约束相符的输入。`previewProps` 是参数对象，不含外层预览尺寸和时长。
 
 CLI 与服务可以共用这份 `schema-reusability-evidence/v1` 事实。显示名、标签、源码注释和参数读取语法不参与计算。返回的 `score` 表示这组证据的覆盖情况，`allow`／`warn` 是提示；它不证明组件实际使用了参数，也不代替完整参数校验、素材授权、运行画面或公开审核。模型分析和后续运行观测应保留各自来源，不回写这组静态证据。
+
+组件 manifest 可声明 `overlayRole: "information"`，用于需要画面安全区保护的文字和信息卡。可贴边或越出画布的装饰使用 `"graphic"`，省略字段亦按图形处理。
