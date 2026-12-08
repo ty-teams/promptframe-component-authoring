@@ -64,20 +64,27 @@ export async function checkAudioComponent(dir: string, manifest: ComponentManife
     const {seed = 1, events = []} = preview;
     const input = {durationSeconds, props: preview.props, seed, channels: entry.channels, events, mode: entry.mode};
     const evaluation = page.evaluate(async ({code, input}) => {
-      const uri = URL.createObjectURL(new Blob([code], {type: 'text/javascript'}));
-      try {
-        const module = await import(uri);
-        const first = await module.render(input);
-        const second = await module.render(input);
-        const sha256 = async (bytes: ArrayBuffer) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
-          byte => byte.toString(16).padStart(2, '0')).join('');
-        const digest = await sha256(first.wav.buffer);
-        const secondDigest = await sha256(second.wav.buffer);
-        const difference = digest === secondDigest ? undefined : first.wav.findIndex((byte: number, i: number) => byte !== second.wav[i]);
-        return {digest, secondDigest, frames: first.frames, difference};
-      } finally {
-        URL.revokeObjectURL(uri);
+      async function sample() {
+        const uri = URL.createObjectURL(new Blob([code], {type: 'text/javascript'}));
+        const originalRandom = Math.random;
+        try {
+          Math.random = () => { throw Error('audio.module_random_unavailable'); };
+          const module = await import(uri);
+          Math.random = originalRandom;
+          return await module.render(input);
+        } finally {
+          Math.random = originalRandom;
+          URL.revokeObjectURL(uri);
+        }
       }
+      const first = await sample();
+      const second = await sample();
+      const sha256 = async (bytes: ArrayBuffer) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
+        byte => byte.toString(16).padStart(2, '0')).join('');
+      const digest = await sha256(first.wav.buffer);
+      const secondDigest = await sha256(second.wav.buffer);
+      const difference = digest === secondDigest ? undefined : first.wav.findIndex((byte: number, i: number) => byte !== second.wav[i]);
+      return {digest, secondDigest, frames: first.frames, difference};
     }, {code: script.code, input});
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {

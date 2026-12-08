@@ -80,6 +80,45 @@ promptframe sync . --apply
 
 `sync` 只刷新 PromptFrame 生成的 authoring shell 文件，不应覆盖作者业务组件、schema、manifest 或 `public/` 资源。
 
+## 代码合成音效
+
+用作者脚手架的 `audio` 模板起步。短音效选 `--audio-mode one_shot`，最长 10 秒。环境或节奏整轨选 `--audio-mode track`，最长 30 秒。实现 `createAudio`，返回精确时长的单声道或双声道 48 kHz PCM。响应式预览和作者参数沿模板的 schema 与 `src/preview-props.json`。
+
+纯 JS 可以直接写采样，用宿主提供的 `random` 针对同一个 seed 生成同一声音。整轨收到的 `events` 由宿主按时间和 ID 排序。环境底噪可接收空事件。
+
+```ts
+import type {CreateAudio} from '@promptframe/component-kit';
+import {audioFrameCount} from '@promptframe/contracts';
+
+export const createAudio: CreateAudio<Record<string, never>> = ({durationSeconds, random}) => {
+  const signal = new Float32Array(audioFrameCount(durationSeconds));
+  for (let i = 0; i < signal.length; i++) signal[i] = (random() * 2 - 1) * 0.08;
+  return {channels: [signal]};
+};
+```
+
+也可以使用宿主创建的离线音频上下文，安排声音节点后返回 `startRendering()`。以下例子使用单声道。
+
+```ts
+import type {CreateAudio} from '@promptframe/component-kit';
+
+export const createAudio: CreateAudio<Record<string, never>> = (context) => {
+  const audio = context.createOfflineContext();
+  const oscillator = audio.createOscillator();
+  const gain = audio.createGain();
+  oscillator.frequency.value = 540;
+  gain.gain.value = 0.16;
+  oscillator.connect(gain).connect(audio.destination);
+  oscillator.start();
+  oscillator.stop(Math.min(context.durationSeconds, 0.08));
+  return audio.startRendering();
+};
+```
+
+模块初始化阶段不能取随机值。把采样放进 `createAudio`；时钟、网络、实时 AudioContext 和自行构造 OfflineAudioContext 均不属于离线合成能力。在 `src/preview-props.json` 固定种子与事件，用 `promptframe check . --json` 核两次 WAV 摘要。对照 Worker 的 OfflineAudioContext 字节时，用 `PROMPTFRAME_CHROMIUM_EXECUTABLE` 指定同版本 Chromium，并核回执中的浏览器版本。
+
+上传时先采用项目私有构建，使用就绪回执中的锁版引用。是否能公开上架以目标市场开放的音频能力白名单和原审核为准。
+
 ## Reset And Locale
 
 本地预览 reset 表示恢复完整 preview state：props、尺寸、fps、duration、case name 和 locale 都回到初始快照，不只是重置 props。
