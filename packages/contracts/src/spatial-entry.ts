@@ -160,8 +160,28 @@ function checkAudioDuration(entry: z.infer<typeof audioEntryObject>, context: z.
 export const audioEntryV2 = audioEntryObject.superRefine(checkAudioDuration);
 export type AudioEntryV2 = z.infer<typeof audioEntryV2>;
 
+export const AUDIO_SAMPLE_RATE = 48_000 as const;
+export const audioSeedSchema = z.number().int().min(0).max(0xffff_ffff);
+
+export function audioFrameCount(durationSeconds: number): number {
+  const frames = Math.round(durationSeconds * AUDIO_SAMPLE_RATE);
+  if (!Number.isFinite(durationSeconds) || durationSeconds > 30 || frames < 1) {
+    throw new Error('audio.invalid_input');
+  }
+  return frames;
+}
+
+export function defaultAudioSeed(sessionId: string, cueId: string): number {
+  let hash = 0x811c9dc5;
+  for (const byte of new TextEncoder().encode(`${sessionId}:${cueId}`)) {
+    hash = Math.imul(hash ^ byte, 0x01000193);
+  }
+  return hash >>> 0;
+}
+
 export function createSeededAudioRandom(seed: number): () => number {
-  let state = seed >>> 0;
+  if (!audioSeedSchema.safeParse(seed).success) throw new Error('audio.invalid_input');
+  let state = seed;
   return () => {
     state = (state + 0x6d2b79f5) >>> 0;
     let value = Math.imul(state ^ (state >>> 15), state | 1);

@@ -68,7 +68,7 @@
     },
     {
       "name": "audio",
-      "digest": "sha256:12f9f76564c96a4021e9225dc40f55722f563622a70d9756c4129521e82a6bd0"
+      "digest": "sha256:d216ebfc09c5becc28e1a7fc13998e347d02538134ba860e4988cc6f3d606659"
     }
   ],
   "uploadTargets": [
@@ -95,5 +95,5 @@
       "deterministicGateMode": "fail_closed"
     }
   ],
-  "releaseDigest": "sha256:75a90f048924472c70574463db3deb9a845dd7d8c737b84ad571a4643498bbcc"
+  "releaseDigest": "sha256:8d4141229cbd818b61b13deb6f1c60fb0dd8a56b0f4b19c66ddc0ddbebd4fa50"
 }

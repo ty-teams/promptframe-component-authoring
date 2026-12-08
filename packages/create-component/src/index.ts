@@ -122,6 +122,15 @@ function scaffoldComponent(componentDir: string, replacements: Record<string, st
     manifest.componentType = spatialTemplate.componentType;
     manifest.capabilityHints = [motionTarget === 'camera' ? 'camera orbit around a named target' : spatialTemplate.hint];
     manifest.spatialEntry = entry;
+    if (entry.kind === 'audio' && entry.mode === 'track') {
+      const previewPath = join(componentDir, 'src/preview-props.json');
+      const preview = readJsonObject(previewPath)!;
+      preview.events = [
+        {eventId: 'fold-start', kind: 'contact', timeSeconds: 0.35},
+        {eventId: 'fold-end', kind: 'contact', timeSeconds: 1.25},
+      ];
+      writeFileSync(previewPath, `${JSON.stringify(preview, null, 2)}\n`, 'utf8');
+    }
     if (entry.kind === 'scene_object') {
       const packageJsonPath = join(componentDir, 'package.json');
       const packageJson = readJsonObject(packageJsonPath)!;

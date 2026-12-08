@@ -1,4 +1,5 @@
 import type {CreateAudio} from '@promptframe/component-kit';
+import {audioFrameCount} from '@promptframe/contracts';
 import type {ComponentProps} from './schema';
 
 export const createSnap: CreateAudio<ComponentProps> = async (context) => {
@@ -16,8 +17,8 @@ export const createSnap: CreateAudio<ComponentProps> = async (context) => {
   return offline.startRendering();
 };
 
-export const createNoiseTrack: CreateAudio<ComponentProps> = ({sampleRate, durationSeconds, random}) => {
-  const signal = new Float32Array(Math.round(sampleRate * durationSeconds));
+export const createNoiseTrack: CreateAudio<ComponentProps> = ({durationSeconds, random}) => {
+  const signal = new Float32Array(audioFrameCount(durationSeconds));
   let filtered = 0;
   for (let i = 0; i < signal.length; i++) {
     filtered += 0.06 * (random() * 2 - 1 - filtered);

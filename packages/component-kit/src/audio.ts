@@ -1,4 +1,4 @@
-import {createSeededAudioRandom} from '@promptframe/contracts';
+import {AUDIO_SAMPLE_RATE, audioFrameCount, createSeededAudioRandom, type AudioEntryV2} from '@promptframe/contracts';
 
 export type AudioEvent = Readonly<{eventId: string; kind: string; timeSeconds: number}>;
 
@@ -16,47 +16,71 @@ export type CreateAudioContext<P> = {
 export type CreateAudioResult = AudioBuffer | {channels: Float32Array[]};
 export type CreateAudio<P> = (context: CreateAudioContext<P>) => CreateAudioResult | Promise<CreateAudioResult>;
 
-export const AUDIO_SAMPLE_RATE = 48_000 as const;
-
-type AudioInput<P> = Omit<CreateAudioContext<P>, 'sampleRate' | 'random' | 'createOfflineContext'>;
+type AudioInput<P> = Omit<CreateAudioContext<P>, 'sampleRate' | 'random' | 'createOfflineContext'>
+  & Pick<AudioEntryV2, 'mode'>;
+let rendering = false;
 
 /** Author checks and previews use the same PCM dimensions as render workers. */
-export async function renderAuthoredAudio<P>(
+export async function renderAudioEntry<P>(
   createAudio: CreateAudio<P>,
   input: AudioInput<P>,
-  random = createSeededAudioRandom(input.seed),
 ) {
-  const frames = Math.round(input.durationSeconds * AUDIO_SAMPLE_RATE);
-  if (input.channels !== 1 && input.channels !== 2
-    || !Number.isFinite(input.durationSeconds) || input.durationSeconds > 30 || frames < 1
-    || !Number.isSafeInteger(input.seed)) {
+  const {mode, ...context} = input;
+  const random = createSeededAudioRandom(input.seed);
+  const frames = audioFrameCount(input.durationSeconds);
+  if ((input.channels !== 1 && input.channels !== 2)
+    || (mode !== 'one_shot' && mode !== 'track') || (mode === 'one_shot' && input.durationSeconds > 10)
+    || !Array.isArray(input.events)) {
     throw new Error('audio.invalid_input');
   }
+  if (mode === 'one_shot' && input.events.length) throw new Error('audio.events_not_allowed');
+  if (input.events.length > 64) throw new Error('audio.invalid_input');
+  const events = input.events.map(event => {
+    if (!event || typeof event.eventId !== 'string' || !event.eventId
+      || typeof event.kind !== 'string' || !event.kind
+      || !Number.isFinite(event.timeSeconds) || event.timeSeconds < 0 || event.timeSeconds >= input.durationSeconds) {
+      throw new Error('audio.invalid_input');
+    }
+    return Object.freeze({eventId: event.eventId, kind: event.kind, timeSeconds: event.timeSeconds});
+  }).sort((a, b) => a.timeSeconds - b.timeSeconds || (a.eventId < b.eventId ? -1 : Number(a.eventId > b.eventId)));
+  if (new Set(events.map(event => event.eventId)).size !== events.length) throw new Error('audio.invalid_input');
+
   let createdContext = false;
-  const result = await createAudio(Object.freeze({
-    ...input,
-    sampleRate: AUDIO_SAMPLE_RATE,
-    events: Object.freeze(input.events.map(event => Object.freeze({...event}))),
-    random,
-    createOfflineContext: () => {
-      if (createdContext) throw new Error('audio.offline_context_already_created');
-      createdContext = true;
-      return new OfflineAudioContext(input.channels, frames, AUDIO_SAMPLE_RATE);
-    },
-  }));
-  const isAudioBuffer = typeof AudioBuffer !== 'undefined' && result instanceof AudioBuffer;
+  if (rendering) throw new Error('audio.render_busy');
+  rendering = true;
+  const originalRandom = Math.random;
+  let result: CreateAudioResult;
+  try {
+    Math.random = random;
+    result = await createAudio(Object.freeze({
+      ...context, sampleRate: AUDIO_SAMPLE_RATE, events: Object.freeze(events), random,
+      createOfflineContext: () => {
+        if (createdContext) throw new Error('audio.offline_context_already_created');
+        createdContext = true;
+        return new OfflineAudioContext(input.channels, frames, AUDIO_SAMPLE_RATE);
+      },
+    }));
+  } finally {
+    Math.random = originalRandom;
+    rendering = false;
+  }
+  const output = result;
+  const isAudioBuffer = typeof AudioBuffer !== 'undefined' && output instanceof AudioBuffer;
   const channels = isAudioBuffer
-    ? Array.from({length: result.numberOfChannels}, (_, channel) => result.getChannelData(channel))
-    : result && typeof result === 'object' && 'channels' in result ? result.channels : undefined;
-  if ((isAudioBuffer && result.sampleRate !== AUDIO_SAMPLE_RATE) || !Array.isArray(channels)
+    ? Array.from({length: output.numberOfChannels}, (_, channel) => output.getChannelData(channel))
+    : output && typeof output === 'object' && 'channels' in output ? output.channels : undefined;
+  if ((isAudioBuffer && output.sampleRate !== AUDIO_SAMPLE_RATE) || !Array.isArray(channels)
     || channels.length !== input.channels
     || channels.some(channel => !(channel instanceof Float32Array) || channel.length !== frames)) {
     throw new Error('audio.pcm_size_mismatch');
   }
-  return encodeAudioWav(channels, frames);
+  const silent = mode === 'track' && events.length === 0
+    ? 'audio.silent_output: 该整轨在没有事件时为静音。若它依赖事件，请在 preview-props.json 提供 events 作为验收输入。'
+    : 'audio.silent_output';
+  return encodeAudioWav(channels, frames, silent);
 }
 
-function encodeAudioWav(channels: Float32Array[], frames: number) {
+function encodeAudioWav(channels: Float32Array[], frames: number, silent: string) {
   const dataSize = frames * channels.length * 3;
   const wav = new Uint8Array(44 + dataSize);
   const header = new DataView(wav.buffer);
@@ -96,7 +120,7 @@ function encodeAudioWav(channels: Float32Array[], frames: number) {
       wav[offset++] = (encoded >>> 16) & 255;
     }
   }
-  if (peak < 1 / 8_388_608) throw new Error('audio.silent_output');
+  if (peak < 1 / 8_388_608) throw new Error(silent);
   const onset = Math.min(...channels.map(channel => {
     const index = channel.findIndex(value => Math.abs(value) > peak / 10);
     return index < 0 ? frames : index;

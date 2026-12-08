@@ -5,8 +5,11 @@ import {
   SPATIAL_COMPONENT_ENTRY_VERSION,
   SPATIAL_COMPONENT_PROGRAM_VERSION,
   audioEntryV2,
+  audioFrameCount,
+  audioSeedSchema,
   bindSpatialMotion,
   componentManifestSchema,
+  defaultAudioSeed,
   hdrEffectEntryV2,
   motionEntryV2,
   programEntryV2,
@@ -48,6 +51,20 @@ test('audio v2 defaults to mono and enforces its mode-specific duration and expo
     {...oneShot, channels: 3}, {...oneShot, exportName: 'createMotion'}]) {
     assert.equal(audioEntryV2.safeParse(invalid).success, false);
   }
+});
+
+test('audio duration and default seed use the exact frame and uint32 contract', () => {
+  assert.equal(audioFrameCount(0.001), 48);
+  assert.equal(audioFrameCount(0.00101), 48);
+  assert.equal(audioFrameCount(30), 1_440_000);
+  assert.throws(() => audioFrameCount(30.01), /audio.invalid_input/);
+  assert.throws(() => audioFrameCount(0), /audio.invalid_input/);
+  assert.equal(audioSeedSchema.parse(0xffff_ffff), 0xffff_ffff);
+  assert.equal(audioSeedSchema.safeParse(0x1_0000_0001).success, false);
+  const seed = defaultAudioSeed('session', 'fold');
+  assert.equal(audioSeedSchema.parse(seed), seed);
+  assert.equal(defaultAudioSeed('session', 'fold'), seed);
+  assert.notEqual(defaultAudioSeed('session', 'splash'), seed);
 });
 
 test('only audio entries reject direct offline context access and preserve other browser rules', () => {

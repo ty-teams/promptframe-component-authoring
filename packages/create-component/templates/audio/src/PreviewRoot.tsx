@@ -1,4 +1,6 @@
-import {renderAuthoredAudio} from '@promptframe/component-kit/audio';
+import {renderAudioEntry} from '@promptframe/component-kit/audio';
+import type {AudioEvent} from '@promptframe/component-kit';
+import {audioEntryV2} from '@promptframe/contracts';
 import {useEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import manifest from '../manifest.json';
@@ -6,7 +8,7 @@ import {createAudio} from './Component';
 import {propsSchema} from './schema';
 import preview from './preview-props.json';
 
-type AudioResult = Awaited<ReturnType<typeof renderAuthoredAudio>>;
+type AudioResult = Awaited<ReturnType<typeof renderAudioEntry>>;
 
 export function AudioPreview() {
   const [audio, setAudio] = useState<{result: AudioResult; url: string}>();
@@ -33,10 +35,12 @@ export function AudioPreview() {
     setRunning(true);
     setError(undefined);
     try {
-      const durationSeconds = Math.min(manifest.spatialEntry.maxDurationSeconds, preview.durationFrames / preview.fps);
-      const result = await renderAuthoredAudio(createAudio, {
-        channels: manifest.spatialEntry.channels as 1 | 2, durationSeconds, seed: 1,
-        props: propsSchema.parse(preview.props), events: [],
+      const entry = audioEntryV2.parse(manifest.spatialEntry);
+      const {seed = 1, events = []} = preview as typeof preview & {seed?: number; events?: AudioEvent[]};
+      const durationSeconds = Math.min(entry.maxDurationSeconds, preview.durationFrames / preview.fps);
+      const result = await renderAudioEntry(createAudio, {
+        channels: entry.channels, durationSeconds, seed, mode: entry.mode,
+        props: propsSchema.parse(preview.props), events,
       });
       setAudio({result, url: URL.createObjectURL(new Blob([result.wav], {type: 'audio/wav'}))});
     } catch (failure) {

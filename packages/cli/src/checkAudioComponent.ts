@@ -1,12 +1,13 @@
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
-import {createSeededAudioRandom, type AudioEntryV2, type ComponentManifest} from '@promptframe/contracts';
+import type {AudioEntryV2, ComponentManifest} from '@promptframe/contracts';
 import {chromium} from 'playwright-core';
 import {build} from 'vite';
 
 export async function checkAudioComponent(dir: string, manifest: ComponentManifest, entry: AudioEntryV2) {
   const preview = JSON.parse(await readFile(path.join(dir, 'src/preview-props.json'), 'utf8')) as {
     props?: unknown; durationFrames: number; fps: number;
+    seed?: number; events?: Array<{eventId: string; kind: string; timeSeconds: number}>;
   };
   const durationSeconds = Math.min(entry.maxDurationSeconds, preview.durationFrames / preview.fps);
   const sourcePath = path.resolve(dir, manifest.entry.sourcePath);
@@ -23,15 +24,10 @@ export async function checkAudioComponent(dir: string, manifest: ComponentManife
         return `
           import {createAudio} from ${JSON.stringify(sourcePath)};
           import * as schema from ${JSON.stringify(schemaPath)};
-          import {createSeededAudioRandom} from '@promptframe/contracts';
-          import {renderAuthoredAudio} from '@promptframe/component-kit/audio';
-          export async function render(input) {
-            const original = Math.random;
-            Math.random = createSeededAudioRandom(input.seed);
-            try {
-              const props = (schema.PropsSchema ?? schema.propsSchema).parse(input.props ?? {});
-              return await renderAuthoredAudio(createAudio, {...input, props}, Math.random);
-            } finally { Math.random = original; }
+          import {renderAudioEntry} from '@promptframe/component-kit/audio';
+          export function render(input) {
+            const props = (schema.PropsSchema ?? schema.propsSchema).parse(input.props ?? {});
+            return renderAudioEntry(createAudio, {...input, props});
           }
         `;
       },
@@ -63,10 +59,10 @@ export async function checkAudioComponent(dir: string, manifest: ComponentManife
         body: '<!doctype html><title>PromptFrame audio check</title>',
       })
       : route.abort());
-    await context.addInitScript({content: `Math.random = (${createSeededAudioRandom.toString()})(1);`});
     const page = await context.newPage();
     await page.goto(documentUrl);
-    const input = {durationSeconds, props: preview.props, seed: 1, channels: entry.channels, events: []};
+    const {seed = 1, events = []} = preview;
+    const input = {durationSeconds, props: preview.props, seed, channels: entry.channels, events, mode: entry.mode};
     const evaluation = page.evaluate(async ({code, input}) => {
       const uri = URL.createObjectURL(new Blob([code], {type: 'text/javascript'}));
       try {
