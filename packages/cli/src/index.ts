@@ -52,6 +52,7 @@ import {BuildStatusReadError,buildAdoptionAction,readyStatusReference,waitForOri
 import { validateShowcasePreview, validateSourceShowcase } from './showcase.js';
 import {
   COMPONENT_MANIFEST_SCHEMA_VERSION,
+  SPATIAL_SEEDED_MATH_RANDOM_GUIDANCE,
   COMPONENT_PUBLIC_RESOURCES_CONTRACT_VERSION,
   COMPONENT_REF_VERSION,
   COMPONENT_STANDARD_SOURCE_HASH,
@@ -511,12 +512,14 @@ function doctor(argv: string[]): void {
 function validate(argv: string[]): void {
   const input = resolveComponentInput(argv);
   const dir = input.dir;
-  const manifest = validateComponentDirectory(dir);
+  const sourceWarnings: PrintableDiagnostic[] = [];
+  const manifest = validateComponentDirectory(dir, {sourceWarnings});
   const spatialDepth = assertSpatialObjectDepth(manifest);
   const publicResources = evaluateDirectoryPublicResources(dir);
   assertPublicResourcesAccepted(publicResources);
   const dependencyPolicy = evaluateDirectoryDependencyPolicy(dir);
   const diagnostics = [
+    ...sourceWarnings,
     ...layoutPolicyDiagnostics(dir, manifest),
     ...securityPolicyWarningDiagnostics(dir),
     ...dependencyPolicy.diagnostics,
@@ -632,7 +635,8 @@ function buildCheckOutput(
   diagnostic: { code: string; severity: 'info' | 'warning' | 'error'; message: string };
 } {
   const dir = input.dir;
-  const manifest = validateComponentDirectory(dir);
+  const sourceWarnings: PrintableDiagnostic[] = [];
+  const manifest = validateComponentDirectory(dir, {sourceWarnings});
   const spatialDepth = assertSpatialObjectDepth(manifest);
   assertAuthoringPackageFreshness(dir, target);
   const localReusability = evaluateDirectoryReusability(dir, manifest, target);
@@ -640,6 +644,7 @@ function buildCheckOutput(
   const publicResources = evaluateDirectoryPublicResources(dir);
   assertPublicResourcesAccepted(publicResources);
   const diagnostics = [
+    ...sourceWarnings,
     ...reusabilityDiagnostics(localReusability),
     ...marketplaceMetadataLocaleDiagnostics(manifest, target),
     ...layoutPolicyDiagnostics(dir, manifest),
@@ -717,6 +722,7 @@ function upgrade(argv: string[]): void {
 
 type ComponentDirectoryValidationOptions = {
   allowGeneratedPreviewRootRepair?: boolean;
+  sourceWarnings?: PrintableDiagnostic[];
 };
 type SyncFileAction = 'updated' | 'would_update' | 'unchanged';
 type PreviewShellStatus = 'missing' | 'thin_shell' | 'legacy_fat_shell' | 'custom_or_unknown';
@@ -1030,7 +1036,7 @@ function validateComponentDirectory(dir: string, options: ComponentDirectoryVali
   const parsed = parseComponentManifest(normalizeLegacyManifest(manifest));
   assertLayoutPolicyAccepted(dir, parsed, options);
   validatePreviewProps(dir, parsed);
-  validateSourceSafety(dir, options);
+  validateSourceSafety(dir, parsed.spatialEntry !== undefined && 'exportName' in parsed.spatialEntry, options);
   validateSecurityPolicy(dir, options);
   checkImportBoundary(dir);
   assertDependencyPolicyAccepted(dependencyPolicy);
@@ -4516,7 +4522,7 @@ async function runDevServer(dir: string, commandLine: string[]): Promise<void> {
   }
 }
 
-function validateSourceSafety(dir: string, options: ComponentDirectoryValidationOptions = {}): void {
+function validateSourceSafety(dir: string, programmable: boolean, options: ComponentDirectoryValidationOptions): void {
   const context=componentSourceWorkspaceContext(dir),prefix=context?context.module.path+'/':'';
   const rules = PROMPTFRAME_PUBLIC_STANDARD_POLICY.sourceSafetyRules;
   for (const entry of collectPackageFiles(dir)) {
@@ -4524,12 +4530,17 @@ function validateSourceSafety(dir: string, options: ComponentDirectoryValidation
     if (shouldSkipGeneratedPreviewRoot(local, options)) continue;
     if (!isSourceSafetyScannableFile(context&&!entry.name.startsWith(prefix)?'src/'+entry.name:local)) continue;
     const source = entry.data.toString('utf8');
-    const [violation] = matchComponentSourceSafety(entry.name, source, rules);
-    if (!violation) continue;
-    const rule = rules.find(rule => rule.id === violation.ruleId)!;
-    const {location} = violation;
-    const sourcePath = location ? `${entry.name}:${location.line}:${location.column}` : entry.name;
-    fail(`${sourcePath}: ${rule.message} ${rule.repairHint}`, rule.id);
+    for (const violation of matchComponentSourceSafety(entry.name, source, rules)) {
+      const rule = rules.find(rule => rule.id === violation.ruleId)!;
+      const {location} = violation;
+      const sourcePath = location ? `${entry.name}:${location.line}:${location.column}` : entry.name;
+      const advisory = SPATIAL_SEEDED_MATH_RANDOM_GUIDANCE;
+      if (programmable && rule.id === advisory.ruleId) {
+        options.sourceWarnings?.push(diagnostic(rule.id, advisory.severity, `${sourcePath}: ${advisory.message}`, advisory.repairHint));
+        continue;
+      }
+      fail(`${sourcePath}: ${rule.message} ${rule.repairHint}`, rule.id);
+    }
   }
 }
 
