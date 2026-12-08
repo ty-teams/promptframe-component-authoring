@@ -152,6 +152,23 @@ test('spatial entries use role-specific templates in standalone and multi-entry 
   }
 });
 
+test('audio scaffold installs the CLI that supports adoption without a visual preview', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'promptframe-create-audio-'));
+  const target = path.join(dir, 'audio-component');
+  try {
+    await execFileAsync('node', [cliPath, target, '--spatial-entry', 'audio']);
+    const manifest = componentManifestSchema.parse(JSON.parse(await readFile(path.join(target, 'manifest.json'), 'utf8')));
+    const packageJson = JSON.parse(await readFile(path.join(target, 'package.json'), 'utf8'));
+    const scaffold = JSON.parse(await readFile(path.join(target, '.promptframe/scaffold.json'), 'utf8'));
+    assert.equal(manifest.spatialEntry.kind, 'audio');
+    assert.equal(packageJson.devDependencies['@promptframe/cli'], '0.1.110');
+    assert.equal(scaffold.templateName, 'audio');
+    assert.equal(scaffold.templateDigest, PROMPTFRAME_AUTHORING_STANDARD_RELEASE.scaffoldTemplates.find(row => row.name === 'audio').digest);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('create CLI force overwrites template files in a non-empty target', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'promptframe-create-force-'));
   const target = path.join(dir, 'component-output');
