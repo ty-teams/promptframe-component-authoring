@@ -164,3 +164,32 @@ test('status and status --wait expose the identical usable project reference, le
  }
  assert.ok(s.requests.every(request=>request.method==='GET'&&request.path.endsWith('/'+buildId)));
 });
+
+test('normal status and wait adopt audio without a visual preview only with the original scoped server reference', async t => {
+ const env = await isolated(t);
+ const payload = structuredClone(ready());
+ payload.build.previewStatus = 'none';
+ payload.build.receipt.manifest = {spatialEntry:{kind:'audio'}};
+ payload.build.admission = {targetVisibility:'project_private'};
+ let status = 200;
+ const s = await serve((_req,res) => {
+  res.statusCode = status;
+  json(res, status === 200 ? payload : {success:false,error:'Build not found'});
+ });
+ t.after(s.close);
+ const read = async (wait) => execute(process.execPath,
+  [cli,'status',buildId,'--endpoint',s.url,'--json',...(wait ? ['--wait','--timeout-seconds','1'] : [])],{env})
+  .then(result => JSON.parse(result.stdout), error => JSON.parse(error.stdout));
+ assert.equal((await read(false)).componentRef,undefined);
+ assert.equal((await read(true)).wait.reason,'build_adoption_unconfirmed');
+ payload.adoption = {state:'ready',componentRef:{...ref,bundleHash:h('d')}};
+ assert.equal((await read(true)).componentRef,undefined);
+ payload.adoption.componentRef = ref;
+ assert.deepEqual((await read(false)).componentRef,ref);
+ assert.deepEqual((await read(true)).componentRef,ref);
+ delete payload.build.receipt.manifest;
+ assert.equal((await read(false)).componentRef,undefined);
+ status = 404;
+ assert.equal((await read(true)).wait.httpStatus,404);
+ assert.ok(s.requests.every(request => request.method === 'GET' && request.path.endsWith('/'+buildId)));
+});
