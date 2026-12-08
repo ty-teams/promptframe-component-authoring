@@ -1,21 +1,36 @@
 {
   "schemaVersion": "promptframe-authoring-release-authorization/v2",
   "state": "publish_ready",
-  "releaseId": "authoring-release-2026-12-09.2",
-  "releaseTag": "authoring-release-2026-12-09.2",
-  "artifactTag": "authoring-candidate-2026-12-09.2",
-  "sourceCommit": "aa4c93c94f1f069b1f4ef4d7983a2ca54b9a4152",
-  "candidateManifestDigest": "sha256:bf65213fd2a154ca00b9624e75a6cde0c0cb2979f251ad39c4227938de80ec02",
-  "platformGateDigest": "sha256:f7b3b75213c2637e99cb47983f2c70a1244d0c1525f1d5e3fc6180788735cdd4",
-  "releaseDigest": "sha256:3826239a640411f42b6ec00cd0d49c14e5a510c7ee2fcfecc296c4a9859d430e",
-  "createdAt": "2026-12-08T19:14:49.026Z",
-  "expiresAt": "2026-12-12T19:03:38.431Z",
+  "releaseId": "authoring-release-2026-12-09.3",
+  "releaseTag": "authoring-release-2026-12-09.3",
+  "artifactTag": "authoring-candidate-2026-12-09.3-r2",
+  "sourceCommit": "7d3a37a851467df1f1def10bedce7a02749319ef",
+  "candidateManifestDigest": "sha256:7d2c9e032f68c5652f6323104001b011aaf3105f155fc1eeb597e8adfb3c0dc3",
+  "platformGateDigest": "sha256:8c104c6b22d5e1b8ec1079e195c8ada010f1f864914a782c37c140f3fdf793f9",
+  "releaseDigest": "sha256:057e71f0a24a9234375504ebcc1c8a38e449f40902b58604e053bb7666d289e1",
+  "createdAt": "2026-12-08T19:59:49.143Z",
+  "expiresAt": "2026-12-12T19:24:25.771Z",
   "packages": [
     {
+      "name": "@promptframe/contracts",
+      "version": "0.1.62",
+      "integrity": "sha512-qMDJCGQHp+yrlqtKKjTxU6JZzkYrVi+F+0dKlunHakyTUTpRBQEmC+oP0hfsHqyQl2Gl9Pf0iUIWRg8cou+lrA=="
+    },
+    {
+      "name": "@promptframe/component-kit",
+      "version": "0.1.54",
+      "integrity": "sha512-fVzPk38BWz/ZXsIGshupwHz719raF7GqH07Qmftqoami1LhaUdCPrS1khlkFYT0xyCnc+ivOZTiHkb4JXfj1AQ=="
+    },
+    {
       "name": "@promptframe/cli",
-      "version": "0.1.107",
-      "integrity": "sha512-IijXMUSAaTIoCX66hnUwTpy+or0dYuvTz+8+0CgvHJB5mxrA3CUHYLO5SUnf8dHhbOu9bb3MIWtbKDDiDp+DFQ=="
+      "version": "0.1.108",
+      "integrity": "sha512-dsJHjtw2lg/Vh6J8fViC6i0Lx+SPvjzClo35HzpanWpzJPxR5m9Wjxb8ENABYW7i9Qhv2FnX1i+cFg2P+yIDig=="
+    },
+    {
+      "name": "create-promptframe-component",
+      "version": "0.1.82",
+      "integrity": "sha512-gp39gpBP8eweAA4uulQTr/0EhfDOyyZA0nLhEXKr1Yi3BAQ6/yRXSJnnaGEl4jW1Z6nigaohN4HZybyOfN6sfQ=="
     }
   ],
-  "authorizationDigest": "sha256:1b1c552b77e3c48da46fc97545df867f57388da57ab1875643aef4b75cb39b76"
+  "authorizationDigest": "sha256:8e34002828dd64de396d6857a4d73324273ede8f6535078bc1fca0b91b64b004"
 }
