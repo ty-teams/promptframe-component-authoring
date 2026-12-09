@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { access, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -11,6 +11,31 @@ import { developmentFixture, developmentLimits } from './fixtures/development-co
 
 const javascript = built => built.artifacts.readFiles().filter(file => file.path.endsWith('.mjs'))
   .map(file => Buffer.from(file.bytes).toString()).join('\n');
+
+test('spatial world dev capture contains one worker module with its captured dependencies', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'pf-captured-spatial-'));
+  try {
+    const paths = await developmentFixture(root);
+    const manifestPath = join(root, 'manifest.json');
+    const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+    manifest.spatialEntry = {contractVersion: 'promptframe-spatial-component-entry/v2',
+      kind: 'scene_object', scope: 'world', exportName: 'createSpatial', anchors: [], assets: []};
+    await writeFile(manifestPath, JSON.stringify(manifest));
+    await writeFile(join(root, 'src/Component.tsx'), 'export default function Component(){return null}');
+    await writeFile(join(root, 'src/schema.ts'), 'export const PropsSchema={parse:value=>value}');
+    await writeFile(join(root, 'src/spatial.ts'), 'import {title} from "./shared";export function createSpatial(){return title}');
+    await writeFile(join(root, 'src/index.ts'),
+      'export {default} from "./Component";export {PropsSchema} from "./schema";export {createSpatial} from "./spatial";');
+    const capture = captureDevelopmentFiles(root, [...paths, 'src/spatial.ts'], developmentLimits);
+    const built = await buildDevelopmentContents(capture);
+    const program = built.artifacts.readFiles().find(file => file.path === 'spatial.mjs');
+    assert(program);
+    const url = 'data:text/javascript;base64,' + Buffer.from(program.bytes).toString('base64');
+    const module = await import(url);
+    assert.equal(module.createSpatial(), 'captured-title');
+    assert.equal((await buildDevelopmentContents(capture)).artifacts.revision, built.artifacts.revision);
+  } finally { await rm(root, {recursive: true, force: true}); }
+});
 
 test('captured model sources use only the same exact shared SDK and Three entries as the platform', async () => {
   const root = await mkdtemp(join(tmpdir(), 'pf-build-model-runtime-'));

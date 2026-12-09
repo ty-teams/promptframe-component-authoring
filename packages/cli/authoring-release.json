@@ -1,6 +1,6 @@
 {
   "releaseVersion": "authoring-standard-release.v0.1.0",
-  "releaseId": "authoring-release-2026-12-09.5",
+  "releaseId": "authoring-release-2026-12-09.7",
   "contractsVersion": "promptframe-contracts.v0.1.0",
   "manifestSchemaVersion": "component-manifest.v0.1.0",
   "componentRefVersion": "component-ref.v0.1.0",
@@ -26,11 +26,11 @@
     },
     "cli": {
       "name": "@promptframe/cli",
-      "version": "0.1.110"
+      "version": "0.1.111"
     },
     "createComponent": {
       "name": "create-promptframe-component",
-      "version": "0.1.82"
+      "version": "0.1.83"
     }
   },
   "minPackageVersions": {
@@ -42,33 +42,33 @@
   "recommendedAuthoringPackages": {
     "contracts": "0.1.62",
     "componentKit": "0.1.54",
-    "cli": "0.1.110",
-    "createComponent": "0.1.82"
+    "cli": "0.1.111",
+    "createComponent": "0.1.83"
   },
   "scaffoldTemplates": [
     {
       "name": "react-remotion",
-      "digest": "sha256:444b06e99fab3abfd9e63a5dc18f07327c820acf07d50863c0b9ffb27c0d1d85"
+      "digest": "sha256:958fae2f24f907856161431a2cc5ff6e40b675bc38c1637f897e763200a8b16d"
     },
     {
       "name": "spatial-object",
-      "digest": "sha256:5a880aa13766e6fe221cd1475f0e3066376ca4d99087f0233b44b9405919184f"
+      "digest": "sha256:d63f2432702f0f109567bac204964e0b53fbe086aac78a801bae810c384094f9"
     },
     {
       "name": "spatial-effect",
-      "digest": "sha256:64f88719f391aa8932255cdf92a42d42635af9348dc4b32f277307e8b5386875"
+      "digest": "sha256:d16412f8b07a4ccaf2aa182917e745dd61ccadace91b2368bd31da3857955709"
     },
     {
       "name": "spatial-transition",
-      "digest": "sha256:c1cce0b95f39debca2cb5615cfd6980d79f94435aa6f54bf6100bc72e429d4de"
+      "digest": "sha256:8ef345b1ec199f3b2afdb93fa9d8dc9828099cf79d55b7aba3bae90abdfddf14"
     },
     {
       "name": "spatial-motion",
-      "digest": "sha256:af4f37f5b7f8e2ff4586b351c9643ed99531c527c2d75b86f777885d570dbfcd"
+      "digest": "sha256:718cdd0b0b114c2239b028339524ec6342c3433f7e0069086650272b3e7d2bc7"
     },
     {
       "name": "audio",
-      "digest": "sha256:d216ebfc09c5becc28e1a7fc13998e347d02538134ba860e4988cc6f3d606659"
+      "digest": "sha256:033b99fa1e7ff3fc0bc806a7598040b6f8b66b9410cec53690cbd8eb38838577"
     }
   ],
   "uploadTargets": [
@@ -95,5 +95,5 @@
       "deterministicGateMode": "fail_closed"
     }
   ],
-  "releaseDigest": "sha256:553c3f6c56dd672b200e3451081ea4dc9edb366a354fb2380b7e6c9902666de7"
+  "releaseDigest": "sha256:781bfd44dac61e70a681d0b452007aaa9cfa18c204d2e20ae566b94b32bd3714"
 }

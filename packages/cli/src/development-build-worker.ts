@@ -6,6 +6,7 @@ import { compileDevelopmentCssModule } from './development-css.js';
 import {componentSourceEntryPath,componentSourceLocalName} from '@promptframe/contracts/source-layout';
 import {componentSourceRequestCandidates,validateComponentSourceLayoutFiles} from '@promptframe/contracts/source-layout-evaluator';
 import {evaluatePromptFrameSchemaSource} from '@promptframe/contracts/schema-evaluator';
+import {programEntryV2} from '@promptframe/contracts';
 
 const prefix = '\0promptframe-captured:';
 const entryPrefix = '\0promptframe-entry:';
@@ -41,6 +42,7 @@ async function main() {
   if (!manifestBytes) fail('development.build.manifest_missing');
   const manifest = JSON.parse(Buffer.from(manifestBytes).toString('utf8')) as {
     entry: { sourcePath: string; componentExport?: string; propsSchemaPath: string };
+    spatialEntry?: unknown;
   };
   const entries = { component: componentSourceEntryPath(layout,manifest.entry.sourcePath),
     schema: componentSourceEntryPath(layout,manifest.entry.propsSchemaPath), index: componentSourceEntryPath(layout,'src/index.ts') };
@@ -63,6 +65,8 @@ async function main() {
       export { default } from ${JSON.stringify(entryPrefix + 'component')};
       export { PropsSchema } from ${JSON.stringify(entryPrefix + 'schema')};`],
   ]);
+  const spatial = programEntryV2.safeParse(manifest.spatialEntry);
+  if (spatial.success) generated.set('spatial', `export {createSpatial} from ${JSON.stringify(prefix + entries.index)};`);
   const importedRuntimes = new Set<string>();
   const source = (path: string) => {
     const bytes = files.get(path);
@@ -127,27 +131,38 @@ async function main() {
       return text;
     },
   };
-  const result = await build({ root: process.cwd(), configFile: false, envFile: false,
-    mode: 'development', publicDir: false, logLevel: 'silent', plugins: [plugin],
-    css: { postcss: { plugins: [] } }, resolve: { tsconfigPaths: false },
-    oxc: { jsx: { runtime: 'automatic', importSource: 'react' } },
-    build: { write: false, target: 'es2022', minify: false, sourcemap: false, modulePreload: false,
-      lib: { entry: Object.fromEntries(Object.keys(entries).map(key => [key, entryPrefix + key])), formats: ['es'] },
-      rolldownOptions: { input: Object.fromEntries(Object.keys(entries).map(key => [key, entryPrefix + key])),
-        output: { entryFileNames: '[name].mjs', chunkFileNames: 'chunks/[name]-[hash].mjs',
-        assetFileNames: 'assets/[name]-[hash][extname]' } },
-    },
-  });
-  const built = Array.isArray(result) && result.length === 1 ? result[0] : result;
-  if (!built || !('output' in built)) fail('development.build.invalid_output');
+  const compile = async (names: string[], standalone = false) => {
+    const entry = Object.fromEntries(names.map(key => [key, entryPrefix + key]));
+    const result = await build({ root: process.cwd(), configFile: false, envFile: false,
+      mode: 'development', publicDir: false, logLevel: 'silent', plugins: [plugin],
+      css: { postcss: { plugins: [] } }, resolve: { tsconfigPaths: false },
+      oxc: { jsx: { runtime: 'automatic', importSource: 'react' } },
+      build: { write: false, target: 'es2022', minify: false, sourcemap: false, modulePreload: false,
+        lib: { entry, formats: ['es'] },
+        rolldownOptions: { input: entry, output: { entryFileNames: '[name].mjs', chunkFileNames: 'chunks/[name]-[hash].mjs',
+          assetFileNames: 'assets/[name]-[hash][extname]', ...(standalone && {inlineDynamicImports: true}) } },
+      },
+    });
+    const built = Array.isArray(result) && result.length === 1 ? result[0] : result;
+    if (!built || !('output' in built)) fail('development.build.invalid_output');
+    return built.output;
+  };
+  const built = await compile(Object.keys(entries));
   const css = [...styles].sort(([a], [b]) => a.localeCompare(b, 'en')).map(([, text]) => text).join('\n');
   let replacements = 0;
-  const output = built.output.map(file => {
+  const output = built.map(file => {
     if (file.type !== 'chunk') return { path: file.fileName, bytes: Buffer.from(file.source) };
     const code = file.code.replaceAll(JSON.stringify(cssPlaceholder), () => { replacements++; return JSON.stringify(css); });
     return { path: file.fileName, bytes: Buffer.from(code) };
   });
   if (replacements !== 1) fail('development.build.invalid_output');
+  if (spatial.success) {
+    // The isolated spatial worker owns its own module graph and Blob URLs.
+    const [program, ...other] = await compile(['spatial'], true);
+    if (program?.type !== 'chunk' || program.fileName !== 'spatial.mjs' || other.length
+      || !program.exports.includes('createSpatial')) fail('development.build.spatial_output_invalid');
+    output.push({path: program.fileName, bytes: Buffer.from(program.code)});
+  }
   output.push({ path: 'manifest.json', bytes: Buffer.from(manifestBytes) });
   const schemaFacts=evaluatePromptFrameSchemaSource(source(entries.schema));
   const slots=schemaFacts.status==='resolved'?Object.entries(schemaFacts.properties)
