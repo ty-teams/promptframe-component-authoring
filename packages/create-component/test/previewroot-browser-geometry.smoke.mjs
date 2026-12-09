@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -30,6 +30,14 @@ test('FB-226 generated PreviewRoot keeps document locked, controls independently
       'PreviewRoot Geometry Smoke',
     ], { cwd: repoRoot });
 
+    const manifestPath = path.join(projectDir, 'manifest.json');
+    const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+    manifest.designedDurationRange.max = 4005;
+    await writeFile(manifestPath, JSON.stringify(manifest, null, 2));
+    const componentPath = path.join(projectDir, 'src/Component.tsx');
+    const component = await readFile(componentPath, 'utf8');
+    await writeFile(componentPath, component.replace('className={styles.root}',
+      'className={styles.root} data-fixture-frame={frame} data-fixture-total={useVideoConfig().durationInFrames}'));
     await run('pnpm', ['install', '--ignore-workspace', '--prefer-offline'], { cwd: projectDir, timeoutMs: 180_000 });
     // Compile the generated shell as a consumer before checking its browser flow.
     await run('pnpm', ['run', 'build'], { cwd: projectDir, timeoutMs: 60_000 });
@@ -45,7 +53,7 @@ test('FB-226 generated PreviewRoot keeps document locked, controls independently
     vite.stderr.on('data', (chunk) => viteOutput.push(chunk.toString()));
     await waitForHttp(`http://127.0.0.1:${port}/`, viteOutput);
 
-    browser = await chromium.launch({ headless: true });
+    browser = await chromium.launch({ headless: true, executablePath:process.env.PROMPTFRAME_TEST_CHROMIUM || undefined });
     const page = await browser.newPage({ viewport: { width: 760, height: 420 }, deviceScaleFactor: 1 });
     await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
     await page.waitForSelector('[data-promptframe-preview-player]');
@@ -78,6 +86,15 @@ test('FB-226 generated PreviewRoot keeps document locked, controls independently
       'sticky toolbar should remain clipped within the controls pane',
     );
     assert.ok(rectWithin(after.player, after.stage, 1), 'player should remain inside stage after controls scroll');
+
+    const origin = `http://127.0.0.1:${port}`;
+    for (const frame of [3500, 4004]) {
+      await page.goto(`${origin}/?startFrame=${frame}&totalFrames=4005`);
+      await page.locator(`[data-fixture-frame="${frame}"][data-fixture-total="4005"]`).waitFor();
+    }
+    await page.goto(`${origin}/?startFrame=4005&totalFrames=4005`);
+    await page.getByRole('alert').filter({ hasText: '预览窗口无效' }).waitFor();
+    await page.locator('[data-fixture-frame="0"]').waitFor();
   } finally {
     await browser?.close().catch(() => undefined);
     if (vite) {

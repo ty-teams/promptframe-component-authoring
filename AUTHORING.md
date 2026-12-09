@@ -123,6 +123,8 @@ export const createAudio: CreateAudio<Record<string, never>> = (context) => {
 
 本地预览 reset 表示恢复完整 preview state：props、尺寸、fps、duration、case name 和 locale 都回到初始快照，不只是重置 props。
 
+长世界可直接打开本地预览地址并追加 `?startFrame=3500&totalFrames=4005`。时钟继续使用世界的实际总帧数，播放器从第 3500 帧开始，在当前预览样本的有界窗口内循环。两个值都必须是整数，且总帧数须在 `designedDurationRange` 内。既有生成壳用 `promptframe sync . --apply` 更新；`preview-props.json` 仍用原有短样本作为打包和审核输入。
+
 locale 由 URL / browser language 等公开输入解析。需要中文界面时，可在本地预览 URL 使用 `?locale=zh`；英文使用 `?locale=en`。
 
 ## Resource Slot
@@ -195,6 +197,8 @@ promptframe resource clear .
 promptframe resource set ./components/model-shot --prop /model --file ./selected.glb --watch
 promptframe dev . --studio-origin https://studio.example
 ```
+
+单组件目录也可运行 `promptframe dev . --studio-origin <Studio 页面源站>`。在对应作品中按 Studio 或 Creation 的配对步骤使用连接文件。异机使用时，把开发主机上的回环端口用 SSH 转发到浏览器机器的相同回环端口，保留输出的 URL 和精确 Studio 源站。若浏览器机器作为 SSH 客户端，使用 `ssh -N -L 127.0.0.1:<端口>:127.0.0.1:<端口> <开发主机>`。连接文件含本机临时凭据，只在有权的两端私下使用。
 
 监听复用当前工作区开发连接，仅观察明确选定的路径，不因文件更新延长原24小时期限。导演在已有授权的开发连接上读取目标 Studio 页面当前版本、已声明的模型槽以及本机模型标识。通过 studio_preview 的 bind_model_resource 将对应摘要绑定到该页的具体节点和槽位，读回实际采用状态，再用当前页共享采帧检查画面。clear_model_resource 可清除该绑定。文件路径仅在本机使用。有效改动经自包含、大小及摘要校验后替换预览；坏更新显示原因并保留上一份已验证模型，清除或断开后恢复作品已采用素材。仅有活跃观察者时做有界补查以覆盖合并的文件事件；开发服务关闭即停止，未变化的文件不重新编译组件。普通 Vite 单组件预览仍按一次选定的文件快照读取，不把浏览器手选 File 当成持久磁盘监听。
 

@@ -36,6 +36,24 @@ const initialProps: ComponentProps = initialPropsParse.success
   ? initialPropsParse.data
   : propsSchema.parse({});
 
+const previewParams = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '');
+const frameValue = previewParams.get('startFrame');
+const durationValue = previewParams.get('totalFrames');
+const startFrame = Number(frameValue);
+const totalFrames = Number(durationValue);
+const hasPlaybackWindow = frameValue !== null || durationValue !== null;
+const playbackWindow = hasPlaybackWindow && frameValue && durationValue
+  && Number.isSafeInteger(startFrame) && Number.isSafeInteger(totalFrames)
+  && totalFrames >= Math.max(2, manifest.designedDurationRange.min)
+  && totalFrames <= manifest.designedDurationRange.max
+  && startFrame >= 0 && startFrame < totalFrames
+  ? {
+      initialFrame: startFrame,
+      inFrame: Math.min(startFrame, totalFrames - 2),
+      outFrame: Math.min(totalFrames - 1, startFrame + Math.max(2, preview.durationFrames) - 1),
+    }
+  : undefined;
+
 const previewLocale = resolvePromptFramePreviewLocale({
   search: typeof window !== 'undefined' ? window.location.search : undefined,
 });
@@ -48,6 +66,9 @@ if (!root) {
 
 createRoot(root).render(
   <StrictMode>
+    {hasPlaybackWindow && !playbackWindow ? <p role="alert" style={{ padding: 12 }}>
+      预览窗口无效。请给出设计时长范围内的 totalFrames 和从 0 开始的 startFrame。
+    </p> : null}
     {localPreview.issues.length > 0 && <p role="alert" style={{ padding: 12 }}>
       本地预览素材不可用，当前显示包内示例。请核对所选文件、作品与 CLI 素材读取授权后刷新。
     </p>}
@@ -66,7 +87,8 @@ createRoot(root).render(
         <Player
           component={ModelBoundComponent}
           inputProps={props}
-          durationInFrames={durationFrames}
+          durationInFrames={playbackWindow ? totalFrames : durationFrames}
+          {...playbackWindow}
           compositionWidth={width}
           compositionHeight={height}
           fps={fps}

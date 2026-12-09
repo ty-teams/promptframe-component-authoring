@@ -198,7 +198,7 @@ Before publishing, the platform repo should verify the local authoring source th
 
 ## 工作区开发连接
 
-带有 `promptframe-workspace.json` 的工程使用一个本机服务连接 Studio：
+单组件目录与带有 `promptframe-workspace.json` 的工程均可通过同一命令连接 Studio。
 
 ```bash
 promptframe dev . --studio-origin https://your-studio.example
@@ -219,9 +219,9 @@ promptframe dev . --studio-origin https://your-studio.example > "$connectionFile
 
 让 Agent 把这个文件的绝对路径作为 `connectionFile`，连同所选 `pageId` 和 `expectedVersion` 传给 `studio_preview(action="connect_development")`。Creation 桥在本机私密读取，不把连接凭据放进聊天、代码或 Git；不使用 `dev --json`，它仅在 `--dry-run` 时支持。命令受理后继续 `studio_preview.read`，分别核实际连接、构建接收和 Player 加载状态。文件由本机作者在不再需要配对时清理；停止服务用 `promptframe dev stop .`，不要凭 PID 猜测其他实例。
 
-没有这条 MCP 路径时，手工将启动 JSON 粘贴到 Studio 开发连接面板是备用方式，勿发送到聊天。仅支持原 localhost 模式；CLI 开发服务须与 Studio 浏览器在同一主机。服务运行期间没有固定十分钟截止；无推送客户端且无请求持续30分钟后正常退出，`--idle-timeout 0` 可关闭闲置退出，推送心跳默认25秒。普通单组件 Vite 预览保持5173入口。
+没有这条 MCP 路径时，手工将启动 JSON 粘贴到 Studio 开发连接面板是备用方式，勿发送到聊天。浏览器访问本机回环端口。CLI 在另一台机器时，可从浏览器所在机器建立同端口 SSH 转发，详见[跨机器连接](AUTHORING.md)。无推送客户端且无请求持续 30 分钟后正常退出，`--idle-timeout 0` 可关闭闲置退出，推送心跳默认 25 秒。不带 `--studio-origin` 的单组件 Vite 预览默认使用 5173。
 
-工作区默认端口为24000—24999，冲突时在段内选并记住可用端口，`--port` 优先。`.promptframe/dev/` 只保存本机连接ID、端口和实例锁并自行忽略Git，不保存连接凭据。服务重启会更换凭据，应重新输出私有文件、读取在线页与新版本并重新配对；稳定连接ID不代表旧凭据可继续使用。普通页面刷新后先重读实际页面和连接状态，需要时再校验或配对，不把旧页ID和版本用于新页面。
+Studio 开发连接默认端口为 24000—24999，冲突时在段内选并记住可用端口，`--port` 优先。`.promptframe/dev/` 只保存本机连接ID、端口和实例锁并自行忽略Git，不保存连接凭据。服务重启会更换凭据，应重新输出私有文件、读取在线页与新版本并重新配对；稳定连接ID不代表旧凭据可继续使用。普通页面刷新后先重读实际页面和连接状态，需要时再校验或配对，不把旧页ID和版本用于新页面。
 
 关闭开发面板不停止连接；切换账号、作品或关闭页面会断开。浏览器对本地网络访问的许可仍单独处理；需要原生采帧时的标签页共享授权也独立，开发连接成功不表示已允许采帧，刷新不会恢复旧共享流。停止或替换仅操作本工作区的实际实例，无法确认退出时保留准确错误，不强制终止。
 

@@ -861,6 +861,12 @@ async function dev(argv: string[]): Promise<void> {
   if(hasFlag(argv,'--resources-only')){await devWorkspace(resolve(componentPathArg(argv)??'.'),argv);return;}
   const workspaceRoot = autoWorkspaceRoot(argv);
   if (workspaceRoot) { await devWorkspace(workspaceRoot, argv); return; }
+  if (valueAfter(argv,'--studio-origin') !== undefined) {
+    const dir = resolveComponentInput(argv).dir;
+    const manifest = validateComponentDirectory(dir);
+    await devWorkspace(dir,argv,{id:manifest.id,path:'.'});
+    return;
+  }
   if(hasFlag(argv,'--replace')&&!hasFlag(argv,'--dry-run')){
     const root=resolve(componentPathArg(argv)??'.');
     if(existsSync(join(root,'.promptframe/dev/owner.json'))){const {stopDevelopmentOwner}=await import('./development-owner.js');await stopDevelopmentOwner(root,'replace');}
@@ -977,7 +983,7 @@ async function resourceCommand(argv: string[]): Promise<void> {
     nextAction: 'Refresh the local preview. Existing custom Vite shells need promptFramePreviewResources().' });
 }
 
-async function devWorkspace(root: string, argv: string[]): Promise<void> {
+async function devWorkspace(root: string, argv: string[], standalone?: {id:string;path:'.'}): Promise<void> {
   const studioOrigin=valueAfter(argv,'--studio-origin')
     ??fail('Workspace dev requires --studio-origin <exact-origin>.','dev.workspace.origin_required',2);
   const host=valueAfter(argv,'--host')??'127.0.0.1',explicitPort=valueAfter(argv,'--port');
@@ -988,10 +994,10 @@ async function devWorkspace(root: string, argv: string[]): Promise<void> {
     fail('--idle-timeout must be non-negative minutes; 0 disables idle exit.','dev.workspace.idle_timeout_invalid',2);
   if(hasFlag(argv,'--replace')&&!hasFlag(argv,'--dry-run')){const {stopDevelopmentOwner}=await import('./development-owner.js');await stopDevelopmentOwner(root,'replace');}
   const fileOnly=hasFlag(argv,'--resources-only');
-  const workspace=fileOnly?{components:[]}:readWorkspaceConfig(root);
+  const workspace = fileOnly ? {components:[]} : standalone ? {components:[standalone]} : readWorkspaceConfig(root);
   if(hasFlag(argv,'--json')&&!hasFlag(argv,'--dry-run'))fail('dev --json requires --dry-run.','dev.json_requires_dry_run');
   if(hasFlag(argv,'--dry-run')){
-    printJson({command:'dev.workspace',workspace:fileOnly?{resourcesOnly:true}:workspaceSummary(root),modules:workspace.components,host,port:port??'24000-24999',
+    printJson({command:'dev.workspace',workspace:fileOnly?{resourcesOnly:true}:standalone?{standalone:true}:workspaceSummary(root),modules:workspace.components,host,port:port??'24000-24999',
       studioOrigin,idleTimeoutMinutes:idleMinutes,status:'declared',checked:false,playerLoaded:false});return;
   }
   const {startDevelopmentWorkspace}=await import('./development-workspace.js');
@@ -4997,6 +5003,24 @@ const initialProps: ComponentProps = initialPropsParse.success
   ? initialPropsParse.data
   : propsSchema.parse({});
 
+const previewParams = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '');
+const frameValue = previewParams.get('startFrame');
+const durationValue = previewParams.get('totalFrames');
+const startFrame = Number(frameValue);
+const totalFrames = Number(durationValue);
+const hasPlaybackWindow = frameValue !== null || durationValue !== null;
+const playbackWindow = hasPlaybackWindow && frameValue && durationValue
+  && Number.isSafeInteger(startFrame) && Number.isSafeInteger(totalFrames)
+  && totalFrames >= Math.max(2, manifest.designedDurationRange.min)
+  && totalFrames <= manifest.designedDurationRange.max
+  && startFrame >= 0 && startFrame < totalFrames
+  ? {
+      initialFrame: startFrame,
+      inFrame: Math.min(startFrame, totalFrames - 2),
+      outFrame: Math.min(totalFrames - 1, startFrame + Math.max(2, preview.durationFrames) - 1),
+    }
+  : undefined;
+
 const previewLocale = resolvePromptFramePreviewLocale({
   search: typeof window !== 'undefined' ? window.location.search : undefined,
 });
@@ -5009,6 +5033,9 @@ if (!root) {
 
 createRoot(root).render(
   <StrictMode>
+    {hasPlaybackWindow && !playbackWindow ? <p role="alert" style={{ padding: 12 }}>
+      预览窗口无效。请给出设计时长范围内的 totalFrames 和从 0 开始的 startFrame。
+    </p> : null}
     <PromptFramePreviewApp<ComponentProps>
       previewEnvelope={{ ...preview, props: propsSchema.parse(preview.props ?? {}) }}
       designedDurationRange={manifest.designedDurationRange}
@@ -5024,7 +5051,8 @@ createRoot(root).render(
         <Player
           component={ModelBoundComponent}
           inputProps={props}
-          durationInFrames={durationFrames}
+          durationInFrames={playbackWindow ? totalFrames : durationFrames}
+          {...playbackWindow}
           compositionWidth={width}
           compositionHeight={height}
           fps={fps}
@@ -5046,7 +5074,7 @@ createRoot(root).render(
   return ("import { promptFrameLocalPreview } from 'virtual:promptframe-local-preview';\n" + source)
     .replace("const hostResources = { contractVersion: 'component-public-resources.v0.1.0' as const, entries: runtimeEntries };", "async function mountPreview() {\nconst localPreview = await promptFrameLocalPreview;\nconst modelResources = 'modelResources' in localPreview && localPreview.modelResources && typeof localPreview.modelResources === 'object' ? localPreview.modelResources : undefined;\nconst hostResources = { ...modelResources, contractVersion: 'component-public-resources.v0.1.0' as const, entries: runtimeEntries };")
     .replace('const initialPropsParse = propsSchema.safeParse(preview.props ?? {});', 'const initialPropsParse = propsSchema.safeParse(localPreview.props ?? preview.props ?? {});')
-    .replace('  <StrictMode>\n    <PromptFramePreviewApp', '  <StrictMode>\n    {localPreview.issues.length > 0 && <p role="alert" style={{ padding: 12 }}>\n      本地预览素材不可用，当前显示包内示例。请核对所选文件、作品与 CLI 素材读取授权后刷新。\n    </p>}\n    <PromptFramePreviewApp')
+    .replace('  <StrictMode>\n', '  <StrictMode>\n    {localPreview.issues.length > 0 && <p role="alert" style={{ padding: 12 }}>\n      本地预览素材不可用，当前显示包内示例。请核对所选文件、作品与 CLI 素材读取授权后刷新。\n    </p>}\n')
     + '\n}\nvoid mountPreview();\n';
 }
 
@@ -5639,7 +5667,7 @@ Commands:
   resource set <dir> --studio-slot <fileTarget> --file <GLB> [--watch]
   resource clear <dir> --studio-slot <fileTarget>
   dev <dir> --resources-only --studio-origin <origin>   Connect selected files without a component workspace
-    --studio-origin <origin>        Required for a multi-component workspace
+    --studio-origin <origin>        Connect a single component or workspace to the exact Studio origin
     --connection-json              Explicitly print the private pairing descriptor
     --idle-timeout <minutes>        Workspace idle exit (default 30; 0 disables)
     --port <port>                   Workspace default range 24000–24999; single component default 5173

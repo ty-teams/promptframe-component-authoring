@@ -20,12 +20,16 @@ export interface DevelopmentWorkspaceModule { id: string; path: string }
 /** Ordinary modules keep their component-root format. Explicit shared-source
  * workspaces keep one root-relative, independently recoverable snapshot. */
 export function captureDevelopmentModule(root: string, module: DevelopmentWorkspaceModule): DevelopmentContents {
-  if(readSharedSourceWorkspace(root))return new DevelopmentContents(captureComponentWorkspaceSource(root,module,limits)
-    .map(file=>({path:file.name,bytes:file.data})),limits);
-  if (!module.path || module.path.includes('\\') || posix.isAbsolute(module.path)
+  const workspaceDeclared = existsSync(join(root, 'promptframe-workspace.json'));
+  const standalone = module.path === '.' && !workspaceDeclared;
+  if (!standalone && (!module.path || module.path.includes('\\') || posix.isAbsolute(module.path)
     || /^[A-Za-z]:/u.test(module.path)
-    || posix.normalize(module.path) !== module.path || module.path.split('/').some(part => !part || part === '.' || part === '..')) {
+    || posix.normalize(module.path) !== module.path || module.path.split('/').some(part => !part || part === '.' || part === '..'))) {
     throw new Error('development.workspace.invalid_path');
+  }
+  if (workspaceDeclared && readSharedSourceWorkspace(root)) {
+    return new DevelopmentContents(captureComponentWorkspaceSource(root, module, limits)
+      .map(file => ({ path: file.name, bytes: file.data })), limits);
   }
   const base = realpathSync(root), directory = resolve(base, module.path);
   for (let path = directory; path !== base; path = dirname(path)) {
@@ -45,10 +49,10 @@ export function captureDevelopmentModule(root: string, module: DevelopmentWorksp
     && existsSync(join(base, 'pnpm-workspace.yaml')) && existsSync(join(base, 'pnpm-lock.yaml'));
   const inheritedLock = !sharedLock && !lockfiles.some(name => names.includes(name))
     ? capturePnpmWorkspaceLock(directory) : undefined;
-  const prefix = module.path + '/';
+  const prefix = standalone ? '' : module.path + '/';
   const paths = names.map(name => prefix + name);
   if (sharedLock) paths.push('pnpm-workspace.yaml', 'pnpm-lock.yaml');
-  paths.push('promptframe-workspace.json');
+  if (!standalone) paths.push('promptframe-workspace.json');
   const captured = captureDevelopmentFiles(base, paths, limits);
   const capturedFiles = new Map(captured.readFiles().map(file => [file.path, file.bytes]));
   if (!manifestBytes.equals(Buffer.from(capturedFiles.get(prefix + 'manifest.json')!)) || selection.ignoreInputs.some(file =>
@@ -66,6 +70,7 @@ export function captureDevelopmentModule(root: string, module: DevelopmentWorksp
   if (!manifest || JSON.parse(Buffer.from(manifest.bytes).toString()).id !== module.id) {
     throw new Error('development.workspace.manifest_id_mismatch');
   }
+  if (standalone) return normalized;
   const declaration = normalized.readFiles().find(file => file.path === 'promptframe-workspace.captured.json')!;
   const workspace = JSON.parse(Buffer.from(declaration.bytes).toString()) as {
     schemaVersion?: string; components?: DevelopmentWorkspaceModule[];
@@ -92,6 +97,10 @@ export async function startDevelopmentWorkspace(options: {
   }
   if (!['127.0.0.1', '::1'].includes(host) || !Number.isSafeInteger(port) || port < 0 || port > 65535) {
     throw new Error('development.connection.invalid_address');
+  }
+  const standalone = options.modules.length === 1 && options.modules[0]?.path === '.';
+  if (!standalone && options.modules.some(module => module.path === '.')) {
+    throw new Error('development.workspace.invalid_path');
   }
   if (options.modules.length > 32) throw new Error('development.registry.module_limit');
   const modules = new Map(options.modules.map(module => [module.id, Object.freeze({ ...module })]));
@@ -287,14 +296,14 @@ export async function startDevelopmentWorkspace(options: {
     if (affected) {for (const id of affected) enqueue(id); return;}
     const local = relative(root, resolve(path)).split(sep).join('/');
     try{
-      const shared=readSharedSourceWorkspace(root)?.sharedDirectories??[];
+      const shared = standalone ? [] : readSharedSourceWorkspace(root)?.sharedDirectories ?? [];
       if(shared.some(directory=>local===directory||local.startsWith(directory+'/'))){observe();return;}
     }catch{watcherDiagnostic='workspace.source.declaration_changed';observe();return;}
     for (const [id, module] of modules) {
       if (local === module.path || local === 'pnpm-lock.yaml' || local === 'package.json'
         || local === 'pnpm-workspace.yaml' || local === 'promptframe-workspace.json') { enqueue(id); continue; }
-      if (!local.startsWith(module.path + '/')) continue;
-      const name = local.slice(module.path.length + 1);
+      if (module.path!=='.' && !local.startsWith(module.path + '/')) continue;
+      const name = module.path==='.' ? local : local.slice(module.path.length + 1);
       // Public resources and required/lock controls must produce an explicit
       // failure when newly ignored. Ordinary ignored outputs do not invalidate
       // an already checked module or enter the build queue.
@@ -328,7 +337,10 @@ export async function startDevelopmentWorkspace(options: {
       closed=true;clearInterval(heartbeat);clearInterval(idle);clearInterval(resourceObserver);
       controller.abort(new Error('development.workspace.closed'));pending.clear();
       localResources.close();
-      for(const response of listeners.keys())response.end();listeners.clear();
+      for (const response of listeners.keys()) {
+        response.end(reason === 'fatal' ? undefined : 'event: stopped\ndata: {}\n\n');
+      }
+      listeners.clear();
       const httpClosed=new Promise<void>((resolve,reject)=>http.close(error=>error?reject(error):resolve()));
       http.closeAllConnections();let firstError:unknown;
       try{await pumping;}catch(error){firstError=error;}

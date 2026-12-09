@@ -75,3 +75,37 @@ test('two real starters cannot both reclaim one stale owner, and stop works afte
   assert.equal((await a.exited).code===0||(await b.exited).code===0,true);await noLock(root);
  }finally{await normalCleanup(root,processes);}
 });
+
+test('a single component connects without a workspace and gives an authenticated graceful stop observation',{timeout:60000},async()=>{
+ const root=await mkdtemp(join(tmpdir(),'pf-dev-single-')),processes=[];
+ try{
+  await developmentFixture(root,'standalone');
+  const manifest=JSON.parse(await readFile(join(root,'manifest.json'),'utf8'));
+  const single=start(root,['--port','0']);processes.push(single);
+  const ready=await single.ready,connection=JSON.parse(await readFile(ready.connectionFile,'utf8'));
+  const headers={Origin:origin,Authorization:'Bearer '+connection.credential};
+  assert.equal((await fetch(ready.url+'/__promptframe/registry',{headers:{...headers,Origin:'https://foreign.example'}})).status,403);
+  assert.equal((await fetch(ready.url+'/__promptframe/registry',{headers:{...headers,Authorization:'Bearer '+'0'.repeat(64)}})).status,401);
+  const response=await fetch(ready.url+'/__promptframe/events',{headers,signal:AbortSignal.timeout(30000)});
+  assert.equal(response.status,200);
+  const reader=response.body.getReader();
+  const decoder=new TextDecoder();
+  let events='';
+  while(!events.includes('"status":"checked"')){
+   const chunk=await reader.read();
+   assert.equal(chunk.done,false,events);
+   events+=decoder.decode(chunk.value,{stream:true});
+   assert.doesNotMatch(events,/"status":"failed"/);
+  }
+  const row=(await(await fetch(ready.url+'/__promptframe/registry',{headers})).json()).modules[0];
+  assert.equal(row.moduleId,manifest.id);
+  assert.equal(row.status,'checked');
+  assert.equal((await fetch(ready.url+'/__promptframe/modules/'+encodeURIComponent(manifest.id)+'/bundle/'+row.lastChecked.artifactRevision.slice(7),{headers})).status,200);
+  const draining=(async()=>{for(;;){const chunk=await reader.read();if(chunk.done)return;events+=decoder.decode(chunk.value,{stream:true});}})();
+  assert.equal((await stop(root)).stopped,true);
+  assert.equal((await single.exited).code,0);
+  await draining;
+  assert.match(events,/event: stopped/);
+  await assert.rejects(access(join(root,'promptframe-workspace.json')),{code:'ENOENT'});
+ }finally{await normalCleanup(root,processes);}
+});
