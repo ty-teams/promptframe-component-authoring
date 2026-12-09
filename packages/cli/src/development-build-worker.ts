@@ -66,7 +66,12 @@ async function main() {
       export { PropsSchema } from ${JSON.stringify(entryPrefix + 'schema')};`],
   ]);
   const spatial = programEntryV2.safeParse(manifest.spatialEntry);
-  if (spatial.success) generated.set('spatial', `export {createSpatial} from ${JSON.stringify(prefix + entries.index)};`);
+  const spatialExports = spatial.success ? [spatial.data.exportName,
+    ...(spatial.data.lookPass ? [spatial.data.lookPass.exportName] : [])] : [];
+  if (spatialExports.length) {
+    // Use the same declared source and exports as the admitted server build.
+    generated.set('spatial', `export {${spatialExports.join(', ')}} from ${JSON.stringify(prefix + entries.component)};`);
+  }
   const importedRuntimes = new Set<string>();
   const source = (path: string) => {
     const bytes = files.get(path);
@@ -160,7 +165,7 @@ async function main() {
     // The isolated spatial worker owns its own module graph and Blob URLs.
     const [program, ...other] = await compile(['spatial'], true);
     if (program?.type !== 'chunk' || program.fileName !== 'spatial.mjs' || other.length
-      || !program.exports.includes('createSpatial')) fail('development.build.spatial_output_invalid');
+      || !spatialExports.every(name => program.exports.includes(name))) fail('development.build.spatial_output_invalid');
     output.push({path: program.fileName, bytes: Buffer.from(program.code)});
   }
   output.push({ path: 'manifest.json', bytes: Buffer.from(manifestBytes) });

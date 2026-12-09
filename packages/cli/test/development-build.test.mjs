@@ -19,11 +19,13 @@ test('spatial world dev capture contains one worker module with its captured dep
     const manifestPath = join(root, 'manifest.json');
     const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
     manifest.spatialEntry = {contractVersion: 'promptframe-spatial-component-entry/v2',
-      kind: 'scene_object', scope: 'world', exportName: 'createSpatial', anchors: [], assets: []};
+      kind: 'scene_object', scope: 'world', exportName: 'createSpatial', anchors: [], assets: [],
+      lookPass: {surface: 'linear-hdr', exportName: 'createHdrPass', output: 'display-srgb', needsDepth: false}};
     await writeFile(manifestPath, JSON.stringify(manifest));
-    await writeFile(join(root, 'src/Component.tsx'), 'export default function Component(){return null}');
+    await writeFile(join(root, 'src/Component.tsx'), 'export default function Component(){return null} export {createSpatial,createHdrPass} from "./spatial";');
     await writeFile(join(root, 'src/schema.ts'), 'export const PropsSchema={parse:value=>value}');
-    await writeFile(join(root, 'src/spatial.ts'), 'import {title} from "./shared";export function createSpatial(){return title}');
+    await writeFile(join(root, 'src/spatial.ts'),
+      'import {title} from "./shared";export function createSpatial(){return title} export function createHdrPass(){return "hdr:"+title}');
     await writeFile(join(root, 'src/index.ts'),
       'export {default} from "./Component";export {PropsSchema} from "./schema";export {createSpatial} from "./spatial";');
     const capture = captureDevelopmentFiles(root, [...paths, 'src/spatial.ts'], developmentLimits);
@@ -33,6 +35,7 @@ test('spatial world dev capture contains one worker module with its captured dep
     const url = 'data:text/javascript;base64,' + Buffer.from(program.bytes).toString('base64');
     const module = await import(url);
     assert.equal(module.createSpatial(), 'captured-title');
+    assert.equal(module.createHdrPass(), 'hdr:captured-title');
     assert.equal((await buildDevelopmentContents(capture)).artifacts.revision, built.artifacts.revision);
   } finally { await rm(root, {recursive: true, force: true}); }
 });
