@@ -1,26 +1,21 @@
 {
   "schemaVersion": "promptframe-authoring-release-authorization/v2",
   "state": "publish_ready",
-  "releaseId": "authoring-release-2026-12-09.9",
-  "releaseTag": "authoring-release-2026-12-09.9",
-  "artifactTag": "authoring-candidate-2026-12-09.9",
-  "sourceCommit": "12f5587e8ed0df90659cfa388211c8997ba67c70",
-  "candidateManifestDigest": "sha256:4bb83c7a11f486dbe9f0e3827abb573645c6a8eb2074813dfc3900d2615b4295",
-  "platformGateDigest": "sha256:e49b50dd798105980ecddf928c2e916e252a70bf20c9c5213ffdad23745ff8fa",
-  "releaseDigest": "sha256:20ec8213015fd305884b059bd27360b20a97f8920dbe25918b316446be9074fe",
-  "createdAt": "2026-12-09T09:19:39.258Z",
-  "expiresAt": "2026-12-13T08:59:40.487Z",
+  "releaseId": "authoring-release-2026-12-09.10",
+  "releaseTag": "authoring-release-2026-12-09.10",
+  "artifactTag": "authoring-candidate-2026-12-09.10",
+  "sourceCommit": "b79c9d9efbe7969cba28532ae6bbdf13ed9918fd",
+  "candidateManifestDigest": "sha256:e734fe27c53e5ab849ffd7a8105f5a1e7e338b1ef2c78b51c954f267a74b6757",
+  "platformGateDigest": "sha256:6b795716a738cf417f86e0518822431d82becb70e14f5788037aadb5a66f6df5",
+  "releaseDigest": "sha256:fa323ab98b14238fc8dcdda23e6e107278195c6c59bcb51b6f88ecb3bcdfd68d",
+  "createdAt": "2026-12-09T09:40:55.476Z",
+  "expiresAt": "2026-12-13T09:33:44.774Z",
   "packages": [
     {
       "name": "@promptframe/cli",
-      "version": "0.1.113",
-      "integrity": "sha512-XC0KeVSjaFuJGJcrpauFO8AJUIaRLeJzt10oLl8rSj1ovB8zc0qk1YSANA+qljzhkDjrvpxgj69gtxS39N/zog=="
-    },
-    {
-      "name": "create-promptframe-component",
-      "version": "0.1.84",
-      "integrity": "sha512-JgbY7O7OoCgrkitDF9q/h6pLqLkpI67cwQmY3GSqsKRCA+xs5C0IuxAEu1H5zOLJvP3uIXirt5BYChjdWshw1Q=="
+      "version": "0.1.114",
+      "integrity": "sha512-TaOhOCBeNURQZmvG05L9L2BWKvlPzdm5tgZKqQ2wir6jZvpZVnSNQvOwnPQ7RaTC+EQGYmvp4aliDOeBnpf9+Q=="
     }
   ],
-  "authorizationDigest": "sha256:02fb9841add59b8c731bdd0351a0513d8c03d9cce9bb352cee27aa1f6ede3452"
+  "authorizationDigest": "sha256:551a5ed5f367490a9f262c5dbef3092830a6dfff6b3e652fcc913d2ea8066ac3"
 }
