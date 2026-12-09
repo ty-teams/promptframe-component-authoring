@@ -308,7 +308,7 @@ promptframe dev . --studio-origin https://your-studio.example
 
 CLI 输出当前用户可读的 `connectionFile` 路径。用这个路径、`pageId` 和 `expectedVersion` 调用 `studio_preview(action="connect_development")`。连接受理后重读页面，核对连接、构建接收和 Player 加载。CLI 退出时删除配对文件。停止服务用 `promptframe dev stop .`。
 
-需要在 Studio 开发连接面板手工配对时，可显式指定 `--connection-json` 获取原连接描述。这个输出含凭据，只在本人终端和同机面板之间使用。仅支持原 localhost 模式；CLI 开发服务须与 Studio 浏览器在同一主机。服务运行期间没有固定十分钟截止；无推送客户端且无请求持续30分钟后正常退出，`--idle-timeout 0` 可关闭闲置退出，推送心跳默认25秒。普通单组件 Vite 预览保持5173入口。
+需要在 Studio 开发连接面板手工配对时，可显式指定 `--connection-json` 获取原连接描述。这个输出含凭据，按既有私有配对路径使用。浏览器访问本机回环端口，异机开发使用同端口 SSH 回环转发。Studio 开发连接默认在空闲 30 分钟后退出。用户要求常驻时可用 `--idle-timeout 0`，交付时告知用户可用 `promptframe dev status` 查看实例，并用 `promptframe dev stop <工程目录>` 关闭指定实例。较早启动的 CLI 实例可用 `promptframe dev status <工程目录>` 核查。普通单组件 Vite 预览默认使用 5173。
 
 工作区默认端口为24000—24999，冲突时在段内选并记住可用端口，`--port` 优先。`.promptframe/dev/` 只保存本机连接ID、端口和实例锁并自行忽略Git，不保存连接凭据。服务重启会更换凭据，需要用新进程给出的配对文件、当前页面和版本重新配对；稳定连接ID不代表旧凭据可继续使用。普通页面刷新后先重读实际页面和连接状态，需要时再校验或配对，不把旧页ID和版本用于新页面。
 

@@ -59,8 +59,9 @@ function same(a:Owner,b:Owner){return a.instanceId===b.instanceId&&a.pid===b.pid
 function removeOwned(path:string,owner:Owner){const current=ownerAt(path,owner.rootDigest);if(current&&same(current,owner))unlinkSync(path);}
 
 export type StudioFileCommand = {action:'select_file';target:string;path:string;watch:boolean}|{action:'clear_file';target:string};
+type RunningDevelopment = { uptimeSeconds:number; studioObservers:number; idleTimeoutSeconds:number };
 async function command(owner:Owner,action:'inspect'|'stop'|'replace'|StudioFileCommand){
-  return new Promise<Owner & {file?:Record<string,unknown>;error?:string}>((resolve,reject)=>{
+  return new Promise<Owner & {file?:Record<string,unknown>;error?:string;status?:RunningDevelopment}>((resolve,reject)=>{
     const socket=createConnection(endpoint(owner));let raw='';const timer=setTimeout(()=>socket.destroy(Error('development.owner.control_unconfirmed')),3000);
     socket.setEncoding('utf8');socket.once('connect',()=>socket.end(JSON.stringify({...(typeof action==='string'?{action}:action),instanceId:owner.instanceId})+'\n'));
     socket.on('data',chunk=>{raw+=chunk;if(raw.length>4096)socket.destroy(Error('development.owner.control_invalid'));});
@@ -74,6 +75,15 @@ export async function changeStudioFile(root:string,input:StudioFileCommand){
   if(result.error)throw Error(result.error);
   if(!result.file)throw Error('development.owner.control_unconfirmed');
   return {connectionId:owner.connectionId,...result.file};
+}
+export async function readDevelopmentOwner(root:string) {
+  const workspace=realpathSync(root), p=paths(workspace), owner=ownerAt(p.lock,p.rootDigest);
+  if(!owner || birth(owner.pid)!==owner.birth) return null;
+  const result=await command(owner,'inspect');
+  const status=result.status;
+  return {workspace, port:result.port??null, uptimeSeconds:status?.uptimeSeconds??null,
+    idleTimeoutSeconds:status?.idleTimeoutSeconds??null,
+    connectionStatus:status ? status.studioObservers>0?'connected' as const:'no_active_studio' as const:'unknown' as const};
 }
 /** Same CLI process, filesystem-local owner control. The Studio HTTP surface
  * remains GET-only, and stop never signals a numeric PID. */
@@ -92,7 +102,8 @@ export async function stopDevelopmentOwner(root:string,reason:'stop'|'replace'='
   }
   throw Error('development.owner.close_unconfirmed');
 }
-export async function acquireDevelopmentOwner(root:string,onStop:(reason:'stop'|'replace'|'fatal')=>void,onFile?:(input:StudioFileCommand)=>Record<string,unknown>){
+export async function acquireDevelopmentOwner(root:string,onStop:(reason:'stop'|'replace'|'fatal')=>void,
+ onFile?:(input:StudioFileCommand)=>Record<string,unknown>,readStatus?:()=>RunningDevelopment|undefined){
   const p=paths(root,true);let state:State;
   if(!existsSync(p.state)){
     try{write(p.state,{version:1,connectionId:randomBytes(16).toString('hex')});}
@@ -120,7 +131,8 @@ export async function acquireDevelopmentOwner(root:string,onStop:(reason:'stop'|
             return;
           }
           if(!['inspect','stop','replace'].includes(input.action))throw Error();
-          socket.end(JSON.stringify(owner));if(input.action!=='inspect'&&!closing){closing=true;onStop(input.action);}
+          socket.end(JSON.stringify(input.action==='inspect'?{...owner,status:readStatus?.()}:owner));
+          if(input.action!=='inspect'&&!closing){closing=true;onStop(input.action);}
         }catch{socket.destroy();}
       });
     });

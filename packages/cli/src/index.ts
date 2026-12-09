@@ -858,6 +858,16 @@ async function dev(argv: string[]): Promise<void> {
     const {stopDevelopmentOwner}=await import('./development-owner.js');
     printJson({command:'dev.stop',...await stopDevelopmentOwner(root)});return;
   }
+  if (positionalArgs(argv)[0]==='status') {
+    const path=positionalArgs(argv)[1];
+    const {readDevelopmentOwner}=await import('./development-owner.js');
+    const {developmentPairingWorkspaces}=await import('./development-pairing.js');
+    const workspaces=path?[resolve(path)]:[...new Set([process.cwd(),...developmentPairingWorkspaces()])];
+    const observations=await Promise.allSettled(workspaces.map(readDevelopmentOwner));
+    printJson({command:'dev.status',instances:observations.flatMap(item=>item.status==='fulfilled'&&item.value?[item.value]:[]),
+      unconfirmed:observations.filter(item=>item.status==='rejected').length});
+    return;
+  }
   if(hasFlag(argv,'--resources-only')){await devWorkspace(resolve(componentPathArg(argv)??'.'),argv);return;}
   const workspaceRoot = autoWorkspaceRoot(argv);
   if (workspaceRoot) { await devWorkspace(workspaceRoot, argv); return; }
@@ -1011,7 +1021,7 @@ async function devWorkspace(root: string, argv: string[], standalone?: {id:strin
     owner=await acquireDevelopmentOwner(root,stop,command=>{
       if(!active)throw Error('development.owner.not_running');
       return active.changeFile(command);
-    });
+    },()=>active?.runtimeStatus());
     const server=active=await startDevelopmentWorkspace({root,modules:workspace.components,studioOrigin,host,
       connectionId:owner.connectionId,port:port??owner.preferredPort,portFallback:port===undefined,idleTimeoutMs:idleMinutes*60_000});
     let pairing: ReturnType<typeof writeDevelopmentPairing> | undefined;
@@ -1019,7 +1029,7 @@ async function devWorkspace(root: string, argv: string[], standalone?: {id:strin
       owner.recordPort(Number(new URL(server.url).port));
       const {credential, ...status} = {command:'dev.workspace',contractVersion:'promptframe-development.v2',connectionId:server.connectionId,
         url:server.url,studioOrigin:server.studioOrigin,credential:server.credential,lifecycle:server.lifecycle,playerLoaded:false};
-      pairing = writeDevelopmentPairing({...status, credential});
+      pairing = writeDevelopmentPairing({...status, credential},root);
       printJson(hasFlag(argv,'--connection-json') ? {...status,credential} : {...status,connectionFile:pairing.file});
       const result=await Promise.race([stopped.then(reason=>({reason,failed:false})),server.closed]);
       await server.close(result.reason);
@@ -5673,6 +5683,7 @@ Commands:
     --port <port>                   Workspace default range 24000–24999; single component default 5173
     --replace                       Normally close this workspace's existing instance, then start
   dev stop [dir]                    Normally close this workspace's instance
+  dev status [dir]                  List live Studio development instances without credentials
   package <dir> --out <zip>        Validate and package a component source zip
   upload <dir|zip>                 Upload component source package to PromptFrame
     --workspace-source-receipt <file>  Preserve workspace identity from the matching package JSON when uploading a ZIP

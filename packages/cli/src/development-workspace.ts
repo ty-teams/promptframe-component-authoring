@@ -328,6 +328,7 @@ export async function startDevelopmentWorkspace(options: {
   const address = http.address();
   if (!address || typeof address === 'string') { await vite?.close(); http.close(); throw new Error('development.connection.no_address'); }
   expectedHost = `${host === '::1' ? '[::1]' : host}:${address.port}`;
+  const startedAt=performance.now();
   for (const id of modules.keys()) enqueue(id);
   let closePromise:Promise<void>|undefined;
   let resolveClosed!:(value:{reason:string;failed:boolean})=>void;
@@ -371,6 +372,11 @@ export async function startDevelopmentWorkspace(options: {
     notify();
     return result;
   }
-  return Object.freeze({connectionId,changeFile,url:`http://${expectedHost}`,studioOrigin:origin.origin,
+  const runtimeStatus=()=>closed?undefined:{
+    uptimeSeconds:Math.floor((performance.now()-startedAt)/1000),
+    studioObservers:listeners.size,
+    idleTimeoutSeconds:lifecycle.idleTimeoutSeconds,
+  };
+  return Object.freeze({connectionId,changeFile,runtimeStatus,url:`http://${expectedHost}`,studioOrigin:origin.origin,
     credential,lifecycle,closed:closedResult,close});
 }

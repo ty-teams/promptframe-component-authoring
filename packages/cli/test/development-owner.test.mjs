@@ -81,13 +81,21 @@ test('a single component connects without a workspace and gives an authenticated
  try{
   await developmentFixture(root,'standalone');
   const manifest=JSON.parse(await readFile(join(root,'manifest.json'),'utf8'));
-  const single=start(root,['--port','0']);processes.push(single);
+  const single=start(root,['--port','0','--idle-timeout','0']);processes.push(single);
   const ready=await single.ready,connection=JSON.parse(await readFile(ready.connectionFile,'utf8'));
+  const status=async(...paths)=>JSON.parse((await execute(process.execPath,[cli,'dev','status',...paths],{cwd:tmpdir(),timeout:8000})).stdout);
+  const listed=(await status()).instances.find(instance=>instance.workspace===root);
+  assert.equal(listed.port,Number(new URL(ready.url).port));
+  assert.equal(listed.idleTimeoutSeconds,0);
+  assert.equal(listed.connectionStatus,'no_active_studio');
+  assert(Number.isSafeInteger(listed.uptimeSeconds));
+  assert(!JSON.stringify(listed).includes(connection.credential));
   const headers={Origin:origin,Authorization:'Bearer '+connection.credential};
   assert.equal((await fetch(ready.url+'/__promptframe/registry',{headers:{...headers,Origin:'https://foreign.example'}})).status,403);
   assert.equal((await fetch(ready.url+'/__promptframe/registry',{headers:{...headers,Authorization:'Bearer '+'0'.repeat(64)}})).status,401);
   const response=await fetch(ready.url+'/__promptframe/events',{headers,signal:AbortSignal.timeout(30000)});
   assert.equal(response.status,200);
+  assert.equal((await status(root)).instances[0].connectionStatus,'connected');
   const reader=response.body.getReader();
   const decoder=new TextDecoder();
   let events='';
@@ -106,6 +114,7 @@ test('a single component connects without a workspace and gives an authenticated
   assert.equal((await single.exited).code,0);
   await draining;
   assert.match(events,/event: stopped/);
+  assert(!(await status()).instances.some(instance=>instance.workspace===root));
   await assert.rejects(access(join(root,'promptframe-workspace.json')),{code:'ENOENT'});
  }finally{await normalCleanup(root,processes);}
 });
