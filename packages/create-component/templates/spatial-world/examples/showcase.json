@@ -1,10 +1,10 @@
 {
-  "defaultFrames": [68, 190, 366, 539, 697, 822],
+  "defaultFrames": [36, 96],
   "presets": [
     {
-      "id": "another-place",
-      "label": "Another layout",
-      "propsOverride": { "seed": 7 }
+      "id": "another-note",
+      "label": "Another note",
+      "propsOverride": { "words": { "note": "另一句话" } }
     }
   ]
 }

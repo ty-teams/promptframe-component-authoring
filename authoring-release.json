@@ -1,6 +1,6 @@
 {
   "releaseVersion": "authoring-standard-release.v0.1.0",
-  "releaseId": "authoring-release-2026-12-23.1",
+  "releaseId": "authoring-release-2026-12-23.2",
   "contractsVersion": "promptframe-contracts.v0.1.0",
   "manifestSchemaVersion": "component-manifest.v0.1.0",
   "componentRefVersion": "component-ref.v0.1.0",
@@ -30,7 +30,7 @@
     },
     "createComponent": {
       "name": "create-promptframe-component",
-      "version": "0.1.85"
+      "version": "0.1.86"
     }
   },
   "minPackageVersions": {
@@ -43,7 +43,7 @@
     "contracts": "0.1.62",
     "componentKit": "0.1.54",
     "cli": "0.1.114",
-    "createComponent": "0.1.85"
+    "createComponent": "0.1.86"
   },
   "scaffoldTemplates": [
     {
@@ -72,7 +72,7 @@
     },
     {
       "name": "spatial-world",
-      "digest": "sha256:e9c443adc14a74e8917fbccc7b4acc13cea4e1810d4408f8554e672f60c92c96"
+      "digest": "sha256:7b5cc3e582b85b7584dd0e333fdafab81185671a114a635782f2a1ea55fd2fec"
     }
   ],
   "uploadTargets": [
@@ -99,5 +99,5 @@
       "deterministicGateMode": "fail_closed"
     }
   ],
-  "releaseDigest": "sha256:c4258fc878955b0af4793a1ea51bb690c3f84211e0d96f8f4473c4c9af6d5d71"
+  "releaseDigest": "sha256:7a6a3f9f386162451133247ca3a2f4769bcf45a724de062f375210c6bedcf244"
 }

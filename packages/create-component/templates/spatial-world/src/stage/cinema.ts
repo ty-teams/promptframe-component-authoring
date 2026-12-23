@@ -1,10 +1,12 @@
 /**
- * 成像：场景画完之后，加上体积云、透镜、运动模糊、泛光、光束和调色，输出成片画面。换题材不用改。
+ * 电影感的成像：场景画完之后，加上体积云、透镜、运动模糊、泛光、光束和调色。
+ * 它有很强的样子：高光柔、暗部偏冷、四角压暗、有颗粒。片子不该是这个样子时别用它，
+ * 用 plain.ts，或照这个文件的接口自己写一个（samples/cannae/look.ts 就是自己写的）。
  *
  * 平台把场景的线性颜色和深度交给这里（manifest 里 spatialEntry.lookPass 声明），顺序是：
- *   1. 接触处的暗：物体挨着的缝隙、墙脚压暗，实体才不像浮着（story.ts 的 grade.contact）
- *   2. 体积：云、烟在低分辨率里算，再叠到场景上（世界的 film().volume，可以没有）
- *   3. 透镜和运动模糊：透镜要折射它背后的真实画面，所以排在云后面（film().lens，可以没有）
+ *   1. 接触处的暗：物体挨着的缝隙、墙脚压暗，实体才不像浮着（grade.contact）
+ *   2. 体积：云、烟在低分辨率里算，再叠到场景上（extras 里的 volume，可以没有）
+ *   3. 透镜和运动模糊：透镜要折射它背后的真实画面，所以排在云后面（extras 里的 lens，可以没有）
  *   4. 光点：叠在云的前面
  *   5. 泛光和光束
  *   6. 调色、暗角、颗粒，转成显示颜色
@@ -14,7 +16,7 @@ import type {CreateHdrPass} from '@promptframe/component-kit/spatial-program';
 import type {ComponentProps} from '../schema';
 import {AIR_GLSL, createAir, createNoiseTexture, createSlopeTexture} from './air';
 import {pathFor} from './timeline';
-import type {Path, World} from './types';
+import type {AirSettings, Grade, Lens, Light, Look, Path, Stage, Volume} from './types';
 
 /** 光点所在的图层。主画面不画它，倒影和本文件会画。 */
 export const FRONT_LAYER = 1;
@@ -36,13 +38,15 @@ float distanceAt(vec2 uv, vec3 ray){
 float hash_(vec2 p){ return fract(52.9829189*fract(dot(p, vec2(.06711056, .00583715)))); }
 `;
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- 每个世界的 Path 不同，这里只转交
-export const createFilm = (world: World<any>) => (({three, root}, initial) => {
-  const GRADE = world.story.grade;
-  const air = createAir(three, world.story.air);
+export const cinema = <P extends Path & {lightAt(t: number): Light}>(settings: {
+  grade: Grade; air: AirSettings;
+  extras?(stage: Stage): {volume?: Volume<P>; lens?: Lens<P>};
+}): Look<P> => world => (({three, root}, initial) => {
+  const GRADE = settings.grade;
+  const air = createAir(three, settings.air);
   const noise = createNoiseTexture(three, initial.seed);
   const slope = createSlopeTexture(three, noise);
-  const extras: ReturnType<NonNullable<World['film']>> = world.film?.({three, seed: initial.seed, words: {...world.story.words, ...initial.words}, air, noise, slope}) ?? {};
+  const extras: {volume?: Volume<P>; lens?: Lens<P>} = settings.extras?.({three, seed: initial.seed, words: {...world.story.words, ...initial.words}, air, noise, slope}) ?? {};
   const scene = new three.Scene();
   const flat = new three.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const quad = new three.Mesh(new three.PlaneGeometry(2, 2));
@@ -277,8 +281,8 @@ export const createFilm = (world: World<any>) => (({three, root}, initial) => {
     render({renderer, color, depth, target, camera, width, height, clock}) {
       const lens = camera as THREE.PerspectiveCamera;
       const t = clock.worldFrame / clock.fps;
-      const path: Path = pathFor(world, clock.props.beats);
-      const light = path.timeline.lightAt(t);
+      const path = pathFor(world, clock.props.beats);
+      const light = path.lightAt(t);
       air.update(light, t);
       const draw = (material: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget) => {
         quad.material = material;
@@ -326,7 +330,9 @@ export const createFilm = (world: World<any>) => (({three, root}, initial) => {
       // 3 透镜和运动模糊
       resize(lensed, width, height);
       const shutter = GRADE.shutter / clock.fps;
-      const pose = path.cameraAt(Math.max(0, t - shutter));
+      const now = path.cameraAt(t);
+      const earlier = path.cameraAt(Math.max(0, t - shutter));
+      const pose = earlier.shot === now.shot ? earlier : now; // 刚切过来的一帧，上一瞬间是别的镜头，不能拿来糊
       before.fov = pose.fov;
       before.aspect = lens.aspect;
       before.near = lens.near;

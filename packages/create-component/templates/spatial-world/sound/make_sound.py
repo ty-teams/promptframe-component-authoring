@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""照 story.ts 的 sound 表合成一条环境与音效轨：48kHz 立体声，只用 Python 自带的库。
+"""照片子的 sound 表合成一条环境与音效轨：48kHz 立体声，只用 Python 自带的库。
 
   node --import ./tools/ts.mjs tools/plan.mjs                                  # 先算出 dist/cues.json
   python3 sound/make_sound.py dist/cues.json dist/sound.wav
 
 时间都从 cues.json 读，和画面是同一份节拍，改了停留时长，声音跟着顺延。
 旁白说话时自动压低约 5 分贝。随机数固定了种子，同一份时间表每次结果一样。
-想换声音，改 story.ts 的 sound 表；这里只有「每种声音怎么发出来」。
+想换声音，改片子的 sound 表；这里只有「每种声音怎么发出来」。
 """
 import json
 import math
@@ -163,16 +163,42 @@ def splash(t, g):
         tone(t + 0.42 + rng.random() * 0.5, 0.12, rng.uniform(1100, 2600), rng.uniform(0.01, 0.035) * g, bend=0.5, pan=rng.random(), send=0.6)
 
 
+def knock(t, g):
+    """木块落在桌上：两个很短的共振，加一下闷的碰撞"""
+    pitch = rng.uniform(0.94, 1.06)
+    tone(t, 0.16, 410 * pitch, 0.3 * g, attack=0.001, bend=-0.08, pan=0.46, send=0.16, shape=8)
+    tone(t, 0.09, 1130 * pitch, 0.12 * g, attack=0.0008, pan=0.52, send=0.14, shape=8)
+    tone(t, 0.22, 128, 0.26 * g, attack=0.002, bend=-0.2, send=0.12, shape=8)
+    burst(t, 0.05, 0.4 * g, 0.55, attack=0.0005, decay=80, send=0.12)
+
+
+def slide(t, g):
+    """一排木块在纸上推过去：沙沙一声，尾巴上几下轻碰"""
+    burst(t, 0.5, 0.3 * g, 0.42, attack=0.09, decay=5, send=0.1)
+    for _ in range(7):
+        knock(t + rng.uniform(0.3, 0.48), rng.uniform(0.08, 0.26) * g)
+
+
+def paper(t, g):
+    for _ in range(16):
+        burst(t + rng.random() ** 1.6 * 0.6, rng.uniform(0.02, 0.07), rng.uniform(0.1, 0.4) * g, 0.8, attack=0.002, decay=50, send=0.12)
+
+
 HITS = {
     'splash': splash,
     'drop': lambda t, g: tone(t, 0.9, 720, 0.24 * g, bend=0.5, pan=0.47, send=0.8),
     'thud': lambda t, g: (tone(t, 0.8, 74, 0.5 * g, attack=0.004, bend=-0.4, send=0.3, shape=7), burst(t, 0.25, 0.22 * g, 0.25, decay=16)),
     'chime': lambda t, g: [tone(t + i * 0.11, 2.4, SCALE[n], 0.12 * g, attack=0.02, pan=0.35 + 0.1 * i, send=0.8, shape=4, overtone=0.12) for i, n in enumerate((0, 2, 4))],
     'click': lambda t, g: (burst(t, 0.05, 0.5 * g, 0.9, attack=0.0005, decay=90, send=0.3), tone(t, 0.09, 1900, 0.06 * g, attack=0.001, send=0.3, shape=8)),
+    'knock': knock,
+    'slide': slide,
+    'drum': lambda t, g: (tone(t, 1.3, 58, 0.62 * g, attack=0.006, bend=-0.22, send=0.35, shape=6), tone(t, 0.5, 101, 0.16 * g, attack=0.004, bend=-0.2, send=0.3, shape=7), burst(t, 0.12, 0.2 * g, 0.12, decay=26, send=0.3)),
+    'paper': paper,
+    'pluck': lambda t, g, note=220.0: (tone(t, 1.5, note, 0.26 * g, attack=0.003, send=0.22, shape=6.5), tone(t, 0.3, note * 3.93, 0.07 * g, attack=0.001, send=0.2, shape=7), burst(t, 0.03, 0.1 * g, 0.5, attack=0.0005, decay=120, send=0.1)),
     'whoosh': lambda t, g: burst(t - 0.35, 1.3, 0.5 * g, 0.16, attack=0.4, decay=2.6),
 }
 for hit in SOUND['hits']:
-    HITS[hit['kind']](at(hit['at']), hit['gain'])
+    HITS[hit['kind']](at(hit['at']), hit['gain'], *([hit['note']] if 'note' in hit else []))
 
 
 # ---------------------------------------------------------------- 细碎的声音：先疏后密再疏

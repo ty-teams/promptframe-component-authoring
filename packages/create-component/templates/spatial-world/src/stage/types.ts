@@ -1,5 +1,10 @@
-/** 一部片由什么组成。每个世界的 story.ts 按 Story 填，index.ts 按 World 填。 */
+/**
+ * 一部片由什么组成。只有 Story 和 World 是必须的，长什么样、怎么拍都由片子自己定：
+ * 机位可以连续走，也可以硬切；成像可以是电影感，也可以就是平的颜色。
+ */
 import type * as THREE from 'three';
+import type {CreateHdrPass} from '@promptframe/component-kit/spatial-program';
+import type {ComponentProps} from '../schema';
 import type {V3} from './maths';
 import type {Air} from './air';
 import type {Timeline} from './timeline';
@@ -10,10 +15,17 @@ export type {V3};
 export type Beat = {id: string; seconds: number; label: string};
 
 /**
- * 一个机位：在哪一段的百分之几，眼睛和视线相对「主角」偏多少，视角多大。
- * 机位之间速度连续；两行写成一样的值就是停住。
+ * 连续镜头的一个机位：在哪一段的百分之几，眼睛和视线相对「主角」偏多少，视角多大。
+ * 机位之间速度连续；两行写成一样的值就是停住。配 timeline.ts 的 createRig 用。
  */
 export type CameraKey = {beat: string; at: number; eye: V3; look: V3; fov: number};
+
+/**
+ * 硬切镜头的一条：从哪一刻切进来，一直用到下一条。写了 to 就从 from 匀速走到 to，不写就是锁死。
+ * 配 timeline.ts 的 createShots 用。
+ */
+export type Framing = {eye: V3; look: V3; fov: number};
+export type Shot = {beat: string; at: number; from: Framing; to?: Framing; /** 画面的上方朝哪，正俯视时要写 */ up?: V3};
 
 /** 某一刻的天光，中间平滑过渡。颜色是线性值，可以大于 1。 */
 export type LightKey = {
@@ -30,6 +42,7 @@ export type LightKey = {
   fog: number;
 };
 
+/** cinema.ts 的调色 */
 export type Grade = {
   exposure: number;
   bloom: number;
@@ -50,7 +63,7 @@ export type Sound = {
   /** 持续的底噪。follow 大于 0 时，镜头越快声音越大 */
   layers: {kind: 'wind' | 'stream' | 'waves' | 'rumble' | 'hum' | 'rain' | 'air'; from: Moment; to: Moment; gain: number; follow?: number}[];
   /** 落在某个动作上的短声 */
-  hits: {kind: 'splash' | 'drop' | 'thud' | 'chime' | 'click' | 'whoosh'; at: Moment; gain: number}[];
+  hits: {kind: 'splash' | 'drop' | 'thud' | 'chime' | 'click' | 'whoosh' | 'knock' | 'slide' | 'drum' | 'paper' | 'pluck'; at: Moment; gain: number; /** 只有 pluck 用：音高，Hz */ note?: number}[];
   /** 一段时间里细碎的声音 */
   sprinkles: {kind: 'sparkle' | 'bubbles' | 'ticks'; from: Moment; to: Moment; perSecond: number; gain: number}[];
   /** 很淡的长音，把各段连成一口气。notes 是音高，单位 Hz */
@@ -63,27 +76,23 @@ export type Story = {
   beats: Beat[];
   /** 画面里的字。键名随意，在作品 props 的 words 里可以改 */
   words: Record<string, string>;
-  camera: CameraKey[];
-  light: LightKey[];
-  /** 主光方位：从正前方（-z）往右偏多少度。整片不变，方向感才稳 */
-  sunAzimuth: number;
-  /** 空气：haze 是每单位距离变灰多少；veil 是薄云，disc 是日轮，stars 是星星，都是 0 到 1 */
-  air: {haze: number; veil: number; disc: number; stars: number};
-  grade: Grade;
   /** seconds 是预估长度，拿到真实旁白后按实际改 */
   narration: {beat: string; offset: number; seconds: number; text: string}[];
   sound: Sound;
 };
 
-export type CameraPose = {eye: V3; look: V3; up: V3; fov: number};
+/** shot 是第几个镜头。两帧的 shot 不同就是硬切，运动模糊和 plan.mjs 都靠它分辨有意的切 */
+export type CameraPose = {eye: V3; look: V3; up: V3; fov: number; shot?: number};
 export type Light = {sun: V3; sunColor: V3; zenith: V3; horizon: V3; glow: V3; fog: number};
 
 /** 由时间算出来的一切。必须是时间的纯函数，不能记住上一帧。 */
 export type Path = {
   timeline: Timeline;
-  /** 主角在哪。镜头跟着它走 */
-  subjectAt(t: number): V3;
   cameraAt(t: number): CameraPose;
+  /** 用到带光的零件（solids、floor、water、sky）时才要给 */
+  lightAt?(t: number): Light;
+  /** 主角在哪。平台上可以拿它来对齐，没有就不写 */
+  subjectAt?(t: number): V3;
 };
 
 export type Stage = {
@@ -108,8 +117,16 @@ export type Volume<P extends Path> = {
 /** 透镜：水滴、玻璃珠。会折射背后的真实画面 */
 export type Lens<P extends Path> = (path: P, t: number) => {position: V3; radii: V3; glint: number} | undefined;
 
+/** 空气：haze 是每单位距离变灰多少；veil 是薄云，disc 是日轮，stars 是星星，都是 0 到 1 */
+export type AirSettings = {haze: number; veil: number; disc: number; stars: number};
+/** 成像：场景画完之后怎么变成最后的画面。现成的有 plain.ts（不加任何东西）和 cinema.ts（电影感），也可以自己写一个 */
+type Pass = CreateHdrPass<ComponentProps>;
+export type Look<P extends Path> = (world: World<P>) => (...input: Parameters<Pass>) => Awaited<ReturnType<Pass>>;
+
 export type World<P extends Path = Path> = {
   story: Story;
+  /** 不写就是没有空气的影响，适合台面、图表、剖面 */
+  air?: AirSettings;
   createPath(timeline: Timeline): P;
   build(stage: Stage): {
     /** 正常画的物体 */
@@ -121,5 +138,5 @@ export type World<P extends Path = Path> = {
     resize?(width: number, height: number): void;
     dispose(): void;
   };
-  film?(stage: Stage): {volume?: Volume<P>; lens?: Lens<P>};
+  look: Look<P>;
 };

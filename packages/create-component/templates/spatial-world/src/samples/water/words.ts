@@ -2,8 +2,8 @@
  * 立在世界里的字，一行小字一行大字。它是一个物体：有远近、有倒影、会被雾遮。
  * samplePoint 能取到笔画上的点，拿去当光点的起点或终点，字就是自己散开、自己聚成的。
  */
-import {AIR_GLSL} from './air';
-import type {Stage, V3} from './types';
+import {AIR_GLSL} from '../../stage/air';
+import type {Stage, V3} from '../../stage/types';
 
 /** 渲染环境装有 Noto CJK；后面几个是本地没有时的替补 */
 const FONT = '"Noto Sans SC","Noto Sans CJK SC","Source Han Sans SC","PingFang SC","Microsoft YaHei","WenQuanYi Zen Hei",sans-serif';

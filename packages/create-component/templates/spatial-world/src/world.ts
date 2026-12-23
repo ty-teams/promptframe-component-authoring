@@ -1,2 +1,2 @@
-/** 这部片用哪个世界，只由这一行决定。换题材：在 worlds/ 下新建一个文件夹，再把这里指过去。 */
-export {world} from './worlds/water';
+/** 现在演哪部片，只由这一行决定。想看样片，把路径换成 './samples/water'、'./samples/cannae' 或 './samples/average'，看完换回来。 */
+export {world} from './film';

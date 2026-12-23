@@ -2,10 +2,10 @@
  * 所有物体共用的光、雾、天空和噪声。
  *
  * 每样东西都从这里取天空颜色和空气颜色，所以整片的光是一致的，
- * 改 story.ts 里的一行天光，全场景一起变。
+ * 改 lightAt 返回的天光，全场景一起变。
  */
 import type * as THREE from 'three';
-import type {Light, Story} from './types';
+import type {AirSettings, Light} from './types';
 import {seededRandom} from './maths';
 
 type Three = typeof THREE;
@@ -13,7 +13,7 @@ type Three = typeof THREE;
 export type Air = ReturnType<typeof createAir>;
 
 /** 一组共享的 uniform。多个材质引用同一份对象，每帧只更新一次。 */
-export function createAir(three: Three, settings: Story['air']) {
+export function createAir(three: Three, settings: AirSettings) {
   const uniforms = {
     uSun: {value: new three.Vector3()},
     uSunColor: {value: new three.Vector3()},

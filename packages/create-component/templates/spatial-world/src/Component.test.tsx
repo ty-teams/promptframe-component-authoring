@@ -5,7 +5,7 @@ import {defaultProps, propsSchema} from './schema';
 import {pathFor} from './stage/timeline';
 import {world} from './world';
 
-describe('one-take world', () => {
+describe('film', () => {
   it('declares a world that brings its own look', () => {
     const entry = spatialComponentEntrySchema.parse(manifest.spatialEntry);
     expect(entry.kind).toBe('scene_object');

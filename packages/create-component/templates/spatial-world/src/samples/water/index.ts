@@ -1,14 +1,15 @@
 /** 装配这个世界：山河、水面、字、云和水滴。每帧把 path.ts 算好的结果交给它们。 */
+import {cinema} from '../../stage/cinema';
 import {createSky} from '../../stage/sky';
 import type {World} from '../../stage/types';
 import {createWater} from '../../stage/water';
-import {createWords} from '../../stage/words';
+import {createWords} from './words';
 import {CLOUD_GLSL, createCloudNoise} from './cloud';
 import {CONTOUR_GLSL, createContour} from './contour';
 import {createLand} from './land';
 import {createPath, DROP_RADIUS, type WaterPath} from './path';
 import {RIVER_GLSL} from './river';
-import {PALETTE, PLACES, story} from './story';
+import {air, grade, PALETTE, PLACES, story} from './story';
 import {bakeTerrain, LAND} from './terrain';
 import {createTrees} from './trees';
 import {createVapor} from './vapor';
@@ -17,6 +18,7 @@ const {halfX, zNear, zFar} = LAND;
 
 export const world: World<WaterPath> = {
   story,
+  air,
   createPath,
 
   build(stage) {
@@ -58,7 +60,7 @@ export const world: World<WaterPath> = {
     };
   },
 
-  film({three, seed}) {
+  look: cinema({grade, air, extras({three, seed}) {
     const shape = createCloudNoise(three, seed);
     const uniforms = {uShape: {value: shape}, uCenter: {value: new three.Vector3()}, uDrift: {value: 0}, uGrow: {value: 1}};
     return {
@@ -80,7 +82,7 @@ export const world: World<WaterPath> = {
         return {position: path.dropAt(t), radii: [side, size * stretch, side], glint: t > path.impact && t < path.liftStart ? 1 : 0.35};
       },
     };
-  },
+  }}),
 };
 
 // ---------------------------------------------------------------- 把湖、河、涟漪和等高线加到通用水面上

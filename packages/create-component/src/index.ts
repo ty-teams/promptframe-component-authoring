@@ -11,7 +11,7 @@ const spatialTemplates = {
   frame_effect: {name: 'spatial-effect', layer: 'motion', category: 'effect', componentType: 'overlay', hint: 'split-view effect'},
   scene_transition: {name: 'spatial-transition', layer: 'motion', category: 'effect', componentType: 'transition_effect', hint: 'two-input spatial transition'},
   motion: {name: 'spatial-motion', layer: 'motion', category: 'motion', componentType: 'contained_widget', hint: 'object motion with a contact event'},
-  world: {name: 'spatial-world', layer: 'element', category: 'shape', componentType: 'contained_widget', hint: 'one-take spatial world with its own camera and look'},
+  world: {name: 'spatial-world', layer: 'element', category: 'shape', componentType: 'contained_widget', hint: 'whole film with its own camera, look and sound'},
   audio: {name: 'audio', layer: 'element', category: 'shape', componentType: 'contained_widget', hint: 'deterministic offline sound'},
 };
 
@@ -20,7 +20,7 @@ if (!targetArg || targetArg === '--help' || targetArg === '-h') {
   console.log('Usage: npm create promptframe-component <component-dir> [--name sales-funnel] [--display-name "Sales Funnel"] [--force]');
   console.log('       npm create promptframe-component <workspace-dir> --workspace --component image-particle-remotion [--component-path components/image-particle-remotion] [--id @marketplace/image-particle-remotion]');
   console.log('       Add --spatial-entry world|scene_object|frame_effect|scene_transition|motion|audio to select a starter.');
-  console.log('       Use --spatial-entry world for a complete one-take film: timeline, camera, light, look and sound.');
+  console.log('       Use --spatial-entry world for a whole film: a plain stage, building blocks and three sample films.');
   console.log('       Use --spatial-entry motion --motion-target camera for an orbit track.');
   console.log('       Use --spatial-entry audio --audio-mode one_shot|track for offline sound.');
   process.exit(targetArg ? 0 : 1);
@@ -125,7 +125,7 @@ function scaffoldComponent(componentDir: string, replacements: Record<string, st
     manifest.capabilityHints = [motionTarget === 'camera' ? 'camera orbit around a named target' : spatialTemplate.hint];
     manifest.spatialEntry = entry;
     if (spatialEntry === 'world') {
-      manifest.designedDurationRange = {min: 300, max: 1800};
+      manifest.designedDurationRange = {min: 60, max: 1800};
       (manifest.layout as Record<string, unknown>).supportedAspectRatios = ['16:9'];
     }
     if (entry.kind === 'audio' && entry.mode === 'track') {

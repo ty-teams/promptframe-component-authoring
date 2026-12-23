@@ -4,7 +4,7 @@
  * 步骤：噪声堆出山 → 沿河道压出山谷 → 模拟几万滴雨水把山坡冲出沟壑 → 算法线、日照遮挡和凹处的暗。
  * 「冲沟壑」这一步最值：没有它，山就是一团团圆噪声，像橡皮泥。
  */
-import {story} from './story';
+import {SUN_AZIMUTH} from './story';
 import {clamp01, ease, mix, seededRandom} from '../../stage/maths';
 import {riverHalfWidth, riverX} from './river';
 
@@ -172,7 +172,7 @@ export function bakeTerrain(seed: number) {
   const smooth = blur(blur(height, 9), 9);
   const blurred = blur(blur(height, 7), 7);
   const wide = blur(blur(height, 24), 24);
-  const turn = (story.sunAzimuth * Math.PI) / 180;
+  const turn = (SUN_AZIMUTH * Math.PI) / 180;
   const toSun = [Math.sin(turn) / cellX, Math.cos(turn) / cellZ]; // 每走一个单位跨多少格（z 朝 -z 是行号增大）
   const normals = new Uint8Array(columns * rows * 4);
   const shadows = new Uint8Array(columns * rows * 4);

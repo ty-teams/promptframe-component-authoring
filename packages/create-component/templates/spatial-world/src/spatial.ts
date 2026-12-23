@@ -1,21 +1,21 @@
-/** 平台入口：建世界，每帧把时间交给它，并给出镜头。换题材不用改。 */
+/** 平台入口：建世界，每帧把时间交给它，并给出镜头。换片子不用改。 */
 import type {CreateSpatial} from '@promptframe/component-kit/spatial-program';
 import type {ComponentProps} from './schema';
 import {createAir, createNoiseTexture, createSlopeTexture} from './stage/air';
-import {createFilm, FRONT_LAYER, FRONT_NAME} from './stage/film';
+import {FRONT_LAYER, FRONT_NAME} from './stage/cinema';
 import {pathFor} from './stage/timeline';
 import {world} from './world';
 
-export const createHdrPass = createFilm(world);
+export const createHdrPass = world.look(world);
 
 export const createSpatial = (({three, root}, initial) => {
   const {story} = world;
   const noise = createNoiseTexture(three, initial.seed);
   const slope = createSlopeTexture(three, noise);
-  const air = createAir(three, story.air);
+  const air = createAir(three, world.air ?? {haze: 0, veil: 0, disc: 0, stars: 0});
   const built = world.build({three, seed: initial.seed, words: {...story.words, ...initial.words}, air, noise, slope});
 
-  // 光点放在单独的图层：主画面不画，等云和透镜合成之后由 film.ts 叠上去，否则会被盖住
+  // 光点放在单独的图层：主画面不画，等云和透镜合成之后由成像叠上去，否则会被盖住
   const front = new three.Group();
   front.name = FRONT_NAME;
   if (built.front?.length) front.add(...built.front);
@@ -29,9 +29,10 @@ export const createSpatial = (({three, root}, initial) => {
     sample(clock) {
       const t = clock.worldFrame / clock.fps;
       const path = pathFor(world, clock.props.beats);
-      air.update(path.timeline.lightAt(t), t);
+      const light = path.lightAt?.(t);
+      if (light) air.update(light, t);
       built.update(path, t, height);
-      subject = path.subjectAt(t);
+      subject = path.subjectAt?.(t) ?? subject;
     },
     cameraPose(clock) {
       const pose = pathFor(world, clock.props.beats).cameraAt(clock.worldFrame / clock.fps);

@@ -1,8 +1,8 @@
 /**
- * 照 story.ts 算出三样东西，不用装依赖：
+ * 照现在这部片（src/world.ts 指向哪部就是哪部）算出三样东西，不用装依赖：
  *   dist/spec.json  能直接交给 set_spec 的作品
  *   dist/cues.json  给声音脚本的时间表
- *   屏幕上的清单     每段的帧数、旁白余量、机位有没有突跳、看图该取哪几帧
+ *   屏幕上的清单     每段的帧数、旁白余量、机位有没有意外的突跳、看图该取哪几帧
  * 顺手把 src/preview-props.json 的预览时长改成全片长度（最长 30 秒）。
  *
  *   node --import ./tools/ts.mjs tools/plan.mjs     # 720p，先看图
@@ -94,11 +94,13 @@ const spec = {
   },
 };
 
-// ---------------------------------------------------------------- 声音用的时间表：风声跟着镜头的真实速度走
-const eyeAt = t => path.cameraAt(Math.min(timeline.total, Math.max(0, t))).eye;
+// ---------------------------------------------------------------- 声音用的时间表：风声跟着镜头的真实速度走，硬切的那一下不算速度
+const poseAt = t => path.cameraAt(Math.min(timeline.total, Math.max(0, t)));
 const speed = Array.from({length: total + 1}, (_, f) => {
-  const a = eyeAt(f / FPS - 1 / 60);
-  const b = eyeAt(f / FPS + 1 / 60);
+  const before = poseAt(f / FPS - 1 / 60);
+  const after = poseAt(f / FPS + 1 / 60);
+  if (before.shot !== after.shot) return 0;
+  const [a, b] = [before.eye, after.eye];
   return Number((Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * FPS).toFixed(4));
 });
 const cues = {
@@ -120,12 +122,12 @@ for (const beat of story.beats) console.log(`  第 ${String(frame(timeline.when(
 if (lines.length) console.log('\n旁白（bind_narration 用）');
 for (const scene of scenes) if (scene.narration) console.log(`  ${scene.id}  startOffsetFrames ${scene.narration.startOffsetFrames}  ${scene.narration.text}`);
 
-// 突跳：加速度比前后一小段的平均大很多，而且本身不小
+// 突跳：同一个镜头里，加速度比前后一小段的平均大很多，而且本身不小
 const poses = Array.from({length: total + 1}, (_, f) => path.cameraAt(f / FPS));
 const bend = poses.map((pose, f) => {
   const a = poses[f - 1];
   const b = poses[f + 1];
-  if (!a || !b) return 0;
+  if (!a || !b || a.shot !== b.shot) return 0; // 换了镜头就是有意的硬切
   const far = Math.max(0.5, Math.hypot(...pose.eye.map((v, k) => v - pose.look[k])));
   return Math.hypot(...pose.eye.map((v, k) => a.eye[k] + b.eye[k] - 2 * v), ...pose.look.map((v, k) => a.look[k] + b.look[k] - 2 * v)) / far;
 });
@@ -133,12 +135,15 @@ const jumps = bend.map((value, f) => {
   const around = bend.slice(Math.max(0, f - 8), f + 9);
   return {f, value, ratio: value / (around.reduce((sum, one) => sum + one, 0) / around.length + 1e-6)};
 }).filter(one => one.value > 0.03 && one.ratio > 4);
-for (const jump of jumps.slice(0, 5)) problems.push(`第 ${jump.f} 帧机位突跳，检查 camera 里这一刻前后两行，或 path.ts 里主角的路线。`);
+for (const jump of jumps.slice(0, 5)) problems.push(`第 ${jump.f} 帧机位突跳。不是有意的，就检查这一刻前后两个机位；有意的硬切，让 cameraAt 返回的 shot 换一个数。`);
 
 const picks = story.beats.map(beat => frame(timeline.when(beat.id, 0.6)));
 console.log(`\n看图先取每段一帧：[${picks.join(', ')}]`);
-console.log('再看每处交接的前、中、后：');
-for (const beat of story.beats.slice(1)) {
+const changes = poses.flatMap((pose, f) => f && pose.shot !== poses[f - 1].shot ? [f] : []);
+if (changes.length) console.log(`硬切在第 ${changes.join('、')} 帧，每处取切前一帧和切后一帧，看接得上接不上。`);
+const soft = story.beats.slice(1).filter(beat => !changes.some(f => Math.abs(f - frame(timeline.when(beat.id))) <= 1));
+if (soft.length) console.log('连着走的交接，看前、中、后：');
+for (const beat of soft) {
   const at = frame(timeline.when(beat.id));
   console.log(`  进入 ${beat.id}：[${[at - 12, at - 6, at, at + 6, at + 12].join(', ')}]`);
 }

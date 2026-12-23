@@ -3,10 +3,10 @@
  * 时长、机位和颜色在 story.ts，这里只写「怎么动」。
  */
 import {add, clamp01, ease, mix, mix3, softEase, type V3} from '../../stage/maths';
-import {follow, smoothed, type Timeline} from '../../stage/timeline';
+import {createDaylight, createRig, follow, smoothed, type Timeline} from '../../stage/timeline';
 import type {CameraPose, Path} from '../../stage/types';
 import {riverRoute} from './river';
-import {PLACES, RIDE} from './story';
+import {camera, light, PLACES, RIDE, SUN_AZIMUTH} from './story';
 
 export const DROP_RADIUS = 0.062;
 export type WaterPath = ReturnType<typeof createPath>;
@@ -74,7 +74,7 @@ export function createPath(timeline: Timeline) {
   };
 
   // ------------------------------------------------------------ 镜头：平时跟着水滴，贴水飞行时骑在河道上
-  const following = follow(timeline, dropAt);
+  const following = follow(timeline, createRig(timeline, camera), dropAt);
   const ride = (t: number) =>
     softEase(when('contour', 0.8), when('river', 0.16), t) * (1 - softEase(when('river', 0.8), when('sea', 0.14), t));
   const cameraAt = (t: number): CameraPose => {
@@ -134,7 +134,7 @@ export function createPath(timeline: Timeline) {
 
   return {
     timeline, start, when, total, impact, liftStart,
-    subjectAt: dropAt, cameraAt, dropAt, dropSize, dropStretch, travelled, lift, landAt, cloudAt,
+    subjectAt: dropAt, cameraAt, lightAt: createDaylight(timeline, light, SUN_AZIMUTH), dropAt, dropSize, dropStretch, travelled, lift, landAt, cloudAt,
     /** 镜头跟的平滑位置，光点也跟着它 */
     smoothAt: smoothed(dropAt, total),
     /** 字：读之前浮出来，蒸腾时散掉 */

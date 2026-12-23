@@ -16,6 +16,12 @@ export const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 export const scale = (a: V3, s: number): V3 => [a[0] * s, a[1] * s, a[2] * s];
 export const mix3 = (a: V3, b: V3, t: number): V3 => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
 
+/** 把设计稿里的颜色换成场景用的线性值：hex('#FFD400') */
+export const hex = (color: string): V3 => [1, 3, 5].map(i => {
+  const v = parseInt(color.slice(i, i + 2), 16) / 255;
+  return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+}) as V3;
+
 /** 固定种子的随机数。平台要求同一帧每次画出来都一样，所以不能用 Math.random。 */
 export function seededRandom(seed: number) {
   let state = seed >>> 0;

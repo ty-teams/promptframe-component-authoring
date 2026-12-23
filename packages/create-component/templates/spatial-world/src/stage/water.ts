@@ -5,7 +5,7 @@
  *   - shape：改 open（0 平静，1 开阔）、depth（水深）、lit（受光）、near（平静处的波）、sparkle（闪光）
  *   - ripple：往 slope 上加水波，例如落水的圆波、船尾的波
  *   - paint：改最后的 color，例如岸边白沫、发亮的线
- * 例子见 worlds/water/index.ts。
+ * 例子见 samples/water/index.ts。
  */
 import {AIR_GLSL, createWaveTexture} from './air';
 import {createMirror} from './mirror';

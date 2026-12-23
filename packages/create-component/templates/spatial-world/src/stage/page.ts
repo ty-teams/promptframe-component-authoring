@@ -1,0 +1,68 @@
+/**
+ * 贴在画面上的一页版面：里面的东西永远正对镜头，镜头怎么动都不变。
+ * 坐标按 1280×720 的像素写，左上角是 (0, 0)，往右是 +x，往下是 -y。出 1080p 时自动放大。
+ *
+ *   const page = createPage(three);
+ *   page.add(title, 80, 120);                 // 左边 80、基线在上边往下 120
+ *   page.follow(path.cameraAt(t));            // 每帧 update 里调用一次
+ *
+ * page.group 要放进 objects。后加的盖在先加的上面，都画在世界里的东西前面；
+ * 要当底色、压在世界后面，用 createPage(three, {behind: true})，里面只放 block。
+ */
+import type * as THREE from 'three';
+import type {CameraPose, V3} from './types';
+
+const WIDTH = 1280;
+const HEIGHT = 720;
+
+export function createPage(three: typeof THREE, {behind = false} = {}) {
+  const group = new three.Group();
+  const camera = new three.PerspectiveCamera();
+  const owned: {dispose(): void}[] = [];
+  let order = behind ? -100 : 100;
+  const lift = (mesh: THREE.Mesh) => {
+    mesh.renderOrder = order += 1;
+    mesh.frustumCulled = false;
+    const material = mesh.material as THREE.Material;
+    material.depthTest = false;
+    material.depthWrite = false;
+    material.transparent = !behind; // 透明的东西最后画，版面才盖得住世界
+    group.add(mesh);
+  };
+  return {
+    group,
+    /** 放一段字 */
+    add<T extends {mesh: THREE.Mesh; dispose(): void}>(part: T, x: number, y: number): T {
+      lift(part.mesh);
+      part.mesh.position.set(x, -y, 0);
+      owned.push(part);
+      return part;
+    },
+    /** 放一块颜色。x、y 是左上角 */
+    block(color: V3, x: number, y: number, width: number, height: number) {
+      const geometry = new three.PlaneGeometry(1, 1).translate(0.5, -0.5, 0);
+      const material = new three.MeshBasicMaterial({color: new three.Color(...color), toneMapped: false});
+      const mesh = new three.Mesh(geometry, material);
+      lift(mesh);
+      const set = (nextX: number, nextY: number, nextWidth: number, nextHeight: number) => {
+        mesh.position.set(nextX, -nextY, 0);
+        mesh.scale.set(Math.max(nextWidth, 1e-4), Math.max(nextHeight, 1e-4), 1);
+      };
+      set(x, y, width, height);
+      const part = {mesh, set, dispose() { geometry.dispose(); material.dispose(); }};
+      owned.push(part);
+      return part;
+    },
+    follow(pose: CameraPose) {
+      camera.position.set(...pose.eye);
+      camera.up.set(...pose.up);
+      camera.lookAt(...pose.look);
+      const away = 1;
+      const scale = (2 * away * Math.tan((pose.fov * Math.PI) / 360)) / HEIGHT;
+      group.quaternion.copy(camera.quaternion);
+      group.scale.setScalar(scale);
+      group.position.set((-WIDTH / 2) * scale, (HEIGHT / 2) * scale, -away).applyQuaternion(camera.quaternion).add(camera.position);
+    },
+    dispose() { for (const part of owned) part.dispose(); },
+  };
+}

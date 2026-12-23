@@ -1,6 +1,6 @@
 /**
  * 背景：渐变、日轮、薄云和星星，也当棚拍和微观世界的背景用。倒影里也会画到它。
- * 要什么由 story.ts 的 air 和 light 决定，这里不用改。
+ * 要什么由片子的 air 和 lightAt 决定，这里不用改。
  */
 import type * as THREE from 'three';
 import {AIR_GLSL, type Air} from './air';
