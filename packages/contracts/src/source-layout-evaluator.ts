@@ -9,11 +9,13 @@ export function assertComponentSourceFilePath(file: string): void {
         || /\.(?:pem|key|pfx|p12|exe|dll|so|node)$/iu.test(file))
         throw Error('workspace.source.private_or_unsupported_file');
 }
-export function componentSourceImportSpecifiers(file: string, source: string): string[] {
+export function componentSourceImportSpecifiers(file: string, source: string, runtimeOnly = false): string[] {
     const parsed = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true), values: string[] = [];
     const add = (node: ts.Node | undefined) => { if (node && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)))
         values.push(node.text); };
     const visit = (node: ts.Node): void => {
+        if (runtimeOnly && typeOnly(node))
+            return;
         if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node))
             add(node.moduleSpecifier);
         if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference))
@@ -50,6 +52,36 @@ export function componentSourceRequestCandidates(importer: string, request: stri
                 : root.endsWith('.js') ? [root.slice(0, -3) + '.ts', root.slice(0, -3) + '.tsx'] : [];
     return [...new Set([root, ...sourceAlternatives,
             ...['.ts', '.tsx', '.js', '.jsx', '.mjs', '.mts', '.cts', '.cjs', '.json', '.module.css', '/index.ts', '/index.tsx', '/index.js'].map(ext => root + ext)])];
+}
+const typeOnly = (node: ts.Node): boolean => {
+    if (ts.isImportDeclaration(node)) {
+        const clause = node.importClause, names = clause?.namedBindings;
+        return Boolean(clause && (clause.isTypeOnly || !clause.name && names && ts.isNamedImports(names)
+            && names.elements.length && names.elements.every(item => item.isTypeOnly)));
+    }
+    if (ts.isExportDeclaration(node))
+        return node.isTypeOnly || Boolean(node.exportClause && ts.isNamedExports(node.exportClause)
+            && node.exportClause.elements.length && node.exportClause.elements.every(item => item.isTypeOnly));
+    return ts.isImportEqualsDeclaration(node) && node.isTypeOnly;
+};
+/** The code files that end up in the component: everything its entries import.
+ * Build scripts, tests and configuration nobody imports are not among them. */
+export function componentRuntimeSourcePaths(files: ReadonlyMap<string, string>, entries: readonly string[]): Set<string> {
+    const reached = new Set<string>(), pending = [...entries];
+    while (pending.length) {
+        const file = pending.pop()!, source = files.get(file);
+        if (source === undefined || reached.has(file) || !sourceCode.test(file))
+            continue;
+        reached.add(file);
+        for (const request of componentSourceImportSpecifiers(file, source, true)) {
+            if (request.endsWith('?raw'))
+                continue; // Imported as text.
+            const found = componentSourceRequestCandidates(file, request).find(name => files.has(name));
+            if (found)
+                pending.push(found);
+        }
+    }
+    return reached;
 }
 const localText = /\.(?:[mc]?[jt]sx?|json|css|frag|glsl|txt|vert|wgsl)$/iu;
 const sourceCode = /\.[mc]?[jt]sx?$/iu;

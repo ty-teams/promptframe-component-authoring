@@ -46,7 +46,7 @@ import {COMPONENT_SOURCE_LAYOUT_FILE, COMPONENT_SOURCE_LAYOUT_VERSION, component
   componentSourceLayoutSchema, componentSourceWorkspaceSchema, readComponentSourceLayout,
   type ComponentSourceLayout} from '@promptframe/contracts/source-layout';
 import {matchComponentSourceSafety} from '@promptframe/contracts/source-safety-evaluator';
-import {componentSourceImportSpecifiers,componentSourceRequestCandidates} from '@promptframe/contracts/source-layout-evaluator';
+import {componentRuntimeSourcePaths,componentSourceImportSpecifiers,componentSourceRequestCandidates} from '@promptframe/contracts/source-layout-evaluator';
 import {reviewClip} from './review-clip.js';
 import {BuildStatusReadError,buildAdoptionAction,readyStatusReference,waitForOriginalBuild,type BuildWaitState} from './build-status-wait.js';
 import { validateShowcasePreview, validateSourceShowcase } from './showcase.js';
@@ -4544,10 +4544,21 @@ async function runDevServer(dir: string, commandLine: string[]): Promise<void> {
   }
 }
 
+/** Package files minus the code the component never imports, such as tools/, tests and vite.config.ts. */
+function checkedPackageFiles(dir: string): Array<{ name: string; data: Buffer }> {
+  const files = collectPackageFiles(dir), context = componentSourceWorkspaceContext(dir);
+  const manifest = parseComponentManifest(normalizeLegacyManifest(JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'))));
+  const code = files.filter(file => /\.[mc]?[jt]sx?$/iu.test(file.name));
+  const runtime = componentRuntimeSourcePaths(new Map(code.map(file => [file.name, file.data.toString('utf8')])),
+    [manifest.entry.sourcePath, manifest.entry.propsSchemaPath, 'src/index.ts']
+      .map(name => join(context?.module.path ?? '', name).replaceAll('\\', '/')));
+  return files.filter(file => !code.includes(file) || runtime.has(file.name));
+}
+
 function validateSourceSafety(dir: string, programmable: boolean, options: ComponentDirectoryValidationOptions): void {
   const context=componentSourceWorkspaceContext(dir),prefix=context?context.module.path+'/':'';
   const rules = PROMPTFRAME_PUBLIC_STANDARD_POLICY.sourceSafetyRules;
-  for (const entry of collectPackageFiles(dir)) {
+  for (const entry of checkedPackageFiles(dir)) {
     const local=prefix&&entry.name.startsWith(prefix)?entry.name.slice(prefix.length):entry.name;
     if (shouldSkipGeneratedPreviewRoot(local, options)) continue;
     if (!isSourceSafetyScannableFile(context&&!entry.name.startsWith(prefix)?'src/'+entry.name:local)) continue;
@@ -4572,7 +4583,7 @@ function validateSourceSafety(dir: string, programmable: boolean, options: Compo
 
 function validateSecurityPolicy(dir: string, options: ComponentDirectoryValidationOptions = {}, audioEntry = false): void {
   const context=componentSourceWorkspaceContext(dir),prefix=context?context.module.path+'/':'';
-  for (const entry of collectPackageFiles(dir)) {
+  for (const entry of checkedPackageFiles(dir)) {
     if (shouldSkipGeneratedPreviewRoot(prefix&&entry.name.startsWith(prefix)?entry.name.slice(prefix.length):entry.name, options)) continue;
     if (!isSecurityScannableFile(entry.name)) continue;
     const source = entry.data.toString('utf8');
@@ -4592,7 +4603,7 @@ function firstBlockingSecurityFindingFromEvaluator(file: string, source: string,
 /** One line per rule: the first location, plus how many more there are. */
 function securityPolicyWarningDiagnostics(dir: string): ComponentDiagnostic[] {
   const warnings = new Map<string, { first: ComponentDiagnostic; more: number }>();
-  for (const entry of collectPackageFiles(dir)) {
+  for (const entry of checkedPackageFiles(dir)) {
     if (!isSecurityScannableFile(entry.name)) continue;
     const source = entry.data.toString('utf8');
     const receipt = evaluatePromptFrameSecurityPolicySource({ file: entry.name, source });

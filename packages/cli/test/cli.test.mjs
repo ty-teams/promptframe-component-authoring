@@ -3451,13 +3451,17 @@ test('package rejects ignored required files and public resources instead of sil
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
-test('gitignore does not bypass security checks for files still selected for the component', async () => {
+test('code the component imports is checked; an author script it never imports is not', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'promptframe-cli-ignore-safety-'));
   try {
     const componentDir = path.join(dir, 'component');
     await writeFixtureComponent(componentDir);
-    await writeFileTree(componentDir, { '.gitignore': '/local-renders/', 'src/unsafe.ts': 'eval("unsafe");' });
-    await assert.rejects(execFileAsync('node', [cliPath, 'package', componentDir, '--out', path.join(dir, 'component.zip'), '--json']), (error) => {
+    await writeFileTree(componentDir, { '.gitignore': '/local-renders/', 'tools/plan.mjs': 'import fs from "node:fs"; eval("plan"); export default fs;' });
+    const pack = () => execFileAsync('node', [cliPath, 'package', componentDir, '--out', path.join(dir, 'component.zip'), '--json']);
+    await pack();
+    const index = path.join(componentDir, 'src/index.ts');
+    await writeFile(index, `${await readFile(index, 'utf8')}\nimport '../tools/plan.mjs';\n`);
+    await assert.rejects(pack(), (error) => {
       assert.match(JSON.parse(error.stderr).diagnostic.code, /eval/);
       return true;
     });
