@@ -1,26 +1,26 @@
 {
   "schemaVersion": "promptframe-authoring-release-authorization/v2",
   "state": "publish_ready",
-  "releaseId": "authoring-release-2026-12-23.3",
-  "releaseTag": "authoring-release-2026-12-23.3",
-  "artifactTag": "authoring-candidate-2026-12-23.3",
-  "sourceCommit": "e35a45dcf41965b9235d3cf56d539836709e9594",
-  "candidateManifestDigest": "sha256:6bb7f51185ac5ee82899b10d899990d62ff22e6928899d8c71edade18438ecd8",
-  "platformGateDigest": "sha256:9fdcec83247a152aa8dfe858c99ff9a45700079af01c807a923d8dc3507dc359",
-  "releaseDigest": "sha256:2676111400f600020381b4b37e2b0b8e063e3e745512f07d0acc7b5a87f921d9",
-  "createdAt": "2026-12-23T14:19:35.535Z",
-  "expiresAt": "2026-12-27T13:52:32.495Z",
+  "releaseId": "authoring-release-2026-12-23.4",
+  "releaseTag": "authoring-release-2026-12-23.4",
+  "artifactTag": "authoring-candidate-2026-12-23.4",
+  "sourceCommit": "57007953dc79e8644b52e72cc9eb8ab967f12a36",
+  "candidateManifestDigest": "sha256:e65b61e6e939c77ce825743ac804d8fe5e7504f33e67520836c1c84ec6d98e59",
+  "platformGateDigest": "sha256:df71f0e44e0eb129b56c7eb5dd2ec25fdb481f7b5f18bb988b5c42aa200f796f",
+  "releaseDigest": "sha256:48007bdae91b5f9349d7ed3dbf090f6cea15b85557641bc45aaebf6de93474f0",
+  "createdAt": "2026-12-23T17:51:06.778Z",
+  "expiresAt": "2026-12-27T17:34:58.895Z",
   "packages": [
     {
-      "name": "@promptframe/contracts",
-      "version": "0.1.63",
-      "integrity": "sha512-bb4NpVpf1SlSAB8leOkZ00YsrekHRde88+u7pW4e7neXynEfBpxAqmj+o9nvJAf008wqkOR8uQp7uJ3HUzVxQA=="
+      "name": "@promptframe/cli",
+      "version": "0.1.115",
+      "integrity": "sha512-nngb2Jtff6rkZ+WQXSeQiY/LZxQS4NkFwFFPjuhopMJ1QCKR1FYhEgZUvhJOJc48Q4y/X05G4cxTYosJze/9ow=="
     },
     {
-      "name": "@promptframe/component-kit",
-      "version": "0.1.55",
-      "integrity": "sha512-Opi9TyVy7O1LB2Ucp8m+vaGaJtZk9tIlw7YGy89V0r2dI44Q4tp3jtUzEeykcruzcZ9eIgIFk9CWksRarqe8xA=="
+      "name": "create-promptframe-component",
+      "version": "0.1.87",
+      "integrity": "sha512-TDjqDAD4U++1Y9LeuKv+Kv7iaPExDnV1vA1i3RsZZsRrA6mPTBysV2G46IciRsgj/G7XNOAMBCL7QXH9NpulCg=="
     }
   ],
-  "authorizationDigest": "sha256:4475dbb7d4b35b563960c545fac5b2ad0d309fa14747eede86e17520336d4d37"
+  "authorizationDigest": "sha256:af17276cec11f88a2111cd86c3eb61aee35d0b3913072f4b022d547658c039b4"
 }
