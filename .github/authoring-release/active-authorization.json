@@ -1,21 +1,21 @@
 {
   "schemaVersion": "promptframe-authoring-release-authorization/v2",
   "state": "publish_ready",
-  "releaseId": "authoring-release-2026-12-09.10",
-  "releaseTag": "authoring-release-2026-12-09.10",
-  "artifactTag": "authoring-candidate-2026-12-09.10",
-  "sourceCommit": "b79c9d9efbe7969cba28532ae6bbdf13ed9918fd",
-  "candidateManifestDigest": "sha256:e734fe27c53e5ab849ffd7a8105f5a1e7e338b1ef2c78b51c954f267a74b6757",
-  "platformGateDigest": "sha256:6b795716a738cf417f86e0518822431d82becb70e14f5788037aadb5a66f6df5",
-  "releaseDigest": "sha256:fa323ab98b14238fc8dcdda23e6e107278195c6c59bcb51b6f88ecb3bcdfd68d",
-  "createdAt": "2026-12-09T09:40:55.476Z",
-  "expiresAt": "2026-12-13T09:33:44.774Z",
+  "releaseId": "authoring-release-2026-12-23.1",
+  "releaseTag": "authoring-release-2026-12-23.1",
+  "artifactTag": "authoring-candidate-2026-12-23.1",
+  "sourceCommit": "cf6432b15f808f23deb1d20eefc4ff1411c0e8dc",
+  "candidateManifestDigest": "sha256:ba939739b2df2e21894dea4add6f0a508817a76f25902cf35d8f5c0c7eaa76a7",
+  "platformGateDigest": "sha256:3f299a47ab23ab29a70f9d4d3ed47432a80227a4d3635157ac88adec04e3186a",
+  "releaseDigest": "sha256:39b87830c4e266c7d07610493830ba4a0370cef802b777d8562743ab427922cf",
+  "createdAt": "2026-12-23T04:51:34.295Z",
+  "expiresAt": "2026-12-27T04:27:31.337Z",
   "packages": [
     {
-      "name": "@promptframe/cli",
-      "version": "0.1.114",
-      "integrity": "sha512-TaOhOCBeNURQZmvG05L9L2BWKvlPzdm5tgZKqQ2wir6jZvpZVnSNQvOwnPQ7RaTC+EQGYmvp4aliDOeBnpf9+Q=="
+      "name": "create-promptframe-component",
+      "version": "0.1.85",
+      "integrity": "sha512-gyG+GjczTzL2b/uw/kjMtRx79C7o1L7xZMUmRszIGAv79DiN68TUr3X2wlP8LckBBOalSr0ui2WcvBNSQsaWpQ=="
     }
   ],
-  "authorizationDigest": "sha256:551a5ed5f367490a9f262c5dbef3092830a6dfff6b3e652fcc913d2ea8066ac3"
+  "authorizationDigest": "sha256:cbaf3fdd76a86a8189572fb2bdf94ae0cedcb07a677d48611f0923c3f4c64d44"
 }
