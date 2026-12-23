@@ -1,0 +1,11 @@
+{
+  "durationFrames": 900,
+  "fps": 30,
+  "width": 1280,
+  "height": 720,
+  "props": {
+    "beats": {},
+    "words": {},
+    "seed": 20261223
+  }
+}

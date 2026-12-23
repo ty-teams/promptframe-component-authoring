@@ -1,0 +1,10 @@
+{
+  "defaultFrames": [68, 190, 366, 539, 697, 822],
+  "presets": [
+    {
+      "id": "another-place",
+      "label": "Another layout",
+      "propsOverride": { "seed": 7 }
+    }
+  ]
+}

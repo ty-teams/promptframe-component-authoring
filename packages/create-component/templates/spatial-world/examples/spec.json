@@ -1,0 +1,223 @@
+{
+  "meta": {
+    "title": "一滴水的旅程",
+    "description": "一滴水从云里出发，落进山谷的湖，顺河入海，再回到云里。",
+    "fps": 30,
+    "width": 1280,
+    "height": 720,
+    "totalDurationInFrames": 960
+  },
+  "theme": {},
+  "rootId": "stage",
+  "nodes": {
+    "stage": {
+      "type": "Container"
+    },
+    "starter": {
+      "type": "Starter",
+      "componentRef": "换成构建成功后返回的 componentRef",
+      "props": {
+        "beats": {},
+        "words": {},
+        "seed": 20261223
+      }
+    },
+    "root-s1": {
+      "type": "Container"
+    },
+    "root-s2": {
+      "type": "Container"
+    },
+    "root-s3": {
+      "type": "Container"
+    },
+    "root-s4": {
+      "type": "Container"
+    },
+    "root-s5": {
+      "type": "Container"
+    },
+    "root-s6": {
+      "type": "Container"
+    },
+    "root-s7": {
+      "type": "Container"
+    }
+  },
+  "scenes": [
+    {
+      "id": "s1",
+      "label": "云里，一颗水滴成形",
+      "rootNodeId": "root-s1",
+      "durationInFrames": 149,
+      "spatial": {
+        "kind": "world_view",
+        "worldId": "world",
+        "viewId": "main",
+        "worldStartFrame": 0
+      }
+    },
+    {
+      "id": "s2",
+      "label": "坠落，看见山河",
+      "rootNodeId": "root-s2",
+      "durationInFrames": 141,
+      "spatial": {
+        "kind": "world_view",
+        "worldId": "world",
+        "viewId": "main",
+        "worldStartFrame": 149
+      }
+    },
+    {
+      "id": "s3",
+      "label": "涟漪变成等高线，山从线里长出来",
+      "rootNodeId": "root-s3",
+      "durationInFrames": 141,
+      "spatial": {
+        "kind": "world_view",
+        "worldId": "world",
+        "viewId": "main",
+        "worldStartFrame": 290
+      }
+    },
+    {
+      "id": "s4",
+      "label": "贴着水面顺流而下，到海",
+      "rootNodeId": "root-s4",
+      "durationInFrames": 174,
+      "spatial": {
+        "kind": "world_view",
+        "worldId": "world",
+        "viewId": "main",
+        "worldStartFrame": 431
+      }
+    },
+    {
+      "id": "s5",
+      "label": "停下来，读海面上的字",
+      "rootNodeId": "root-s5",
+      "durationInFrames": 135,
+      "spatial": {
+        "kind": "world_view",
+        "worldId": "world",
+        "viewId": "main",
+        "worldStartFrame": 605
+      }
+    },
+    {
+      "id": "s6",
+      "label": "水汽蒸腾，镜头跟着升",
+      "rootNodeId": "root-s6",
+      "durationInFrames": 108,
+      "spatial": {
+        "kind": "world_view",
+        "worldId": "world",
+        "viewId": "main",
+        "worldStartFrame": 740
+      }
+    },
+    {
+      "id": "s7",
+      "label": "水汽蒸腾，镜头跟着升",
+      "rootNodeId": "root-s7",
+      "durationInFrames": 112,
+      "spatial": {
+        "kind": "world_view",
+        "worldId": "world",
+        "viewId": "main",
+        "worldStartFrame": 848
+      }
+    }
+  ],
+  "spatialWorlds": {
+    "world": {
+      "members": [
+        {
+          "nodeId": "starter",
+          "startFrame": 0,
+          "durationFrames": 960
+        }
+      ],
+      "beats": [
+        {
+          "id": "birth",
+          "durFrames": 114,
+          "holdFrames": 0
+        },
+        {
+          "id": "fall",
+          "durFrames": 126,
+          "holdFrames": 0
+        },
+        {
+          "id": "ripple",
+          "durFrames": 45,
+          "holdFrames": 0
+        },
+        {
+          "id": "contour",
+          "durFrames": 135,
+          "holdFrames": 0
+        },
+        {
+          "id": "river",
+          "durFrames": 198,
+          "holdFrames": 0
+        },
+        {
+          "id": "sea",
+          "durFrames": 132,
+          "holdFrames": 0
+        },
+        {
+          "id": "rise",
+          "durFrames": 120,
+          "holdFrames": 0
+        },
+        {
+          "id": "home",
+          "durFrames": 90,
+          "holdFrames": 0
+        }
+      ],
+      "views": {
+        "main": {
+          "keys": [
+            {
+              "at": {
+                "frame": 0
+              },
+              "eye": [
+                0,
+                0,
+                10
+              ],
+              "target": [
+                0,
+                0,
+                0
+              ],
+              "verticalFovDegrees": 40
+            }
+          ],
+          "path": "linear",
+          "timing": {
+            "kind": "keys"
+          },
+          "driverNodeId": "starter"
+        }
+      },
+      "look": {
+        "preset": "authored",
+        "environment": null,
+        "authoredPassNodeId": "starter"
+      }
+    }
+  },
+  "audio": {
+    "ttsSegments": [],
+    "sfxSegments": [],
+    "ambientTracks": []
+  }
+}

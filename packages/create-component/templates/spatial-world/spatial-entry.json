@@ -1,0 +1,14 @@
+{
+  "contractVersion": "promptframe-spatial-component-entry/v2",
+  "kind": "scene_object",
+  "scope": "world",
+  "exportName": "createSpatial",
+  "anchors": ["subject"],
+  "assets": [],
+  "lookPass": {
+    "surface": "linear-hdr",
+    "exportName": "createHdrPass",
+    "output": "display-srgb",
+    "needsDepth": true
+  }
+}

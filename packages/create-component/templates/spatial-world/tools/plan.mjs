@@ -1,0 +1,146 @@
+/**
+ * 照 story.ts 算出三样东西，不用装依赖：
+ *   dist/spec.json  能直接交给 set_spec 的作品
+ *   dist/cues.json  给声音脚本的时间表
+ *   屏幕上的清单     每段的帧数、旁白余量、机位有没有突跳、看图该取哪几帧
+ * 顺手把 src/preview-props.json 的预览时长改成全片长度（最长 30 秒）。
+ *
+ *   node --import ./tools/ts.mjs tools/plan.mjs     # 720p，先看图
+ *   node --import ./tools/ts.mjs tools/plan.mjs --component ref.json --audio asset-proxy://asset_xxx
+ *   node --import ./tools/ts.mjs tools/plan.mjs --component ref.json --audio asset-proxy://asset_xxx --final   # 直接按 1080p 写
+ *
+ * 在工程目录里运行，要 Node 22.18 以上。
+ * --component 是构建成功后返回的 componentRef，原样存成文件或直接写成 JSON。
+ */
+import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {createTimeline} from '../src/stage/timeline';
+import {world} from '../src/world';
+
+const flag = name => {
+  const at = process.argv.indexOf(`--${name}`);
+  return at < 0 ? undefined : process.argv[at + 1];
+};
+const root = new URL('../', import.meta.url);
+const manifest = JSON.parse(readFileSync(new URL('manifest.json', root), 'utf8'));
+
+const FPS = 30;
+const {story} = world;
+const timeline = createTimeline(story);
+const path = world.createPath(timeline);
+const total = Math.round(timeline.total * FPS);
+const frame = seconds => Math.round(seconds * FPS);
+const problems = [];
+
+// ---------------------------------------------------------------- 场景：每句旁白一个。画面是同一个世界连着演，分在哪里都看不出来
+const lines = story.narration.map(line => ({...line, start: timeline.when(line.beat) + line.offset}));
+const starts = [0];
+lines.forEach((line, i) => {
+  const next = lines[i + 1];
+  if (!next) {
+    if (line.start + line.seconds + 1 > timeline.total) problems.push(`最后一句旁白说完离片尾不到 1 秒，绑定会被拒。早一点说，或把最后一段加长。`);
+    return;
+  }
+  const spoken = line.start + line.seconds;
+  if (spoken + 1.05 > next.start) problems.push(`「${line.text}」说完离下一句不到 1 秒，绑定旁白会被拒。改 offset，或给那一段加时间。`);
+  starts.push(Math.min(next.start, Math.max(spoken + 1.05, next.start - 0.35)));
+});
+const cuts = [...new Set(starts.map(frame))];
+const beatAt = seconds => story.beats.findLast(beat => timeline.when(beat.id) <= seconds + 1e-6) ?? story.beats[0];
+const scenes = cuts.map((start, i) => {
+  const end = cuts[i + 1] ?? total;
+  const line = lines[i];
+  return {
+    id: `s${i + 1}`, start, frames: end - start, label: beatAt((line?.start ?? start / FPS) + 0.6).label,
+    narration: line && {text: line.text, startOffsetFrames: Math.max(0, frame(line.start) - start)},
+  };
+});
+
+// ---------------------------------------------------------------- 作品
+const given = flag('component');
+const parsed = given ? JSON.parse(given.trim().startsWith('{') ? given : readFileSync(given, 'utf8')) : undefined;
+const componentRef = parsed?.componentRef ?? parsed ?? '换成构建成功后返回的 componentRef';
+const audio = flag('audio');
+const final = process.argv.includes('--final');
+const node = manifest.name;
+const spec = {
+  meta: {title: story.title, description: story.description, fps: FPS, width: final ? 1920 : 1280, height: final ? 1080 : 720, totalDurationInFrames: total},
+  theme: {},
+  rootId: 'stage',
+  nodes: {
+    stage: {type: 'Container'},
+    [node]: {type: node.split('-').map(part => part[0].toUpperCase() + part.slice(1)).join(''), componentRef, props: {beats: {}, words: {}, seed: 20261223}},
+    ...Object.fromEntries(scenes.map(scene => [`root-${scene.id}`, {type: 'Container'}])),
+  },
+  // 场景之间不写 transition，就是接着演
+  scenes: scenes.map(scene => ({
+    id: scene.id, label: scene.label, rootNodeId: `root-${scene.id}`, durationInFrames: scene.frames,
+    spatial: {kind: 'world_view', worldId: 'world', viewId: 'main', worldStartFrame: scene.start},
+  })),
+  spatialWorlds: {
+    world: {
+      members: [{nodeId: node, startFrame: 0, durationFrames: total}],
+      beats: story.beats.map((beat, i) => {
+        const next = story.beats[i + 1];
+        return {id: beat.id, durFrames: (next ? frame(timeline.when(next.id)) : total) - frame(timeline.when(beat.id)), holdFrames: 0};
+      }),
+      // 镜头由组件自己给（driverNodeId），keys 只是占位；成像也由组件做（authoredPassNodeId）
+      views: {main: {keys: [{at: {frame: 0}, eye: [0, 0, 10], target: [0, 0, 0], verticalFovDegrees: 40}], path: 'linear', timing: {kind: 'keys'}, driverNodeId: node}},
+      look: {preset: 'authored', environment: null, authoredPassNodeId: node},
+    },
+  },
+  audio: {
+    ttsSegments: [], sfxSegments: [],
+    ambientTracks: audio ? [{id: 'world-sound', startFrame: 0, durationInFrames: total, volume: 1, audioUrl: audio}] : [],
+  },
+};
+
+// ---------------------------------------------------------------- 声音用的时间表：风声跟着镜头的真实速度走
+const eyeAt = t => path.cameraAt(Math.min(timeline.total, Math.max(0, t))).eye;
+const speed = Array.from({length: total + 1}, (_, f) => {
+  const a = eyeAt(f / FPS - 1 / 60);
+  const b = eyeAt(f / FPS + 1 / 60);
+  return Number((Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * FPS).toFixed(4));
+});
+const cues = {
+  fps: FPS, seconds: timeline.total, speed, sound: story.sound,
+  beats: story.beats.map(beat => ({id: beat.id, start: timeline.when(beat.id), seconds: timeline.seconds[beat.id]})),
+  narration: lines.map(line => ({start: line.start, seconds: line.seconds})),
+};
+mkdirSync(new URL('dist/', root), {recursive: true});
+writeFileSync(new URL('dist/spec.json', root), `${JSON.stringify(spec, null, 2)}\n`);
+writeFileSync(new URL('dist/cues.json', root), `${JSON.stringify(cues)}\n`);
+const previewFile = new URL('src/preview-props.json', root);
+const preview = JSON.parse(readFileSync(previewFile, 'utf8'));
+const shown = Math.min(total, 900); // 预览最长 30 秒，作品不受这个限制
+if (preview.durationFrames !== shown) writeFileSync(previewFile, `${JSON.stringify({...preview, durationFrames: shown}, null, 2)}\n`);
+
+// ---------------------------------------------------------------- 清单
+console.log(`《${story.title}》 ${timeline.total.toFixed(1)} 秒，${total} 帧，${spec.meta.width}x${spec.meta.height}\n`);
+for (const beat of story.beats) console.log(`  第 ${String(frame(timeline.when(beat.id))).padStart(4)} 帧起  ${timeline.seconds[beat.id].toFixed(1)} 秒  ${beat.id}  ${beat.label}`);
+if (lines.length) console.log('\n旁白（bind_narration 用）');
+for (const scene of scenes) if (scene.narration) console.log(`  ${scene.id}  startOffsetFrames ${scene.narration.startOffsetFrames}  ${scene.narration.text}`);
+
+// 突跳：加速度比前后一小段的平均大很多，而且本身不小
+const poses = Array.from({length: total + 1}, (_, f) => path.cameraAt(f / FPS));
+const bend = poses.map((pose, f) => {
+  const a = poses[f - 1];
+  const b = poses[f + 1];
+  if (!a || !b) return 0;
+  const far = Math.max(0.5, Math.hypot(...pose.eye.map((v, k) => v - pose.look[k])));
+  return Math.hypot(...pose.eye.map((v, k) => a.eye[k] + b.eye[k] - 2 * v), ...pose.look.map((v, k) => a.look[k] + b.look[k] - 2 * v)) / far;
+});
+const jumps = bend.map((value, f) => {
+  const around = bend.slice(Math.max(0, f - 8), f + 9);
+  return {f, value, ratio: value / (around.reduce((sum, one) => sum + one, 0) / around.length + 1e-6)};
+}).filter(one => one.value > 0.03 && one.ratio > 4);
+for (const jump of jumps.slice(0, 5)) problems.push(`第 ${jump.f} 帧机位突跳，检查 camera 里这一刻前后两行，或 path.ts 里主角的路线。`);
+
+const picks = story.beats.map(beat => frame(timeline.when(beat.id, 0.6)));
+console.log(`\n看图先取每段一帧：[${picks.join(', ')}]`);
+console.log('再看每处交接的前、中、后：');
+for (const beat of story.beats.slice(1)) {
+  const at = frame(timeline.when(beat.id));
+  console.log(`  进入 ${beat.id}：[${[at - 12, at - 6, at, at + 6, at + 12].join(', ')}]`);
+}
+console.log(problems.length ? `\n要处理：\n${problems.map(one => `  - ${one}`).join('\n')}` : '\n时间、旁白和机位都没有问题。');
+console.log(`\n已写好 dist/spec.json 和 dist/cues.json。${given ? '' : 'spec 里的 componentRef 还是占位，构建成功后加 --component 再跑一次。'}`);

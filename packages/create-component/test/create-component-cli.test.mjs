@@ -147,6 +147,13 @@ test('spatial entries use role-specific templates in standalone and multi-entry 
     const cameraManifest = componentManifestSchema.parse(JSON.parse(await readFile(path.join(orbit, 'manifest.json'), 'utf8')));
     assert.equal(cameraManifest.spatialEntry.motion.target, 'camera');
     await assert.rejects(access(path.join(orbit, 'camera-entry.json')));
+
+    const film = path.join(dir, 'film');
+    await execFileAsync('node', [cliPath, film, '--spatial-entry', 'world']);
+    const filmManifest = componentManifestSchema.parse(JSON.parse(await readFile(path.join(film, 'manifest.json'), 'utf8')));
+    assert.equal(filmManifest.spatialEntry.scope, 'world');
+    assert.equal(filmManifest.dependencies.three, '0.184.0');
+    assert.equal(JSON.parse(await readFile(path.join(film, '.promptframe/scaffold.json'), 'utf8')).templateName, 'spatial-world');
   } finally {
     await rm(dir, {recursive: true, force: true});
   }
@@ -161,7 +168,7 @@ test('audio scaffold installs the CLI that supports adoption without a visual pr
     const packageJson = JSON.parse(await readFile(path.join(target, 'package.json'), 'utf8'));
     const scaffold = JSON.parse(await readFile(path.join(target, '.promptframe/scaffold.json'), 'utf8'));
     assert.equal(manifest.spatialEntry.kind, 'audio');
-    assert.equal(packageJson.devDependencies['@promptframe/cli'], '0.1.113');
+    assert.equal(packageJson.devDependencies['@promptframe/cli'], '0.1.114');
     assert.equal(scaffold.templateName, 'audio');
     assert.equal(scaffold.templateDigest, PROMPTFRAME_AUTHORING_STANDARD_RELEASE.scaffoldTemplates.find(row => row.name === 'audio').digest);
   } finally {

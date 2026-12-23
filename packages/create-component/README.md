@@ -14,6 +14,7 @@ npx create-promptframe-component ./my-component --name my-component --display-na
 
 | 参数 | 生成内容 |
 | --- | --- |
+| `world` | 一部能直接播的三维一镜到底：一个连续的世界，自带镜头、光线、成像、作品示例和声音脚本。要做整片时从它改起，换题材的步骤在生成目录的 `README.md`。 |
 | `scene_object` | 由 `createSpatial` 创建 Three 物件、逐帧更新姿态和可选锚点。在支持空间入口 v2 的平台使用 `authored_object` 图层。 |
 | `frame_effect` | 按命名视图读取画面的帧效果。 |
 | `scene_transition` | 读取前后两个幕面的交接。 |

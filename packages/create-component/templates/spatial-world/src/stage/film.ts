@@ -1,0 +1,406 @@
+/**
+ * 成像：场景画完之后，加上体积云、透镜、运动模糊、泛光、光束和调色，输出成片画面。换题材不用改。
+ *
+ * 平台把场景的线性颜色和深度交给这里（manifest 里 spatialEntry.lookPass 声明），顺序是：
+ *   1. 接触处的暗：物体挨着的缝隙、墙脚压暗，实体才不像浮着（story.ts 的 grade.contact）
+ *   2. 体积：云、烟在低分辨率里算，再叠到场景上（世界的 film().volume，可以没有）
+ *   3. 透镜和运动模糊：透镜要折射它背后的真实画面，所以排在云后面（film().lens，可以没有）
+ *   4. 光点：叠在云的前面
+ *   5. 泛光和光束
+ *   6. 调色、暗角、颗粒，转成显示颜色
+ */
+import type * as THREE from 'three';
+import type {CreateHdrPass} from '@promptframe/component-kit/spatial-program';
+import type {ComponentProps} from '../schema';
+import {AIR_GLSL, createAir, createNoiseTexture} from './air';
+import {pathFor} from './timeline';
+import type {Path, World} from './types';
+
+/** 光点所在的图层。主画面不画它，倒影和本文件会画。 */
+export const FRONT_LAYER = 1;
+export const FRONT_NAME = 'front';
+/** 体积在成片宽度的几分之一里算 */
+const VOLUME_SCALE = 1 / 3;
+
+const VERTEX = /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`;
+/** 由屏幕位置得到视线方向和场景距离 */
+const VIEW_GLSL = /* glsl */ `
+uniform sampler2D uDepth; uniform vec3 uEye; uniform vec3 uForward; uniform mat4 uInverse; uniform vec2 uClip;
+varying vec2 vUv;
+vec3 rayAt(vec2 uv){ vec4 p = uInverse*vec4(uv*2. - 1., 1., 1.); return normalize(p.xyz/p.w - uEye); }
+float distanceAt(vec2 uv, vec3 ray){
+  float z = texture2D(uDepth, uv).x;
+  float away = uClip.x*uClip.y/mix(uClip.y, uClip.x, z);
+  return away/max(dot(ray, uForward), .05);
+}
+float hash_(vec2 p){ return fract(52.9829189*fract(dot(p, vec2(.06711056, .00583715)))); }
+`;
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- 每个世界的 Path 不同，这里只转交
+export const createFilm = (world: World<any>) => (({three, root}, initial) => {
+  const GRADE = world.story.grade;
+  const air = createAir(three, world.story.air);
+  const noise = createNoiseTexture(three, initial.seed);
+  const extras: ReturnType<NonNullable<World['film']>> = world.film?.({three, seed: initial.seed, words: {...world.story.words, ...initial.words}, air, noise}) ?? {};
+  const scene = new three.Scene();
+  const flat = new three.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const quad = new three.Mesh(new three.PlaneGeometry(2, 2));
+  quad.frustumCulled = false;
+  scene.add(quad);
+  const before = new three.PerspectiveCamera(); // 上一瞬间的镜头，用来算运动模糊
+
+  const view = {
+    uDepth: {value: null as THREE.Texture | null},
+    uEye: {value: new three.Vector3()}, uForward: {value: new three.Vector3()},
+    uInverse: {value: new three.Matrix4()}, uClip: {value: new three.Vector2()},
+  };
+  const materials: THREE.ShaderMaterial[] = [];
+  const stage = (uniforms: Record<string, {value: unknown}>, fragmentShader: string) => {
+    const material = new three.ShaderMaterial({
+      uniforms, vertexShader: VERTEX, fragmentShader, depthTest: false, depthWrite: false, toneMapped: false,
+    });
+    materials.push(material);
+    return material;
+  };
+
+  const contactPass = stage({...view, uTexel: {value: new three.Vector2()}, uLens: {value: new three.Vector2()}}, /* glsl */ `
+    ${VIEW_GLSL}
+    uniform vec2 uTexel; uniform vec2 uLens;
+    float away(vec2 uv){ float z = texture2D(uDepth, uv).x; return uClip.x*uClip.y/mix(uClip.y, uClip.x, z); }
+    vec3 at(vec2 uv){ return vec3((uv*2. - 1.)*uLens, 1.)*away(uv); }
+    void main(){
+      vec3 p = at(vUv);
+      vec3 dx = at(vUv + vec2(uTexel.x, 0.)) - p, ex = p - at(vUv - vec2(uTexel.x, 0.));
+      vec3 dy = at(vUv + vec2(0., uTexel.y)) - p, ey = p - at(vUv - vec2(0., uTexel.y));
+      vec3 n = normalize(cross(abs(dx.z) < abs(ex.z) ? dx : ex, abs(dy.z) < abs(ey.z) ? dy : ey));
+      if (n.z > 0.) n = -n;
+      float reach = p.z*.075;                              // 看得越远，影响的范围越大，屏幕上的宽度不变
+      float turn = hash_(gl_FragCoord.xy)*6.2832, sum = 0.;
+      for (int i = 0; i < 12; i++) {
+        float r = (float(i) + .5)/12.;
+        float a = turn + float(i)*2.4;
+        vec3 q = at(vUv + vec2(cos(a), sin(a))*r*.075/uLens) - p;
+        float far = length(q);
+        sum += max(dot(q/max(far, 1e-5), n) - .08, 0.)*(1. - smoothstep(reach*.5, reach*1.6, far));
+      }
+      gl_FragColor = vec4(vec3(clamp(1. - sum/12.*2.6, 0., 1.)), 1.);
+    }`);
+
+  const volumePass = extras.volume ? stage({...air.uniforms, ...view, ...extras.volume.uniforms}, /* glsl */ `
+    ${AIR_GLSL}
+    ${VIEW_GLSL}
+    ${extras.volume.glsl}
+    void main(){
+      vec3 ray = rayAt(vUv);
+      gl_FragColor = marchVolume(uEye, ray, distanceAt(vUv, ray), hash_(gl_FragCoord.xy));
+    }`) : undefined;
+
+  const mergePass = stage({
+    ...view, uScene: {value: null}, uCloud: {value: null}, uContact: {value: null}, uTexel: {value: new three.Vector2()},
+    uContactTexel: {value: new three.Vector2()}, uUse: {value: new three.Vector2()},
+  }, /* glsl */ `
+    ${VIEW_GLSL}
+    uniform sampler2D uScene; uniform sampler2D uCloud; uniform sampler2D uContact; uniform vec2 uTexel; uniform vec2 uContactTexel; uniform vec2 uUse;
+    float away(vec2 uv){ float z = texture2D(uDepth, uv).x; return uClip.x*uClip.y/mix(uClip.y, uClip.x, z); }
+    void main(){
+      vec3 color = texture2D(uScene, vUv).rgb;
+      if (uUse.x > 0.) {
+        float here = away(vUv), sum = 0., weight = 0.;
+        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+          vec2 uv = vUv + uContactTexel*vec2(x, y);
+          float w = exp(-abs(away(uv) - here)/here*40.) + 1e-3;
+          sum += texture2D(uContact, uv).r*w; weight += w;
+        }
+        // 发光的面不压暗
+        color *= mix(1., mix(sum/weight, 1., smoothstep(.8, 2.5, max(color.r, max(color.g, color.b)))), uUse.x);
+      }
+      // 低分辨率的云用九点平均放大。这种抖动图案每 3x3 格正好均匀，所以九点要等权，颗粒才会完全抹平
+      vec4 c = vec4(0.);
+      for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) c += texture2D(uCloud, vUv + uTexel*vec2(x, y));
+      c /= 9.;
+      gl_FragColor = vec4(uUse.y > 0. ? color*c.a + c.rgb : color, 1.);
+    }`);
+
+  const lensPass = stage({
+    ...air.uniforms, ...view,
+    uScene: {value: null}, uViewProjection: {value: new three.Matrix4()}, uBefore: {value: new three.Matrix4()},
+    uDrop: {value: new three.Vector3()}, uRadii: {value: new three.Vector3()}, uPixel: {value: 1 / 1080}, uGlint: {value: 0},
+  }, /* glsl */ `
+    ${AIR_GLSL}
+    ${VIEW_GLSL}
+    uniform sampler2D uScene; uniform mat4 uViewProjection; uniform mat4 uBefore; uniform vec3 uDrop; uniform vec3 uRadii; uniform float uPixel; uniform float uGlint;
+    /** 往某个方向看过去是什么：画面里有就取画面，出了画面用天空或地面的底色 */
+    vec3 surroundings(vec3 d){
+      vec3 ground = uHorizon*.34 + uZenith*.8;
+      vec3 far = mix(ground, skyColor(d), smoothstep(-.25, .06, d.y));
+      vec4 p = uViewProjection*vec4(d, 0.);
+      if (p.w <= 0.) return far;
+      vec2 uv = p.xy/p.w*.5 + .5;
+      vec2 inside = smoothstep(vec2(0.), vec2(.12), uv)*smoothstep(vec2(1.), vec2(.88), uv);
+      vec3 near = texture2D(uScene, uv).rgb;
+      return mix(far, min(near, vec3(9.)), inside.x*inside.y);
+    }
+    void main(){
+      vec3 ray = rayAt(vUv);
+      float far = distanceAt(vUv, ray);
+      // 运动模糊：这个点在上一瞬间落在屏幕哪里，就沿这段路取平均
+      vec4 was = uBefore*vec4(uEye + ray*min(far, 900.), 1.);
+      vec2 move = was.w > 0. ? (vUv - (was.xy/was.w*.5 + .5)) : vec2(0.);
+      float size = length(move);
+      move *= min(1., .045/max(size, 1e-5));
+      vec3 color = vec3(0.);
+      float shift = hash_(gl_FragCoord.xy) - .5;
+      if (size > .0006) {
+        for (int i = 0; i < 8; i++) color += texture2D(uScene, vUv - move*((float(i) + .5 + shift)/8. - .5)).rgb;
+        color /= 8.;
+      } else color = texture2D(uScene, vUv).rgb;
+
+      // 透镜：一颗真的水珠或玻璃珠。光进去折一次，出来再折一次，所以里面的世界是倒的。
+      if (uRadii.x > .0005) {
+        vec3 o = (uEye - uDrop)/uRadii;
+        vec3 r = ray/uRadii;
+        float a = dot(r, r), b = dot(o, r), c = dot(o, o) - 1.;
+        float miss = sqrt(max(dot(o, o) - b*b/a, 0.));
+        float t = (-b - sqrt(max(b*b - a*c, 0.)))/a;
+        float soft = uPixel*max(t, .01)/uRadii.x*1.2;
+        float cover = (1. - smoothstep(1. - soft, 1. + soft, miss))*step(0., t)*smoothstep(-.004, .004, far - t);
+        if (cover > 0.) {
+          vec3 p = o + r*t;
+          vec3 n = normalize(p/uRadii);
+          vec3 inner = refract(ray, n, 1./1.333);
+          vec3 q = inner/uRadii;
+          vec3 back = p - q*2.*dot(p, q)/dot(q, q);
+          vec3 m = normalize(back/uRadii);
+          vec3 leave = refract(inner, -m, 1.333);
+          if (dot(leave, leave) < .01) leave = reflect(inner, -m);
+          vec3 mirror = reflect(ray, n);
+          float rim = 1. - max(dot(-ray, n), 0.);
+          float fresnel = .02 + .98*pow(rim, 5.);
+          vec3 inside = surroundings(leave)*vec3(.92, .985, 1.02);
+          inside *= 1. - .5*smoothstep(.72, .97, rim);        // 贴边的光被弯走，留下一圈深色，水滴的轮廓靠它
+          vec3 bead = mix(inside, surroundings(mirror)*1.15, fresnel);
+          bead += uSunColor*(7.*pow(max(dot(mirror, uSun), 0.), 1400.) + .5*pow(max(dot(leave, uSun), 0.), 90.));
+          // 左上方一点柔和的天光高光，让球面读得出来
+          vec3 sky = normalize(vec3(-.45, .8, .42));
+          bead += (uZenith*2.5 + uHorizon)*1.5*pow(max(dot(mirror, sky), 0.), 90.);
+          color = mix(color, bead, cover);
+        }
+        // 很淡的一圈光，它变小时观众仍找得到
+        color += uSunColor*uGlint*(.035/(1. + pow(miss*.55, 3.)))*step(0., -b)*smoothstep(-.1, .1, far + b/a);
+      }
+      gl_FragColor = vec4(color, 1.);
+    }`);
+
+  const downPass = stage({uSource: {value: null}, uTexel: {value: new three.Vector2()}, uFirst: {value: 0}}, /* glsl */ `
+    uniform sampler2D uSource; uniform vec2 uTexel; uniform float uFirst; varying vec2 vUv;
+    vec3 take(vec2 o){ vec3 c = texture2D(uSource, vUv + o*uTexel).rgb; return uFirst > .5 ? min(c, vec3(12.)) : c; }
+    void main(){ gl_FragColor = vec4((take(vec2(-1., -1.)) + take(vec2(1., -1.)) + take(vec2(-1., 1.)) + take(vec2(1., 1.)))*.25, 1.); }`);
+  const upPass = stage({uSource: {value: null}, uSmall: {value: null}, uTexel: {value: new three.Vector2()}}, /* glsl */ `
+    uniform sampler2D uSource; uniform sampler2D uSmall; uniform vec2 uTexel; varying vec2 vUv;
+    void main(){
+      vec3 c = texture2D(uSmall, vUv).rgb*.25;
+      c += (texture2D(uSmall, vUv + uTexel*vec2(1., 0.)).rgb + texture2D(uSmall, vUv - uTexel*vec2(1., 0.)).rgb
+          + texture2D(uSmall, vUv + uTexel*vec2(0., 1.)).rgb + texture2D(uSmall, vUv - uTexel*vec2(0., 1.)).rgb)*.125;
+      c += (texture2D(uSmall, vUv + uTexel).rgb + texture2D(uSmall, vUv - uTexel).rgb
+          + texture2D(uSmall, vUv + uTexel*vec2(1., -1.)).rgb + texture2D(uSmall, vUv + uTexel*vec2(-1., 1.)).rgb)*.0625;
+      gl_FragColor = vec4(mix(texture2D(uSource, vUv).rgb, c, .62), 1.);
+    }`);
+  const raysPass = stage({uSource: {value: null}, uSunAt: {value: new three.Vector2()}, uStrength: {value: 0}}, /* glsl */ `
+    uniform sampler2D uSource; uniform vec2 uSunAt; uniform float uStrength; varying vec2 vUv;
+    float hash_(vec2 p){ return fract(52.9829189*fract(dot(p, vec2(.06711056, .00583715)))); }
+    void main(){
+      vec2 toSun = (uSunAt - vUv)*.72;
+      float shift = hash_(gl_FragCoord.xy);
+      vec3 sum = vec3(0.); float weight = 0.;
+      for (int i = 0; i < 18; i++) {
+        float u = (float(i) + shift)/18.;
+        vec3 c = texture2D(uSource, vUv + toSun*u).rgb;
+        float w = 1. - u*.7;
+        sum += max(c - vec3(.75), vec3(0.))*w; weight += w;
+      }
+      gl_FragColor = vec4(min(sum/weight, vec3(2.))*uStrength*exp(-dot(vUv - uSunAt, vUv - uSunAt)*2.2), 1.);
+    }`);
+  const gradePass = stage({
+    uScene: {value: null}, uBloom: {value: null}, uRays: {value: null}, uFrame: {value: 0},
+    uGrade: {value: new three.Vector4(GRADE.exposure, GRADE.bloom, GRADE.vignette, GRADE.grain)}, uSaturation: {value: GRADE.saturation}, uAspect: {value: 16 / 9},
+  }, /* glsl */ `
+    uniform sampler2D uScene; uniform sampler2D uBloom; uniform sampler2D uRays; uniform float uFrame; uniform vec4 uGrade; uniform float uSaturation; uniform float uAspect;
+    varying vec2 vUv;
+    // 胶片响应曲线（ACES 的常用拟合）：高光柔和地收住，不会一片死白
+    vec3 filmCurve(vec3 v){
+      v = mat3(.59719, .076, .0284, .35458, .90834, .13383, .04823, .01566, .83777)*v;
+      vec3 a = v*(v + .0245786) - .000090537;
+      vec3 b = v*(.983729*v + .4329510) + .238081;
+      return clamp(mat3(1.60475, -.10208, -.00327, -.53108, 1.10813, -.07276, -.07367, -.00605, 1.07602)*(a/b), 0., 1.);
+    }
+    uint mixBits(uvec3 v){ uint h = v.x*0x9e3779b1u ^ v.y*0x85ebca6bu ^ v.z*0xc2b2ae35u; h ^= h >> 15u; h *= 0x7feb352du; h ^= h >> 13u; h *= 0x846ca68bu; h ^= h >> 16u; return h; }
+    float noise_(uint salt){ return float(mixBits(uvec3(uvec2(gl_FragCoord.xy), uint(uFrame)*7u + salt)) >> 8u)/16777216.; }
+    void main(){
+      vec3 c = texture2D(uScene, vUv).rgb;
+      c = mix(c, texture2D(uBloom, vUv).rgb, uGrade.y) + texture2D(uRays, vUv).rgb;
+      vec2 off = (vUv - .5)*vec2(uAspect/1.5, 1.);
+      c *= 1. - uGrade.z*smoothstep(.12, .95, dot(off, off)*2.2);
+      c = filmCurve(c*uGrade.x*1.55);
+      float grey = dot(c, vec3(.2126, .7152, .0722));
+      c = mix(vec3(grey), c, uSaturation);
+      // 暗部推一点蓝绿，亮部推一点暖，整片的色调靠这一步统一
+      c += vec3(-.006, .002, .010)*(1. - smoothstep(0., .35, grey));
+      c = mix(c, c*vec3(1.02, 1., .965), smoothstep(.45, 1., grey));
+      c = clamp(c, 0., 1.);
+      c = mix(c*12.92, 1.055*pow(c, vec3(1./2.4)) - .055, step(vec3(.0031308), c));
+      float grain = (noise_(1u) + noise_(2u) - 1.)*uGrade.w*(1. - .6*grey);
+      float dither = (noise_(3u) - noise_(4u))/255.;
+      gl_FragColor = vec4(clamp(c + grain + dither, 0., 1.), 1.);
+    }`);
+
+  // ------------------------------------------------------------ 画布
+  const hdr = () => new three.WebGLRenderTarget(4, 4, {type: three.HalfFloatType, depthBuffer: false});
+  const contactTarget = new three.WebGLRenderTarget(4, 4, {depthBuffer: false});
+  const volumeTarget = hdr();
+  const merged = hdr();
+  const lensed = hdr();
+  const LEVELS = 6;
+  const downs = Array.from({length: LEVELS}, hdr);
+  const ups = Array.from({length: LEVELS - 1}, hdr);
+  const rays = hdr();
+  const targets = [contactTarget, volumeTarget, merged, lensed, ...downs, ...ups, rays];
+  const resize = (target: THREE.WebGLRenderTarget, width: number, height: number) => {
+    const w = Math.max(2, Math.round(width));
+    const h = Math.max(2, Math.round(height));
+    if (target.width !== w || target.height !== h) target.setSize(w, h);
+  };
+  const sunPoint = new three.Vector3();
+  const forward = new three.Vector3();
+
+  return {
+    render({renderer, color, depth, target, camera, width, height, clock}) {
+      const lens = camera as THREE.PerspectiveCamera;
+      const t = clock.worldFrame / clock.fps;
+      const path: Path = pathFor(world, clock.props.beats);
+      const light = path.timeline.lightAt(t);
+      air.update(light, t);
+      const draw = (material: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget) => {
+        quad.material = material;
+        renderer.setRenderTarget(to);
+        renderer.render(scene, flat);
+      };
+      const autoClear = renderer.autoClear;
+      renderer.autoClear = false;
+
+      view.uDepth.value = depth ?? null;
+      view.uEye.value.setFromMatrixPosition(lens.matrixWorld);
+      view.uForward.value.copy(forward.set(0, 0, -1).transformDirection(lens.matrixWorld));
+      view.uClip.value.set(lens.near, lens.far);
+      const viewProjection = lensPass.uniforms.uViewProjection!.value as THREE.Matrix4;
+      viewProjection.multiplyMatrices(lens.projectionMatrix, lens.matrixWorldInverse);
+      view.uInverse.value.copy(viewProjection).invert();
+
+      // 1、2 接触处的暗和体积
+      let picture = color;
+      const contact = depth ? GRADE.contact : 0;
+      const foggy = Boolean(volumePass && extras.volume!.update(path, t));
+      if (contact > 0) {
+        resize(contactTarget, width / 2, height / 2);
+        contactPass.uniforms.uTexel!.value.set(1 / width, 1 / height);
+        const tall = Math.tan((lens.fov * Math.PI) / 360);
+        contactPass.uniforms.uLens!.value.set(tall * lens.aspect, tall);
+        draw(contactPass, contactTarget);
+      }
+      if (foggy) {
+        resize(volumeTarget, width * VOLUME_SCALE, height * VOLUME_SCALE);
+        draw(volumePass!, volumeTarget);
+      }
+      if (foggy || contact > 0) {
+        resize(merged, width, height);
+        mergePass.uniforms.uScene!.value = color;
+        mergePass.uniforms.uCloud!.value = volumeTarget.texture;
+        mergePass.uniforms.uContact!.value = contactTarget.texture;
+        mergePass.uniforms.uTexel!.value.set(1 / volumeTarget.width, 1 / volumeTarget.height);
+        mergePass.uniforms.uContactTexel!.value.set(1 / contactTarget.width, 1 / contactTarget.height);
+        mergePass.uniforms.uUse!.value.set(contact, foggy ? 1 : 0);
+        draw(mergePass, merged);
+        picture = merged.texture;
+      }
+
+      // 3 透镜和运动模糊
+      resize(lensed, width, height);
+      const shutter = GRADE.shutter / clock.fps;
+      const pose = path.cameraAt(Math.max(0, t - shutter));
+      before.fov = pose.fov;
+      before.aspect = lens.aspect;
+      before.near = lens.near;
+      before.far = lens.far;
+      before.position.set(...pose.eye);
+      before.up.set(...pose.up);
+      before.lookAt(...pose.look);
+      before.updateProjectionMatrix();
+      before.updateMatrixWorld(true);
+      (lensPass.uniforms.uBefore!.value as THREE.Matrix4).multiplyMatrices(before.projectionMatrix, before.matrixWorldInverse);
+      const bead = extras.lens?.(path, t);
+      lensPass.uniforms.uScene!.value = picture;
+      if (bead) lensPass.uniforms.uDrop!.value.set(...bead.position);
+      lensPass.uniforms.uRadii!.value.set(...(bead?.radii ?? [0, 0, 0]));
+      lensPass.uniforms.uPixel!.value = (2 * Math.tan((lens.fov * Math.PI) / 360)) / height;
+      lensPass.uniforms.uGlint!.value = bead?.glint ?? 0;
+      draw(lensPass, lensed);
+
+      // 4 光点。它们由 spatial.ts 放在同一个 root 下，这里单独画一遍
+      const front = root.getObjectByName(FRONT_NAME);
+      if (front) {
+        const mask = lens.layers.mask;
+        lens.layers.set(FRONT_LAYER);
+        renderer.setRenderTarget(lensed);
+        renderer.render(front, lens);
+        lens.layers.mask = mask;
+      }
+
+      // 5 泛光：逐级缩小再逐级放大
+      let source: THREE.Texture = lensed.texture;
+      let sourceWidth = width;
+      let sourceHeight = height;
+      downs.forEach((level, i) => {
+        resize(level, width / 2 ** (i + 1), height / 2 ** (i + 1));
+        downPass.uniforms.uSource!.value = source;
+        downPass.uniforms.uTexel!.value.set(0.5 / sourceWidth, 0.5 / sourceHeight);
+        downPass.uniforms.uFirst!.value = i === 0 ? 1 : 0;
+        draw(downPass, level);
+        source = level.texture;
+        sourceWidth = level.width;
+        sourceHeight = level.height;
+      });
+      let small = downs[LEVELS - 1]!;
+      for (let i = LEVELS - 2; i >= 0; i -= 1) {
+        const level = ups[i]!;
+        resize(level, downs[i]!.width, downs[i]!.height);
+        upPass.uniforms.uSource!.value = downs[i]!.texture;
+        upPass.uniforms.uSmall!.value = small.texture;
+        upPass.uniforms.uTexel!.value.set(1 / small.width, 1 / small.height);
+        draw(upPass, level);
+        small = level;
+      }
+      sunPoint.set(...light.sun).multiplyScalar(lens.far * 0.5).add(view.uEye.value).project(lens);
+      const ahead = forward.dot(view.uForward.value) > 0 && sunPoint.z < 1 ? 1 : 0;
+      const offScreen = Math.max(Math.abs(sunPoint.x), Math.abs(sunPoint.y));
+      resize(rays, downs[1]!.width, downs[1]!.height);
+      raysPass.uniforms.uSource!.value = downs[1]!.texture;
+      raysPass.uniforms.uSunAt!.value.set(sunPoint.x * 0.5 + 0.5, sunPoint.y * 0.5 + 0.5);
+      raysPass.uniforms.uStrength!.value = ahead * GRADE.rays * Math.max(0, 1 - Math.max(0, offScreen - 0.9) * 1.4);
+      draw(raysPass, rays);
+
+      // 6 调色
+      gradePass.uniforms.uScene!.value = lensed.texture;
+      gradePass.uniforms.uBloom!.value = ups[0]!.texture;
+      gradePass.uniforms.uRays!.value = rays.texture;
+      gradePass.uniforms.uFrame!.value = clock.worldFrame;
+      gradePass.uniforms.uAspect!.value = width / height;
+      draw(gradePass, target);
+      renderer.autoClear = autoClear;
+    },
+    dispose() {
+      for (const one of [...targets, ...materials]) one.dispose();
+      noise.dispose();
+      extras.volume?.dispose?.();
+      quad.geometry.dispose();
+    },
+  };
+}) satisfies CreateHdrPass<ComponentProps>;

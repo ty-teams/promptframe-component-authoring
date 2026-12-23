@@ -11,6 +11,7 @@ const spatialTemplates = {
   frame_effect: {name: 'spatial-effect', layer: 'motion', category: 'effect', componentType: 'overlay', hint: 'split-view effect'},
   scene_transition: {name: 'spatial-transition', layer: 'motion', category: 'effect', componentType: 'transition_effect', hint: 'two-input spatial transition'},
   motion: {name: 'spatial-motion', layer: 'motion', category: 'motion', componentType: 'contained_widget', hint: 'object motion with a contact event'},
+  world: {name: 'spatial-world', layer: 'element', category: 'shape', componentType: 'contained_widget', hint: 'one-take spatial world with its own camera and look'},
   audio: {name: 'audio', layer: 'element', category: 'shape', componentType: 'contained_widget', hint: 'deterministic offline sound'},
 };
 
@@ -18,7 +19,8 @@ const targetArg = process.argv[2];
 if (!targetArg || targetArg === '--help' || targetArg === '-h') {
   console.log('Usage: npm create promptframe-component <component-dir> [--name sales-funnel] [--display-name "Sales Funnel"] [--force]');
   console.log('       npm create promptframe-component <workspace-dir> --workspace --component image-particle-remotion [--component-path components/image-particle-remotion] [--id @marketplace/image-particle-remotion]');
-  console.log('       Add --spatial-entry scene_object|frame_effect|scene_transition|motion|audio to select a starter.');
+  console.log('       Add --spatial-entry world|scene_object|frame_effect|scene_transition|motion|audio to select a starter.');
+  console.log('       Use --spatial-entry world for a complete one-take film: timeline, camera, light, look and sound.');
   console.log('       Use --spatial-entry motion --motion-target camera for an orbit track.');
   console.log('       Use --spatial-entry audio --audio-mode one_shot|track for offline sound.');
   process.exit(targetArg ? 0 : 1);
@@ -67,7 +69,7 @@ if (isWorkspaceMode) {
     __DESCRIPTION__: description,
   });
   console.log(`Created PromptFrame component at ${targetDir}`);
-  console.log('Next steps: npm install && npm run validate');
+  console.log(spatialEntry === 'world' ? 'Next: read README.md, then run node --import ./tools/ts.mjs tools/plan.mjs' : 'Next steps: npm install && npm run validate');
 }
 
 function createWorkspace(root: string, argv: string[]): void {
@@ -122,6 +124,10 @@ function scaffoldComponent(componentDir: string, replacements: Record<string, st
     manifest.componentType = spatialTemplate.componentType;
     manifest.capabilityHints = [motionTarget === 'camera' ? 'camera orbit around a named target' : spatialTemplate.hint];
     manifest.spatialEntry = entry;
+    if (spatialEntry === 'world') {
+      manifest.designedDurationRange = {min: 300, max: 1800};
+      (manifest.layout as Record<string, unknown>).supportedAspectRatios = ['16:9'];
+    }
     if (entry.kind === 'audio' && entry.mode === 'track') {
       const previewPath = join(componentDir, 'src/preview-props.json');
       const preview = readJsonObject(previewPath)!;

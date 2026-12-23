@@ -1,0 +1,290 @@
+#!/usr/bin/env python3
+"""照 story.ts 的 sound 表合成一条环境与音效轨：48kHz 立体声，只用 Python 自带的库。
+
+  node --import ./tools/ts.mjs tools/plan.mjs                                  # 先算出 dist/cues.json
+  python3 sound/make_sound.py dist/cues.json dist/sound.wav
+
+时间都从 cues.json 读，和画面是同一份节拍，改了停留时长，声音跟着顺延。
+旁白说话时自动压低约 5 分贝。随机数固定了种子，同一份时间表每次结果一样。
+想换声音，改 story.ts 的 sound 表；这里只有「每种声音怎么发出来」。
+"""
+import json
+import math
+import random
+import sys
+import wave
+from array import array
+
+RATE = 48000
+cues = json.load(open(sys.argv[1], encoding='utf-8'))
+SOUND = cues['sound']
+TOTAL = cues['seconds']
+N = round(TOTAL * RATE)
+BEAT = {b['id']: b for b in cues['beats']}
+rng = random.Random(20261223)
+
+
+def at(moment):
+    beat, part = moment
+    return BEAT[beat]['start'] + BEAT[beat]['seconds'] * part
+
+
+def smooth(a, b, t):
+    if b <= a:
+        return 1.0 if t >= a else 0.0
+    u = min(1.0, max(0.0, (t - a) / (b - a)))
+    return u * u * (3 - 2 * u)
+
+
+def window(a, b, t, rise=0.8, fall=0.8):
+    """从 a 到 b，两头缓进缓出"""
+    room = (b - a) / 2
+    return smooth(a, a + min(rise, room), t) * (1 - smooth(b - min(fall, room), b, t))
+
+
+# ---------------------------------------------------------------- 镜头快慢：0 是停住，1 是全片里很快的时候
+SPEED = cues['speed']
+FAST = sorted(SPEED)[int(len(SPEED) * 0.9)] or 1.0
+
+
+def pace(t):
+    i = min(len(SPEED) - 1.001, max(0, t * cues['fps']))
+    k = int(i)
+    return min(1.6, (SPEED[k] + (SPEED[k + 1] - SPEED[k]) * (i - k)) / FAST)
+
+
+def controls(function, step=240):
+    """每 5 毫秒取一次值，中间直线过渡，听不出台阶"""
+    points = [function(i * step / RATE) for i in range(N // step + 2)]
+    out = array('f', bytes(4 * N))
+    for i in range(N):
+        k, r = divmod(i, step)
+        out[i] = points[k] + (points[k + 1] - points[k]) * r / step
+    return out
+
+
+def silence():
+    return array('f', bytes(4 * N))
+
+
+dry = [silence(), silence()]
+wet = [silence(), silence()]  # 送进混响的部分
+
+
+# ---------------------------------------------------------------- 底噪：滤过的噪声
+def noise_layer(begin, end, gain, cutoff, resonance, seed, send=0.0):
+    """gain 和 cutoff 是时间的函数。左右声道用不同的噪声，听起来才开阔。"""
+    level = controls(gain)
+    pitch = controls(lambda t: 2 * math.sin(math.pi * min(cutoff(t), 7000) / RATE))
+    first, last = max(0, int(begin * RATE)), min(N, int(end * RATE))
+    for side in (0, 1):
+        draw = random.Random(seed + side).random
+        low = band = 0.0
+        out, tail = dry[side], wet[side]
+        for i in range(first, last):
+            f = pitch[i]
+            low += f * band
+            band += f * (draw() * 2 - 1 - low - resonance * band)
+            v = band * level[i]
+            out[i] += v
+            if send:
+                tail[i] += v * send
+
+
+def gust(t, seed):
+    return 0.5 + 0.5 * math.sin(t * 0.9 + seed) * math.sin(t * 0.37 + seed * 2.1)
+
+
+def swell(t):
+    """海浪一起一落，涌上来快、退下去慢"""
+    u = (t / 4.3) % 1.0
+    return smooth(0, 0.32, u) * (1 - smooth(0.32, 1.0, u))
+
+
+# 每种底噪：响度、音色（截止频率）、共振、混响
+LAYERS = {
+    'wind': (lambda t, p: 0.10 + 0.05 * gust(t, 1.0) + 0.42 * p ** 1.2, lambda t, p: 260 + 620 * p + 90 * gust(t, 3.0), 0.75, 0.0),
+    'stream': (lambda t, p: 0.13 + 0.05 * gust(t * 5, 1.7), lambda t, p: 900 + 500 * gust(t * 4, 0.4), 0.8, 0.12),
+    'waves': (lambda t, p: 0.07 + 0.24 * swell(t), lambda t, p: 420 + 1100 * swell(t), 1.1, 0.2),
+    'rumble': (lambda t, p: 0.6, lambda t, p: 66 + 18 * gust(t, 0.6), 0.7, 0.15),
+    'hum': (lambda t, p: 0.10 + 0.03 * gust(t, 2.2), lambda t, p: 130 + 30 * gust(t, 1.1), 0.35, 0.1),
+    'rain': (lambda t, p: 0.09, lambda t, p: 5200, 1.1, 0.0),
+    'air': (lambda t, p: 0.05 * (0.5 + gust(t, 5.0)), lambda t, p: 2300 + 600 * gust(t, 2.0), 0.9, 0.5),
+}
+for number, layer in enumerate(SOUND['layers']):
+    level, color, resonance, send = LAYERS[layer['kind']]
+    a, b, follow = at(layer['from']), at(layer['to']), layer.get('follow', 0)
+
+    def moving(t, follow=follow):
+        return pace(t) * follow if follow else 0.35
+
+    noise_layer(a, b, lambda t: level(t, moving(t)) * layer['gain'] * window(a, b, t), lambda t: color(t, moving(t)), resonance, 11 + number * 10, send)
+
+
+# ---------------------------------------------------------------- 短声
+def tone(start, length, pitch, gain, attack=0.004, bend=0.0, pan=0.5, send=0.4, shape=5.0, overtone=0.0):
+    """bend 大于 0 时音高往上翘，水滴的「叮咚」感来自这里"""
+    first = int(start * RATE)
+    left, right = math.cos(pan * math.pi / 2), math.sin(pan * math.pi / 2)
+    phase = 0.0
+    for k in range(max(0, -first), min(int(length * RATE), N - first)):
+        t = k / RATE
+        phase += 2 * math.pi * pitch * (1 + bend * (1 - math.exp(-t * 28))) / RATE
+        v = math.sin(phase) + (overtone * math.sin(phase * 2.76) if overtone else 0)
+        v *= gain * min(1, t / attack) * math.exp(-shape * t / length)
+        i = first + k
+        dry[0][i] += v * left * (1 - send * 0.5)
+        dry[1][i] += v * right * (1 - send * 0.5)
+        wet[0][i] += v * left * send
+        wet[1][i] += v * right * send
+
+
+def burst(start, length, gain, bright, attack=0.003, decay=9.0, send=0.5):
+    """一下噪声：水花、敲击、掠过"""
+    first = int(start * RATE)
+    for side in (0, 1):
+        hold = 0.0
+        for k in range(max(0, -first), min(int(length * RATE), N - first)):
+            t = k / RATE
+            hold += (bright * math.exp(-t * 5) + 0.03) * (rng.random() * 2 - 1 - hold)
+            v = hold * gain * min(1, t / attack) * math.exp(-t * decay)
+            dry[side][first + k] += v
+            wet[side][first + k] += v * send
+
+
+SCALE = [293.66, 369.99, 440.0, 554.37, 659.26, 739.99, 880.0]  # 同一组音贯穿全片，听着才是一个世界
+
+
+def splash(t, g):
+    tone(t, 0.9, 118, 0.36 * g, attack=0.006, bend=-0.5, send=0.25, shape=6)
+    burst(t, 0.6, 0.38 * g, 0.6)
+    tone(t + 0.05, 0.5, 520, 0.24 * g, bend=0.85, pan=0.48, send=0.6)
+    for _ in range(14):
+        tone(t + 0.42 + rng.random() * 0.5, 0.12, rng.uniform(1100, 2600), rng.uniform(0.01, 0.035) * g, bend=0.5, pan=rng.random(), send=0.6)
+
+
+HITS = {
+    'splash': splash,
+    'drop': lambda t, g: tone(t, 0.9, 720, 0.24 * g, bend=0.5, pan=0.47, send=0.8),
+    'thud': lambda t, g: (tone(t, 0.8, 74, 0.5 * g, attack=0.004, bend=-0.4, send=0.3, shape=7), burst(t, 0.25, 0.22 * g, 0.25, decay=16)),
+    'chime': lambda t, g: [tone(t + i * 0.11, 2.4, SCALE[n], 0.12 * g, attack=0.02, pan=0.35 + 0.1 * i, send=0.8, shape=4, overtone=0.12) for i, n in enumerate((0, 2, 4))],
+    'click': lambda t, g: (burst(t, 0.05, 0.5 * g, 0.9, attack=0.0005, decay=90, send=0.3), tone(t, 0.09, 1900, 0.06 * g, attack=0.001, send=0.3, shape=8)),
+    'whoosh': lambda t, g: burst(t - 0.35, 1.3, 0.5 * g, 0.16, attack=0.4, decay=2.6),
+}
+for hit in SOUND['hits']:
+    HITS[hit['kind']](at(hit['at']), hit['gain'])
+
+
+# ---------------------------------------------------------------- 细碎的声音：先疏后密再疏
+def sparkle(t, u, g):
+    note = SCALE[min(6, int(u * 5 + rng.random() * 2.5))] * (4 if rng.random() < 0.4 else 2)
+    tone(t, rng.uniform(0.5, 1.3), note, 0.1 * g, attack=0.015, pan=rng.random(), send=0.9)
+
+
+def bubbles(t, u, g):
+    tone(t, rng.uniform(0.04, 0.1), rng.uniform(380, 1500), 0.14 * g * rng.random(), bend=rng.uniform(0.2, 0.7), pan=rng.uniform(0.1, 0.9), send=0.25)
+
+
+def ticks(t, u, g):
+    tone(t, 0.05, rng.uniform(1500, 3200), 0.09 * g * rng.uniform(0.4, 1), attack=0.001, pan=rng.random(), send=0.45, shape=7)
+
+
+SPRINKLES = {'sparkle': sparkle, 'bubbles': bubbles, 'ticks': ticks}
+for one in SOUND['sprinkles']:
+    a, b = at(one['from']), at(one['to'])
+    t = a
+    while t < b:
+        u = (t - a) / (b - a)
+        strength = math.sin(math.pi * min(0.97, u * 0.94 + 0.05))
+        SPRINKLES[one['kind']](t, u, one['gain'] * strength)
+        t += rng.expovariate(one['perSecond'] * strength + 0.8)
+
+
+# ---------------------------------------------------------------- 很淡的长音，把各段连成一口气
+for pad in SOUND['pads']:
+    a, b = at(pad['from']), at(pad['to'])
+    level = controls(lambda t: 0.036 * pad['gain'] * window(a, b, t, 2.0, 1.8))
+    for number, pitch in enumerate(pad['notes']):
+        pan = 0.5 if number == 0 else (0.3 if number % 2 else 0.68)
+        weight = 1.0 if number == 0 else 0.55
+        left, right = math.cos(pan * math.pi / 2) * weight, math.sin(pan * math.pi / 2) * weight
+        w = 2 * math.pi * pitch / RATE
+        for i in range(max(0, int(a * RATE)), min(N, int(b * RATE))):
+            v = (math.sin(w * i) + 0.3 * math.sin(w * 1.0028 * i)) * level[i]
+            wet[0][i] += v * left
+            wet[1][i] += v * right
+
+
+# ---------------------------------------------------------------- 混响：几条不同长度的回声叠在一起
+def reverb(source, combs, passes):
+    out = silence()
+    for delay, back in combs:
+        line = array('f', bytes(4 * delay))
+        soft = 0.0
+        p = 0
+        for i in range(N):
+            v = line[p]
+            soft = v * 0.62 + soft * 0.38  # 每绕一圈高频少一点，像真的空间
+            line[p] = source[i] + soft * back
+            out[i] += v * 0.25
+            p = p + 1 if p + 1 < delay else 0
+    for delay in passes:
+        line = array('f', bytes(4 * delay))
+        p = 0
+        for i in range(N):
+            v = line[p]
+            x = out[i]
+            y = v - 0.5 * x
+            line[p] = x + 0.5 * y
+            out[i] = y
+            p = p + 1 if p + 1 < delay else 0
+    return out
+
+
+echo = [
+    reverb(wet[0], [(1687, 0.86), (1951, 0.85), (2269, 0.84), (2503, 0.83)], [347, 113]),
+    reverb(wet[1], [(1733, 0.86), (1997, 0.85), (2221, 0.84), (2557, 0.83)], [359, 127]),
+]
+
+
+# ---------------------------------------------------------------- 给旁白让位、首尾淡入淡出、留峰值余量
+def duck(t):
+    depth = 0.0
+    for line in cues['narration']:
+        a, b = line['start'], line['start'] + line['seconds']
+        depth = max(depth, smooth(a - 0.35, a, t) * (1 - smooth(b, b + 0.6, t)))
+    return 1 - 0.44 * depth
+
+
+master = controls(lambda t: duck(t) * smooth(-0.05, 0.9, t) * (1 - smooth(TOTAL - 1.6, TOTAL - 0.03, t)))
+mixed = []
+for side in (0, 1):
+    channel = array('f', bytes(4 * N))
+    before = held = 0.0
+    for i in range(N):  # 去掉 28Hz 以下听不见却占余量的部分
+        v = (dry[side][i] + echo[side][i] * 0.8) * master[i]
+        held = 0.9963 * (held + v - before)
+        before = v
+        channel[i] = held
+    mixed.append(channel)
+
+peak = max(max(abs(v) for v in channel) for channel in mixed) or 1.0
+CEILING = 10 ** (-3 / 20)  # 最高处停在 -3 分贝，给旁白和混音留余量
+KNEE = 0.45  # 最响的一下用柔和的曲线收住，安静的地方才听得见
+scaled = array('h', bytes(4 * N))
+top = math.tanh(1.9 * KNEE)
+for i in range(N):
+    for side in (0, 1):
+        scaled[i * 2 + side] = round(math.tanh(mixed[side][i] * 1.9 / peak * KNEE) / top * CEILING * 32767)
+
+with wave.open(sys.argv[2], 'wb') as output:
+    output.setnchannels(2)
+    output.setsampwidth(2)
+    output.setframerate(RATE)
+    output.writeframes(scaled.tobytes())
+
+print(f'{sys.argv[2]}  {TOTAL:.2f} 秒，每段平均响度：')
+for beat in cues['beats']:
+    a, b = int(beat['start'] * RATE) * 2, int((beat['start'] + beat['seconds']) * RATE) * 2
+    part = scaled[a:min(b, N * 2)]
+    print(f"  {beat['id']:<10} {20 * math.log10(math.sqrt(sum(v * v for v in part) / len(part)) / 32767 + 1e-9):6.1f} dB")
