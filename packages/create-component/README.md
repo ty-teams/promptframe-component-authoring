@@ -14,7 +14,7 @@ npx create-promptframe-component ./my-component --name my-component --display-na
 
 | 参数 | 生成内容 |
 | --- | --- |
-| `world` | 整片工程：自带镜头、光线、成像、排版和声音的零件，默认是一个空台面，另附三部风格不同的样片作参考。先定片子的样子，再挑零件，做法在生成目录的 `README.md`。 |
+| `world` | 整片工程：自带镜头、光线、成像、排版和声音的零件，默认是一个打好光线、材质和镜头的三维起点，另附三部风格不同的样片作参考。先定片子的样子，再挑零件，做法在生成目录的 `README.md`。 |
 | `scene_object` | 由 `createSpatial` 创建 Three 物件、逐帧更新姿态和可选锚点。在支持空间入口 v2 的平台使用 `authored_object` 图层。 |
 | `frame_effect` | 按命名视图读取画面的帧效果。 |
 | `scene_transition` | 读取前后两个幕面的交接。 |

@@ -20,7 +20,7 @@ if (!targetArg || targetArg === '--help' || targetArg === '-h') {
   console.log('Usage: npm create promptframe-component <component-dir> [--name sales-funnel] [--display-name "Sales Funnel"] [--force]');
   console.log('       npm create promptframe-component <workspace-dir> --workspace --component image-particle-remotion [--component-path components/image-particle-remotion] [--id @marketplace/image-particle-remotion]');
   console.log('       Add --spatial-entry world|scene_object|frame_effect|scene_transition|motion|audio to select a starter.');
-  console.log('       Use --spatial-entry world for a whole film: a plain stage, building blocks and three sample films.');
+  console.log('       Use --spatial-entry world for a whole film: a lit 3D starting point, building blocks and three sample films.');
   console.log('       Use --spatial-entry motion --motion-target camera for an orbit track.');
   console.log('       Use --spatial-entry audio --audio-mode one_shot|track for offline sound.');
   process.exit(targetArg ? 0 : 1);

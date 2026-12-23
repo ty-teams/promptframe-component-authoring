@@ -55,6 +55,8 @@ export type Grade = {
   contact: number;
   /** 主光穿过空隙时的光束，0 是没有 */
   rays: number;
+  /** 暗部偏蓝绿、亮部偏暖的程度。不写是 1，0 是不偏色 */
+  tone?: number;
 };
 
 /** 声音表。sound/make_sound.py 照着它合成，时间都写成「哪一段的百分之几」。 */

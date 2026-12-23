@@ -1,7 +1,7 @@
 /**
- * 电影感的成像：场景画完之后，加上体积云、透镜、运动模糊、泛光、光束和调色。
- * 它有很强的样子：高光柔、暗部偏冷、四角压暗、有颗粒。片子不该是这个样子时别用它，
- * 用 plain.ts，或照这个文件的接口自己写一个（samples/cannae/look.ts 就是自己写的）。
+ * 三维画面默认的成像：场景画完之后，加上接触处的暗、运动模糊、泛光、光束、调色，也能放体积云和透镜。
+ * 浓淡全由 grade 决定：从下面的 studio 起步是克制的棚拍，加大 bloom、rays、tone、grain 就越来越像大场面的电影，
+ * samples/water 是浓的一头。想要完全不同的样子，照这个文件的接口自己写一个，例如 samples/cannae/look.ts。
  *
  * 平台把场景的线性颜色和深度交给这里（manifest 里 spatialEntry.lookPass 声明），顺序是：
  *   1. 接触处的暗：物体挨着的缝隙、墙脚压暗，实体才不像浮着（grade.contact）
@@ -21,6 +21,9 @@ import type {AirSettings, Grade, Lens, Light, Look, Path, Stage, Volume} from '.
 /** 光点所在的图层。主画面不画它，倒影和本文件会画。 */
 export const FRONT_LAYER = 1;
 export const FRONT_NAME = 'front';
+/** 克制的底子：高光收得住，东西落得稳，颜色几乎不偏。用法 cinema({grade: {...studio, exposure: 1.2}, air}) */
+export const studio: Grade = {exposure: 1, bloom: 0.07, vignette: 0.16, grain: 0.008, saturation: 1, shutter: 0.4, contact: 0.8, rays: 0, tone: 0.3};
+
 /** 体积在成片宽度的几分之一里算 */
 const VOLUME_SCALE = 1 / 3;
 
@@ -72,19 +75,21 @@ export const cinema = <P extends Path & {lightAt(t: number): Light}>(settings: {
     ${VIEW_GLSL}
     uniform vec2 uTexel; uniform vec2 uLens;
     float away(vec2 uv){ float z = texture2D(uDepth, uv).x; return uClip.x*uClip.y/mix(uClip.y, uClip.x, z); }
-    vec3 at(vec2 uv){ return vec3((uv*2. - 1.)*uLens, 1.)*away(uv); }
+    vec3 at(vec2 uv){ uv = (floor(uv/uTexel) + .5)*uTexel; return vec3((uv*2. - 1.)*uLens, 1.)*away(uv); }   // 位置和深度取自同一个像素
     void main(){
-      vec3 p = at(vUv);
-      vec3 dx = at(vUv + vec2(uTexel.x, 0.)) - p, ex = p - at(vUv - vec2(uTexel.x, 0.));
-      vec3 dy = at(vUv + vec2(0., uTexel.y)) - p, ey = p - at(vUv - vec2(0., uTexel.y));
+      vec2 here = vUv + uTexel*.25;                        // 这里只有一半分辨率，取样点正好压在像素交界上，挪开一点
+      vec3 p = at(here);
+      vec3 dx = at(here + vec2(uTexel.x, 0.)) - p, ex = p - at(here - vec2(uTexel.x, 0.));
+      vec3 dy = at(here + vec2(0., uTexel.y)) - p, ey = p - at(here - vec2(0., uTexel.y));
       vec3 n = normalize(cross(abs(dx.z) < abs(ex.z) ? dx : ex, abs(dy.z) < abs(ey.z) ? dy : ey));
       if (n.z > 0.) n = -n;
       float reach = p.z*.075;                              // 看得越远，影响的范围越大，屏幕上的宽度不变
-      float turn = hash_(gl_FragCoord.xy)*6.2832, sum = 0.;
+      vec2 cell = mod(floor(gl_FragCoord.xy), 3.);         // 每 3x3 格转满一圈，后面按 3x3 平均才不留条纹
+      float turn = (cell.x + cell.y*3.)/9.*6.2832, sum = 0.;
       for (int i = 0; i < 12; i++) {
         float r = (float(i) + .5)/12.;
         float a = turn + float(i)*2.4;
-        vec3 q = at(vUv + vec2(cos(a), sin(a))*r*.075/uLens) - p;
+        vec3 q = at(here + vec2(cos(a), sin(a))*r*.075/uLens) - p;
         float far = length(q);
         sum += max(dot(q/max(far, 1e-5), n) - .08, 0.)*(1. - smoothstep(reach*.5, reach*1.6, far));
       }
@@ -227,9 +232,9 @@ export const cinema = <P extends Path & {lightAt(t: number): Light}>(settings: {
     }`);
   const gradePass = stage({
     uScene: {value: null}, uBloom: {value: null}, uRays: {value: null}, uFrame: {value: 0},
-    uGrade: {value: new three.Vector4(GRADE.exposure, GRADE.bloom, GRADE.vignette, GRADE.grain)}, uSaturation: {value: GRADE.saturation}, uAspect: {value: 16 / 9},
+    uGrade: {value: new three.Vector4(GRADE.exposure, GRADE.bloom, GRADE.vignette, GRADE.grain)}, uSaturation: {value: GRADE.saturation}, uTone: {value: GRADE.tone ?? 1}, uAspect: {value: 16 / 9},
   }, /* glsl */ `
-    uniform sampler2D uScene; uniform sampler2D uBloom; uniform sampler2D uRays; uniform float uFrame; uniform vec4 uGrade; uniform float uSaturation; uniform float uAspect;
+    uniform sampler2D uScene; uniform sampler2D uBloom; uniform sampler2D uRays; uniform float uFrame; uniform vec4 uGrade; uniform float uSaturation; uniform float uTone; uniform float uAspect;
     varying vec2 vUv;
     // 胶片响应曲线（ACES 的常用拟合）：高光柔和地收住，不会一片死白
     vec3 filmCurve(vec3 v){
@@ -249,8 +254,8 @@ export const cinema = <P extends Path & {lightAt(t: number): Light}>(settings: {
       float grey = dot(c, vec3(.2126, .7152, .0722));
       c = mix(vec3(grey), c, uSaturation);
       // 暗部推一点蓝绿，亮部推一点暖，整片的色调靠这一步统一
-      c += vec3(-.006, .002, .010)*(1. - smoothstep(0., .35, grey));
-      c = mix(c, c*vec3(1.02, 1., .965), smoothstep(.45, 1., grey));
+      c += vec3(-.006, .002, .010)*uTone*(1. - smoothstep(0., .35, grey));
+      c = mix(c, c*vec3(1.02, 1., .965), uTone*smoothstep(.45, 1., grey));
       c = clamp(c, 0., 1.);
       c = mix(c*12.92, 1.055*pow(c, vec3(1./2.4)) - .055, step(vec3(.0031308), c));
       float grain = (noise_(1u) + noise_(2u) - 1.)*uGrade.w*(1. - .6*grey);

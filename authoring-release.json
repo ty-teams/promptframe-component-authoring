@@ -72,7 +72,7 @@
     },
     {
       "name": "spatial-world",
-      "digest": "sha256:211d5c8d89e2d7180244a3b47167a14e5ff9b9e5ea539e90133e2ae61eb495ad"
+      "digest": "sha256:abe8754453ee8c2c65a3954100d79d60025b7a59d8bfdd19643f32c65d7ed7a1"
     }
   ],
   "uploadTargets": [
@@ -99,5 +99,5 @@
       "deterministicGateMode": "fail_closed"
     }
   ],
-  "releaseDigest": "sha256:6de049e8e73b301af78552f013ea30c4a0fa8e153ba13b2acb518feab72c8546"
+  "releaseDigest": "sha256:3e0ecc64b2cf5c4312afb9d34a12d0d63af8e3a51ba883b5b9efe5dc2309caa2"
 }

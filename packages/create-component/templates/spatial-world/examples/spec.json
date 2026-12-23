@@ -1,11 +1,11 @@
 {
   "meta": {
-    "title": "空台面",
-    "description": "证明工程能跑的起点，请换成你的片子。",
+    "title": "起点",
+    "description": "光线、材质、空气和镜头的底子，请换成你的片子。",
     "fps": 30,
     "width": 1280,
     "height": 720,
-    "totalDurationInFrames": 120
+    "totalDurationInFrames": 180
   },
   "theme": {},
   "rootId": "stage",
@@ -29,9 +29,9 @@
   "scenes": [
     {
       "id": "s1",
-      "label": "第一个镜头：慢慢推近",
+      "label": "从近处的遮挡后面走出来，看见主角",
       "rootNodeId": "root-s1",
-      "durationInFrames": 120,
+      "durationInFrames": 180,
       "spatial": {
         "kind": "world_view",
         "worldId": "world",
@@ -46,18 +46,18 @@
         {
           "nodeId": "starter",
           "startFrame": 0,
-          "durationFrames": 120
+          "durationFrames": 180
         }
       ],
       "beats": [
         {
-          "id": "first",
-          "durFrames": 60,
+          "id": "approach",
+          "durFrames": 108,
           "holdFrames": 0
         },
         {
-          "id": "second",
-          "durFrames": 60,
+          "id": "settle",
+          "durFrames": 72,
           "holdFrames": 0
         }
       ],
