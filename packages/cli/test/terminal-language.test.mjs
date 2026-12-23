@@ -110,17 +110,12 @@ test('layout/style output localizes real evaluator results and leaves source loc
     const {component, manifest} = await fixture(dir);
     const source = 'export default () => <div style={{width: 400, height: 300}}/>;';
     await writeFile(path.join(component, 'src/Component.tsx'), source);
-    let fixed;
-    await assert.rejects(exec(process.execPath, [cli, 'validate', component, '--json'],
-      {env: environment(dir, {LANG: 'zh_CN'})}), error => {
-      assert.equal(error.code, 1); fixed = JSON.parse(error.stderr).diagnostic; return true;
-    });
-    assert.equal(fixed.code, 'component.layout.root_fixed_size');
+    const {stdout} = await exec(process.execPath, [cli, 'validate', component, '--json'], {env: environment(dir, {LANG: 'zh_CN'})});
+    const fixed = JSON.parse(stdout).diagnostics.find(item => item.code === 'component.layout.root_fixed_size');
     assert.match(fixed.message, /src\/Component.tsx:\d+:\d+: 样式固定了最终宽高/);
     assert.match(fixed.repairHint, /父级槽/);
-    await assert.rejects(exec(process.execPath, [cli, 'validate', component], {env: environment(dir, {LANG: 'zh_CN'})}), error => {
-      assert.equal(error.code, 1); assert.match(error.stderr, /component.layout.root_fixed_size: .*样式固定了最终宽高/); return true;
-    });
+    const text = await exec(process.execPath, [cli, 'validate', component], {env: environment(dir, {LANG: 'zh_CN'})});
+    assert.match(text.stdout, /component.layout.root_fixed_size: .*样式固定了最终宽高/);
     const rows = [{...manifest, layout: undefined}, {...manifest, layout: {}}]
       .flatMap(value => evaluatePromptFrameLayoutPolicy({manifest: value}).diagnostics);
     for (const componentSourceText of [source, 'export default () => <div style={{width: "100vw"}}/>;', 'export default () => <div style={{']) {

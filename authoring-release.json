@@ -1,6 +1,6 @@
 {
   "releaseVersion": "authoring-standard-release.v0.1.0",
-  "releaseId": "authoring-release-2026-12-23.2",
+  "releaseId": "authoring-release-2026-12-23.3",
   "contractsVersion": "promptframe-contracts.v0.1.0",
   "manifestSchemaVersion": "component-manifest.v0.1.0",
   "componentRefVersion": "component-ref.v0.1.0",
@@ -18,19 +18,19 @@
   "activePackageCohort": {
     "contracts": {
       "name": "@promptframe/contracts",
-      "version": "0.1.62"
+      "version": "0.1.63"
     },
     "componentKit": {
       "name": "@promptframe/component-kit",
-      "version": "0.1.54"
+      "version": "0.1.55"
     },
     "cli": {
       "name": "@promptframe/cli",
-      "version": "0.1.114"
+      "version": "0.1.115"
     },
     "createComponent": {
       "name": "create-promptframe-component",
-      "version": "0.1.86"
+      "version": "0.1.87"
     }
   },
   "minPackageVersions": {
@@ -40,39 +40,39 @@
     "createComponent": "0.1.47"
   },
   "recommendedAuthoringPackages": {
-    "contracts": "0.1.62",
-    "componentKit": "0.1.54",
-    "cli": "0.1.114",
-    "createComponent": "0.1.86"
+    "contracts": "0.1.63",
+    "componentKit": "0.1.55",
+    "cli": "0.1.115",
+    "createComponent": "0.1.87"
   },
   "scaffoldTemplates": [
     {
       "name": "react-remotion",
-      "digest": "sha256:2983efa737b5bbd42eeacc859a691c5c380317fb9a477c8e06de6b39f76904dd"
+      "digest": "sha256:12f98e5a3abea37df602d1dd6245e331c63b10bb32a715c24c33c63b817f2c34"
     },
     {
       "name": "spatial-object",
-      "digest": "sha256:919efa753eaeeabdd73315a3c88ee917bcb1b1ce5c9fdb870b08a17cc1d43eb6"
+      "digest": "sha256:ef07c07f464c78bff9ac6816f60ba213489880350bfbfda4e0e1c87e6980c188"
     },
     {
       "name": "spatial-effect",
-      "digest": "sha256:04b7a3f265c7d7b8d1aad61e759e4bf3f2c1818d6717f690d4eac88311d14c67"
+      "digest": "sha256:9d07522de8df7e150cbc534b7280598c6fce6e4c8c98d5d12e7016429d3e5ca3"
     },
     {
       "name": "spatial-transition",
-      "digest": "sha256:ebca36a397929c50bd8b71a1b7fddc661b097bc81728c803d6ed44948518b898"
+      "digest": "sha256:736137d040ad631672e3437d46ff9baeeecf8aa0bf3311119920e3fade53caa6"
     },
     {
       "name": "spatial-motion",
-      "digest": "sha256:68d26ab34c0976b93d0da1a52baa11ec402de05bd8ad0e5d663a6b29d474465c"
+      "digest": "sha256:c73ada2d19663f794a5708d5b8a819007c1efaec8cb4be042dfb0bede358b223"
     },
     {
       "name": "audio",
-      "digest": "sha256:5b90966e7e1c9f7ed89acd5b9e8fe5ba2d52fdff4b2c93ae09ed3e8164ca0006"
+      "digest": "sha256:39f1e1120c889d149a535b3dfdb55205d1336596ffb6b0c58de846041ea24199"
     },
     {
       "name": "spatial-world",
-      "digest": "sha256:7b5cc3e582b85b7584dd0e333fdafab81185671a114a635782f2a1ea55fd2fec"
+      "digest": "sha256:211d5c8d89e2d7180244a3b47167a14e5ff9b9e5ea539e90133e2ae61eb495ad"
     }
   ],
   "uploadTargets": [
@@ -99,5 +99,5 @@
       "deterministicGateMode": "fail_closed"
     }
   ],
-  "releaseDigest": "sha256:7a6a3f9f386162451133247ca3a2f4769bcf45a724de062f375210c6bedcf244"
+  "releaseDigest": "sha256:32a997330088d9e5e2711e53e38e7e0e2efc378130f6e7915faf8fdfc5f0a61d"
 }

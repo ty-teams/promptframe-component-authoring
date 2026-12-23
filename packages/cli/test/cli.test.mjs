@@ -2988,32 +2988,24 @@ test('validate and check hard-fail missing layout manifest and fixed root dimens
       '}',
     ].join('\n'));
 
-    await assert.rejects(
-      execFileAsync('node', [
-        cliPath,
-        'check',
-        componentDir,
-        '--target',
-        'project_private_generation',
-        '--json',
-      ], {
-        env: {
-          ...process.env,
-          PROMPTFRAME_API_BASE: '',
-          REMOTION_MEDIA_API_BASE: '',
-          PROMPTFRAME_CONFIG: path.join(dir, 'missing-config.json'),
-        },
-      }),
-      (error) => {
-        assert.equal(error.code, 1);
-        const payload = JSON.parse(error.stderr);
-        assert.equal(payload.success, false);
-        assert.equal(payload.command, 'check');
-        assert.equal(payload.diagnostic.code, 'component.layout.root_fixed_size');
-        assert.match(payload.failureReason, /fixed final width\/height/i);
-        return true;
+    const checked = JSON.parse((await execFileAsync('node', [
+      cliPath,
+      'check',
+      componentDir,
+      '--target',
+      'project_private_generation',
+      '--json',
+    ], {
+      env: {
+        ...process.env,
+        PROMPTFRAME_API_BASE: '',
+        REMOTION_MEDIA_API_BASE: '',
+        PROMPTFRAME_CONFIG: path.join(dir, 'missing-config.json'),
       },
-    );
+    })).stdout);
+    const fixedSize = checked.diagnostics.find((item) => item.code === 'component.layout.root_fixed_size');
+    assert.equal(fixedSize.severity, 'warning');
+    assert.match(fixedSize.message, /fixed final width\/height/i);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -3057,12 +3049,10 @@ test('validate uses AST layout contexts for SVG coordinates, zero and unitless l
     const result = await execFileAsync('node', [cliPath, 'validate', dir, '--json']);
     assert.equal(JSON.parse(result.stdout).diagnostic.code, 'validate.completed');
     await writeFile(sourcePath, 'export default ()=> <div style={{padding:0,gap:64}}/>;');
-    await assert.rejects(execFileAsync('node', [cliPath, 'validate', dir, '--json']), error => {
-      const payload = JSON.parse(error.stderr);
-      assert.equal(payload.diagnostic.code, 'component.layout.naked_px_high_risk');
-      assert.match(payload.failureReason, /src\/Component\.tsx:1:\d+/);
-      return true;
-    });
+    const warned = JSON.parse((await execFileAsync('node', [cliPath, 'validate', dir, '--json'])).stdout);
+    const pixels = warned.diagnostics.find((item) => item.code === 'component.layout.naked_px_high_risk');
+    assert.equal(pixels.severity, 'warning');
+    assert.match(pixels.message, /src\/Component\.tsx:1:\d+/);
   } finally { await rm(dir, {recursive:true,force:true}); }
 });
 
@@ -4505,7 +4495,7 @@ test('sync still blocks security violations in author component source', async (
     const componentDir = path.join(dir, 'component');
     await writeFixtureComponent(componentDir);
     await writeFile(path.join(componentDir, 'src/PreviewRoot.tsx'), [
-      'const previewLocale = navigator.languages?.[0] ?? "en";',
+      'const previewLocale = localStorage.getItem("locale") ?? "en";',
       'export function PreviewRoot() {',
       '  return previewLocale ? null : null;',
       '}',
@@ -4513,7 +4503,7 @@ test('sync still blocks security violations in author component source', async (
     await writeFile(path.join(componentDir, 'src/Component.tsx'), [
       "import { AbsoluteFill } from 'remotion';",
       "export function Component() {",
-      "  const locale = navigator.languages?.[0];",
+      "  const locale = localStorage.getItem('locale');",
       "  return <AbsoluteFill>{locale}</AbsoluteFill>;",
       "}",
     ].join('\n'));
@@ -4528,7 +4518,7 @@ test('sync still blocks security violations in author component source', async (
       ]),
       (error) => {
         const output = `${error.stdout ?? ''}\n${error.stderr ?? ''}`;
-        assert.match(output, /browser\.fingerprint/);
+        assert.match(output, /storage\.browser_storage/);
         assert.match(output, /src\/Component\.tsx/);
         assert.doesNotMatch(output, /src\/PreviewRoot\.tsx/);
         return true;
@@ -5017,22 +5007,13 @@ test('validate accepts Remotion Img while still rejecting native img tags', asyn
       '}',
     ].join('\n'));
 
-    await assert.rejects(
-      execFileAsync('node', [
-        cliPath,
-        'validate',
-        componentDir,
-        '--json',
-      ]),
-      (error) => {
-        assert.equal(error.code, 1);
-        const payload = JSON.parse(error.stderr);
-        assert.equal(payload.success, false);
-        assert.equal(payload.command, 'validate');
-        assert.equal(payload.diagnostic.code, 'component_standard.source.no_native_img');
-        return true;
-      },
-    );
+    const warned = JSON.parse((await execFileAsync('node', [
+      cliPath,
+      'validate',
+      componentDir,
+      '--json',
+    ])).stdout);
+    assert.equal(warned.diagnostics.find((item) => item.code === 'component_standard.source.no_native_img')?.severity, 'warning');
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -5114,54 +5095,9 @@ test('validate rejects high-risk browser capability policy violations with stabl
       source: 'const peer = new RTCPeerConnection(); peer.close();',
     },
     {
-      code: 'browser.notification',
-      keyword: /Notification/i,
-      source: 'void Notification.requestPermission();',
-    },
-    {
       code: 'browser.service_worker',
       keyword: /Service Worker|serviceWorker/i,
       source: "void navigator.serviceWorker.register('/sw.js');",
-    },
-    {
-      code: 'browser.clipboard',
-      keyword: /clipboard/i,
-      source: "void navigator.clipboard.writeText('secret');",
-    },
-    {
-      code: 'browser.navigator_locks',
-      keyword: /locks/i,
-      source: "void navigator.locks.request('promptframe', async () => undefined);",
-    },
-    {
-      code: 'browser.audio_context',
-      keyword: /AudioContext|AudioWorklet/i,
-      source: 'const ctx = new AudioContext(); void ctx;',
-    },
-    {
-      code: 'browser.css_register_property',
-      keyword: /CSS\.registerProperty|CSS Houdini/i,
-      source: "CSS.registerProperty({ name: '--x', syntax: '<number>', inherits: false, initialValue: '0' });",
-    },
-    {
-      code: 'browser.observer_abuse',
-      keyword: /Observer/i,
-      source: 'new MutationObserver(() => undefined).observe(document.body, { childList: true });',
-    },
-    {
-      code: 'browser.image_beacon',
-      keyword: /Image|beacon/i,
-      source: "const img = new Image(); img.src = 'https://exfil.example/pixel';",
-    },
-    {
-      code: 'browser.audio_beacon',
-      keyword: /Audio|beacon/i,
-      source: "const audio = new Audio('https://exfil.example/audio.mp3'); void audio;",
-    },
-    {
-      code: 'browser.worker_context',
-      keyword: /Worker/i,
-      source: "const worker = new Worker('/worker.js'); worker.terminate();",
     },
     {
       code: 'browser.window_open',
@@ -5184,29 +5120,9 @@ test('validate rejects high-risk browser capability policy violations with stabl
       source: "document.createElement('iframe');",
     },
     {
-      code: 'browser.fingerprint',
-      keyword: /fingerprint|navigator|viewport/i,
-      source: 'const fp = navigator.userAgent + window.innerWidth; void fp;',
-    },
-    {
       code: 'storage.browser_storage',
       keyword: /storage|cookie/i,
       source: 'void document.cookie;',
-    },
-    {
-      code: 'dom.dangerous_html',
-      keyword: /HTML|innerHTML/i,
-      source: "document.body.innerHTML = '<strong>unsafe</strong>';",
-    },
-    {
-      code: 'remotion.delay_render',
-      keyword: /delayRender/i,
-      source: 'const handle = delayRender(); void handle;',
-    },
-    {
-      code: 'code.dynamic_import',
-      keyword: /dynamic import/i,
-      source: "void import('./remote-module.js');",
     },
   ];
 
@@ -5245,6 +5161,57 @@ test('validate rejects high-risk browser capability policy violations with stabl
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  }
+});
+
+test('validate states the consequence of render-sensitive browser APIs without failing', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'promptframe-cli-render-warnings-'));
+  try {
+    const componentDir = path.join(dir, 'component');
+    await writeFixtureComponent(componentDir);
+    await writeFile(path.join(componentDir, 'src/Component.tsx'), [
+      "import { AbsoluteFill, delayRender, useCurrentFrame, useVideoConfig } from 'remotion';",
+      'export default function Component() {',
+      '  useCurrentFrame();',
+      '  useVideoConfig();',
+      ...[
+        'const ctx = new AudioContext(); void ctx;',
+        "const img = new Image(); img.src = 'https://exfil.example/pixel';",
+        "const audio = new Audio('https://exfil.example/audio.mp3'); void audio;",
+        "const worker = new Worker('/worker.js'); worker.terminate();",
+        'const fp = navigator.userAgent + window.innerWidth; void fp;',
+        "document.body.innerHTML = '<strong>unsafe</strong>';",
+        'const handle = delayRender(); void handle;',
+        'void Notification.requestPermission();',
+        "void navigator.clipboard.writeText('secret');",
+        "void navigator.locks.request('promptframe', async () => undefined);",
+        "CSS.registerProperty({ name: '--x', syntax: '<number>', inherits: false, initialValue: '0' });",
+        'new MutationObserver(() => undefined).observe(document.body, { childList: true });',
+        "void fetch(location.href);",
+        "void fetch(location.href);",
+      ].map((statement) => `  { ${statement} }`),
+      '  return <AbsoluteFill style={{ width: "100%", height: "100%" }} />;',
+      '}',
+    ].join('\n'));
+
+    const { diagnostics } = JSON.parse((await execFileAsync('node', [cliPath, 'validate', componentDir, '--json'])).stdout);
+    const warnings = diagnostics.filter((item) => item.severity === 'warning');
+    for (const code of [
+      'browser.audio_context',
+      'browser.image_beacon',
+      'browser.audio_beacon',
+      'browser.worker_context',
+      'browser.fingerprint',
+      'dom.dangerous_html',
+      'remotion.delay_render',
+      'network.raw_fetch',
+    ]) {
+      assert.equal(warnings.filter((item) => item.code === code).length, 1, code);
+    }
+    assert.match(warnings.find((item) => item.code === 'network.raw_fetch').message, /no external network.*\(and 1 more\)/);
+    assert.ok(!warnings.some((item) => /notification|clipboard|locks|register_property|observer/.test(item.code)));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
 });
 
@@ -5288,7 +5255,7 @@ test('validate uses AST-aware security policy for alias browser capability viola
   }
 });
 
-test('validate rejects fps hardcoded timing instead of warning only', async () => {
+test('validate warns about fps hardcoded timing', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'promptframe-cli-fps-hardcoded-timing-'));
   try {
     const componentDir = path.join(dir, 'component');
@@ -5304,19 +5271,10 @@ test('validate rejects fps hardcoded timing instead of warning only', async () =
       '}',
     ].join('\n'));
 
-    await assert.rejects(
-      execFileAsync('node', [
-        cliPath,
-        'validate',
-        componentDir,
-        '--json',
-      ]),
-      (error) => {
-        assert.match(error.stderr, /runtime\.deterministic\.fps_hardcoded_timing/);
-        assert.match(error.stderr, /Math\.round|interpolate|spring/);
-        return true;
-      },
-    );
+    const { diagnostics } = JSON.parse((await execFileAsync('node', [cliPath, 'validate', componentDir, '--json'])).stdout);
+    const timing = diagnostics.find((item) => item.code === 'runtime.deterministic.fps_hardcoded_timing');
+    assert.equal(timing.severity, 'warning');
+    assert.match(timing.repairHint, /Math\.round|interpolate|spring/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

@@ -197,7 +197,6 @@ test('public skill documents common diagnostics and security rule fixes', async 
     'component_standard.source.no_math_random',
     'code.eval',
     'network.raw_fetch',
-    'prompt.injection_string',
     'network.remote_url',
   ]) {
     assert.match(skill, new RegExp(code.replaceAll('.', '\\.')));
@@ -490,7 +489,7 @@ test('public authoring docs document fps-aware timing and the AST rule boundary'
   }
 
   assert.match(timingRule, /runtime\.deterministic\.fps_hardcoded_timing/);
-  assert.match(timingRule, /manual_review|validation gate|阻断/);
+  assert.match(timingRule, /提醒|warning/);
   assert.match(timingRule, /interpolate\(frame, \[30, 60\]/);
   assert.match(timingRule, /spring\(\{[\s\S]*fps: 30/);
   assert.match(timingRule, /interpolate\(\)|spring\(\)/);

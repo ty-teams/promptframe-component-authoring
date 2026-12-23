@@ -4571,6 +4571,10 @@ function validateSourceSafety(dir: string, programmable: boolean, options: Compo
         options.sourceWarnings?.push(diagnostic(rule.id, advisory.severity, `${sourcePath}: ${advisory.message}`, advisory.repairHint));
         continue;
       }
+      if (rule.severity === 'warning') {
+        options.sourceWarnings?.push(diagnostic(rule.id, rule.severity, `${sourcePath}: ${rule.message}`, rule.repairHint));
+        continue;
+      }
       fail(`${sourcePath}: ${rule.message} ${rule.repairHint}`, rule.id);
     }
   }
@@ -4595,18 +4599,23 @@ function firstBlockingSecurityFindingFromEvaluator(file: string, source: string,
   ));
 }
 
+/** One line per rule: the first location, plus how many more there are. */
 function securityPolicyWarningDiagnostics(dir: string): ComponentDiagnostic[] {
-  const diagnostics: ComponentDiagnostic[] = [];
+  const warnings = new Map<string, { first: ComponentDiagnostic; more: number }>();
   for (const entry of collectPackageFiles(dir)) {
     if (!isSecurityScannableFile(entry.name)) continue;
     const source = entry.data.toString('utf8');
     const receipt = evaluatePromptFrameSecurityPolicySource({ file: entry.name, source });
     for (const finding of receipt.findings) {
       if (finding.action !== 'warn' || !shouldScanSecurityRule(entry.name, finding.ruleId)) continue;
-      diagnostics.push(securityPolicyWarningDiagnostic(entry.name, finding));
+      const seen = warnings.get(finding.ruleId);
+      if (seen) seen.more += 1;
+      else warnings.set(finding.ruleId, { first: securityPolicyWarningDiagnostic(entry.name, finding), more: 0 });
     }
   }
-  return diagnostics;
+  return [...warnings.values()].map(({ first, more }) => (
+    more ? { ...first, message: `${first.message} (and ${more} more)` } : first
+  ));
 }
 
 function securityPolicyWarningDiagnostic(
@@ -4630,15 +4639,8 @@ function formatSecurityFindingFailure(file: string, finding: PromptFrameSecurity
 }
 
 function shouldScanSecurityRule(file: string, ruleId: string): boolean {
-  if (isDocumentationSecurityFile(file)) {
-    return ruleId === 'prompt.injection_string' || ruleId === 'network.remote_url';
-  }
-  if (isPackageManifestSecurityFile(file)) {
-    return ruleId === 'package.install_script'
-      || ruleId === 'prompt.injection_string'
-      || ruleId === 'network.remote_url';
-  }
-  return true;
+  // JSON and Markdown never run, so an API name inside them is only text.
+  return ruleId === 'network.remote_url' || !/\.(?:json|mdx?)$/i.test(file);
 }
 
 function isSourceSafetyScannableFile(fileName: string): boolean {
@@ -4648,19 +4650,11 @@ function isSourceSafetyScannableFile(fileName: string): boolean {
 }
 
 function isSecurityScannableFile(fileName: string): boolean {
-  return /\.(tsx?|jsx?|mjs|cjs|json|md|mdx)$/i.test(fileName);
+  return /\.(?:[cm]?[jt]s|[jt]sx|json|md|mdx)$/i.test(fileName);
 }
 
 function shouldSkipGeneratedPreviewRoot(fileName: string, options: ComponentDirectoryValidationOptions): boolean {
   return options.allowGeneratedPreviewRootRepair === true && fileName === GENERATED_PREVIEW_ROOT_PATH;
-}
-
-function isDocumentationSecurityFile(fileName: string): boolean {
-  return /\.(md|mdx)$/i.test(fileName);
-}
-
-function isPackageManifestSecurityFile(fileName: string): boolean {
-  return /(^|\/)package\.json$/i.test(fileName);
 }
 
 function checkImportBoundary(dir: string): void {

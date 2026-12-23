@@ -1,6 +1,6 @@
 {
   "name": "@promptframe/cli",
-  "version": "0.1.114",
+  "version": "0.1.115",
   "license": "MIT",
   "engines": {
     "node": "^20.19.0 || >=22.12.0"
@@ -51,7 +51,7 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@promptframe/contracts": "0.1.62",
+    "@promptframe/contracts": "0.1.63",
     "ignore": "7.0.14",
     "picomatch": "4.0.7",
     "playwright-core": "1.61.1",

@@ -116,7 +116,7 @@ test('layout scanner catches root fixed dimensions and viewport slot escape', ()
     ].join('\n'),
   });
 
-  assert.equal(report.accepted, false);
+  assert.equal(report.accepted, true);
   assert.ok(codes(report).includes('component.layout.root_fixed_size'));
   assert.ok(codes(report).includes('component.layout.root_viewport_unit'));
 });
@@ -177,7 +177,7 @@ test('layout scanner catches global CSS and CSS animation timelines', () => {
 });
 
 test('layout scanner classifies high-risk naked px while allowing hairline and svg contexts', () => {
-  const rejected = evaluatePromptFrameLayoutPolicy({
+  const warned = evaluatePromptFrameLayoutPolicy({
     manifest: manifest({ layout: goodLayout }),
     files: [
       {
@@ -186,8 +186,8 @@ test('layout scanner classifies high-risk naked px while allowing hairline and s
       },
     ],
   });
-  assert.equal(rejected.accepted, false);
-  assert.ok(codes(rejected).includes('component.layout.naked_px_high_risk'));
+  assert.equal(warned.accepted, true);
+  assert.ok(codes(warned).includes('component.layout.naked_px_high_risk'));
 
   const accepted = evaluatePromptFrameLayoutPolicy({
     manifest: manifest({ layout: goodLayout }),

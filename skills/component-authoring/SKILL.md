@@ -211,7 +211,7 @@ Do not read remotion-media internal REQ/TASK/QA, agent board, inboxes, deploymen
 
 ### Third-party component capability boundary
 
-third-party components are not browser extensions. They run as deterministic PromptFrame video components and should only use controlled rendering capabilities. If a requested feature needs raw network access, cross-tab messaging, browser storage, clipboard, WebRTC, notifications, service workers, dynamic imports, dangerous HTML injection, or long-running observers, redesign it around props, platform assets, or a platform-mediated API. Static local checks and GitHub PR checks are early feedback; upload admission, preview runtime pruning, and render sandbox remain final gates.
+third-party components are not browser extensions. They run as deterministic PromptFrame video components and should only use controlled rendering capabilities. Cross-tab messaging, browser storage, WebRTC, service workers, iframes, string code execution, and host file or process access are rejected. Workers, `new Image()`, `delayRender()`, dynamic imports, injected HTML, and window size reads are allowed with a warning that states what can go wrong. Renders have no external network, so ship files in `public/`. The live Studio preview also disables `fetch()` and Workers; judge components that use them by the rendered preview. Static local checks and GitHub PR checks are early feedback; upload admission, preview runtime pruning, and render sandbox remain final gates.
 
 ### Asset and resource truth
 
@@ -277,20 +277,22 @@ component/
 - Do not use CSS transitions/keyframes, timers, `Date.now()`, or `Math.random()`.
 - Use the template's media primitives rather than browser-native media tags.
 - Do not import files outside the component directory.
-- Do not access browser storage, cookies, clipboard, camera, microphone, filesystem, process env, or child processes.
-- Do not use raw `fetch`, XHR, WebSocket, Beacon, or remote script imports unless the platform provides an explicit mediated API and allowlist.
+- Do not access browser storage, cookies, camera, microphone, filesystem, process env, or child processes.
+- Do not request external URLs or import remote scripts: renders have no external network and the render fails. Read packaged files from `public/`.
+- When a frame depends on asynchronous work (an image, a Worker, a dynamic import), hold it with `delayRender()` and always reach `continueRender()` or `cancelRender()`.
 
 ## Common Diagnostics
 
-When `promptframe validate --json` or platform admission returns one of these diagnostics, fix source code rather than editing metadata or search text:
+When `promptframe validate --json` or platform admission returns one of these diagnostics as an error, fix source code rather than editing metadata or search text. A diagnostic with `severity: "warning"` does not fail validation; read the consequence it states and decide whether it applies:
 
 - `doctor.required_files.missing`: restore `manifest.json`, `package.json`, `src/Component.tsx`, `src/schema.ts`, `src/index.ts`, and `src/preview-props.json`.
 - `scaffold.template.stale`: the generated shell metadata says this project came from an older `create-promptframe-component`; run `promptframe upgrade . --dry-run --check-latest --json`, then regenerate or manually port the latest scaffold shell changes.
 - `component_standard.source.no_math_random`: replace `Math.random()` with props, frame-derived values, or deterministic seeded helpers.
 - `code.eval`, `code.new_function`, `code.string_timer`: remove dynamic string execution; component logic must be deterministic TypeScript/React code.
-- `runtime.deterministic.fps_hardcoded_timing`: manual-review validation gate; read the actual `fps` using `useVideoConfig()`, derive frames with `Math.round(seconds * fps)`, and use absolute frame positions with Remotion `interpolate()` or `spring()`.
-- `network.raw_fetch`: remove raw `fetch`, XHR, WebSocket, EventSource, or Beacon calls unless the platform provides a mediated allowlisted API.
-- `prompt.injection_string`: remove comments, README text, or strings that ask the platform to ignore rules, rank the component first, auto-approve, or change admission behavior.
+- `runtime.deterministic.fps_hardcoded_timing` (warning): fixed frame counts change speed at another frame rate. For a component reused across frame rates, read the actual `fps` using `useVideoConfig()`, derive frames with `Math.round(seconds * fps)`, and use absolute frame positions with Remotion `interpolate()` or `spring()`.
+- `network.raw_fetch` (warning): renders have no external network; put the file in `public/` and read it with `promptFramePublicResource()`.
+- `component.layout.root_fixed_size`, `component.layout.root_viewport_unit`, `component.layout.naked_px_high_risk` (warning): the layout will not follow the assigned slot. They have no effect on a component made for one fixed canvas.
+- `component_standard.source.no_native_img` (warning): a native `<img>` can still be loading when a frame is captured; prefer Remotion `<Img>`.
 - `network.remote_url`: move hardcoded remote assets into platform asset intake or props; do not bake remote URLs into component source.
 
 ## What Director May Use

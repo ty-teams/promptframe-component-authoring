@@ -7,26 +7,12 @@ import {
   createPromptFramePublicSecurityPolicyDigest,
 } from '../dist/index.js';
 
-test('public security policy treats prompt injection strings as manual review', () => {
-  const rule = PROMPTFRAME_PUBLIC_SECURITY_POLICY.warningApis.find((item) => (
-    item.id === 'prompt.injection_string'
-  ));
-
-  assert.equal(rule?.action, 'manual_review');
-  assert.equal(rule?.category, 'prompt_injection_string');
-});
-
 test('public security policy exposes browser capability rule IDs with author guidance', () => {
   const requiredRuleIds = [
     'browser.broadcast_channel',
     'browser.webrtc',
-    'browser.notification',
     'browser.service_worker',
-    'browser.clipboard',
-    'browser.navigator_locks',
     'browser.audio_context',
-    'browser.css_register_property',
-    'browser.observer_abuse',
     'browser.image_beacon',
     'browser.audio_beacon',
     'browser.worker_context',
@@ -63,13 +49,13 @@ test('public security policy exposes browser capability rule IDs with author gui
   }
 });
 
-test('public security policy exposes fps hardcoded timing as manual-review gate', () => {
+test('public security policy exposes fps hardcoded timing as a warning', () => {
   const rule = PROMPTFRAME_PUBLIC_SECURITY_POLICY.warningApis.find((item) => (
     item.id === 'runtime.deterministic.fps_hardcoded_timing'
   ));
 
-  assert.equal(rule?.action, 'manual_review');
-  assert.equal(rule?.severity, 'medium');
+  assert.equal(rule?.action, 'warn');
+  assert.equal(rule?.severity, 'low');
   assert.equal(rule?.category, 'remotion_lifecycle');
   assert.match(rule?.recommendation ?? '', /Math\.round|interpolate|spring/);
   assert.match(rule?.repairHint ?? '', /Math\.round|interpolate|spring/);

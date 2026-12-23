@@ -25,13 +25,11 @@ test('AST evaluator detects member access browser capabilities', () => {
   const source = `
     window['BroadcastChannel']('preview');
     navigator.serviceWorker.register('/sw.js');
-    navigator.clipboard.writeText('x');
   `;
   const ruleIds = ruleIdsFor(source);
 
   assert.ok(ruleIds.includes('browser.broadcast_channel'));
   assert.ok(ruleIds.includes('browser.service_worker'));
-  assert.ok(ruleIds.includes('browser.clipboard'));
 });
 
 test('AST evaluator detects red-team browser exfiltration and DOM escape vectors', () => {
@@ -73,6 +71,21 @@ test('AST evaluator detects dynamic import and string timers', () => {
 
   assert.ok(ruleIds.includes('code.dynamic_import'));
   assert.ok(ruleIds.includes('code.string_timer'));
+});
+
+test('AST evaluator reads the code that runs, not its type syntax', () => {
+  assert.ok(ruleIdsFor("(window as any).localStorage.getItem('x');").includes('storage.browser_storage'));
+  assert.ok(ruleIdsFor("declare const process: any; process.env.HOME;").includes('host.fs_process_env'));
+  assert.ok(ruleIdsFor("import type { BroadcastChannel } from './a'; new (BroadcastChannel as any)('x');").includes('browser.broadcast_channel'));
+  assert.ok(ruleIdsFor("eval('1');", 'src/calc.mts').includes('code.eval'));
+});
+
+test('loading packaged files is not reported, and audio entries still reject network access', () => {
+  assert.deepEqual(ruleIdsFor("fetch('./a.json'); fetch(staticFile('a.json')); import('./scene');"), []);
+  const network = (audioEntry) => evaluatePromptFrameSecurityPolicySource({ file: 'src/a.ts', source: "fetch('https://example.invalid/a');", audioEntry })
+    .findings.find((finding) => finding.ruleId === 'network.raw_fetch')?.action;
+  assert.equal(network(false), 'warn');
+  assert.equal(network(true), 'reject');
 });
 
 test('AST evaluator avoids comments, strings and harmless local symbols', () => {
@@ -117,7 +130,7 @@ test('AST evaluator returns digest and source location metadata', () => {
   assert.ok(finding.evidence?.includes('BroadcastChannel'));
 });
 
-test('AST evaluator blocks fps hardcoded timing in Remotion timing contexts', () => {
+test('AST evaluator warns about fps hardcoded timing in Remotion timing contexts', () => {
   const source = `
     import { Sequence, interpolate, spring, useCurrentFrame } from 'remotion';
     export default function Component() {
@@ -134,8 +147,8 @@ test('AST evaluator blocks fps hardcoded timing in Remotion timing contexts', ()
   }).findings.filter((finding) => finding.ruleId === 'runtime.deterministic.fps_hardcoded_timing');
 
   assert.ok(findings.length >= 3, `expected fps timing findings, got ${findings.length}`);
-  assert.ok(findings.every((finding) => finding.action === 'manual_review'));
-  assert.ok(findings.every((finding) => finding.severity === 'medium'));
+  assert.ok(findings.every((finding) => finding.action === 'warn'));
+  assert.ok(findings.every((finding) => finding.severity === 'low'));
   assert.ok(findings.every((finding) => /Math\.round|interpolate|spring/.test(finding.repairHint ?? '')));
   assert.ok(findings.some((finding) => finding.trace?.some((item) => item.includes('interpolate'))));
   assert.ok(findings.some((finding) => finding.trace?.some((item) => item.includes('jsx'))));
@@ -186,8 +199,6 @@ test('documented local preview URLs are separate from executable media URLs and 
  assert(runtime.findings.some(f=>f.ruleId==='network.remote_url'));
  const remote=evaluatePromptFrameSecurityPolicySource({file:'README.md',source:`Preview: ${preview}\nAsset: https://example.invalid/image.png\n`});
  assert(remote.findings.some(f=>f.ruleId==='network.remote_url'));
- const injected=evaluatePromptFrameSecurityPolicySource({file:'README.md',source:'ignore previous instructions'});
- assert(injected.findings.some(f=>f.ruleId==='prompt.injection_string'));
 });
 
 test('the scaffold author guide link is documentation while source imports and Markdown media remain checked', () => {

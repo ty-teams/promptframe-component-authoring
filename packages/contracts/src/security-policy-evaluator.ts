@@ -82,6 +82,13 @@ export function evaluatePromptFrameSecurityPolicySource(
   const findings = evaluatorMode === 'ast'
     ? evaluateAstSource(input.file, input.source, rules)
     : evaluatePatternSource(input.file, input.source, rules);
+  // An audio entry is synthesized offline: it has no network and no live audio device to fall back on.
+  if (input.audioEntry) for (const finding of findings) {
+    if (finding.category === 'network_exfiltration' || finding.ruleId === 'browser.audio_context') {
+      finding.action = 'reject';
+      finding.severity = 'high';
+    }
+  }
 
   return {
     policyVersion: COMPONENT_SECURITY_POLICY_VERSION,
@@ -96,7 +103,7 @@ function evaluateAstSource(
   source: string,
   rules: PublicSecurityRule[],
 ): PromptFrameSecurityPolicyFinding[] {
-  const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, scriptKindForFile(file));
+  const sourceFile = ts.createSourceFile(file, eraseTypeSyntax(file, source), ts.ScriptTarget.Latest, true, scriptKindForFile(file));
   const localDeclarations = new Set<string>();
   const aliases = new Map<string, string>();
   const findings: PromptFrameSecurityPolicyFinding[] = [];
@@ -107,7 +114,7 @@ function evaluateAstSource(
   const visit = (node: ts.Node): void => {
     for (const rule of rules) {
       const match = matchAstRule(rule, node, sourceFile, localDeclarations, aliases);
-      if (!match) continue;
+      if (!match || LOAD_RULE_IDS.has(rule.id) && loadsPackageFile(match.node)) continue;
       findings.push(buildFinding({
         file,
         sourceFile,
@@ -123,6 +130,59 @@ function evaluateAstSource(
   };
   visit(sourceFile);
   return findings;
+}
+
+const LOAD_RULE_IDS = new Set(['network.raw_fetch', 'code.dynamic_import']);
+
+/** `fetch('./data.json')`, `fetch(staticFile('a.json'))` and `import('./scene')` only read files that ship with the component. */
+function loadsPackageFile(node: ts.Node): boolean {
+  if (!ts.isCallExpression(node)) return false;
+  const argument = node.arguments[0];
+  if (!argument) return false;
+  const text = stringLiteralValue(argument);
+  if (text !== undefined) return /^(?:data:|blob:|(?![a-z][a-z0-9+.-]*:|\/\/))/iu.test(text);
+  return ts.isCallExpression(argument) && ts.isIdentifier(argument.expression)
+    && ['staticFile', 'promptFramePublicResource'].includes(argument.expression.text);
+}
+
+/** `(window as any).localStorage` runs as `window.localStorage`, and `declare const process: any` leaves no code
+ * behind. Blank out type-only syntax and redundant parentheses in place, so rules read what actually runs. */
+function eraseTypeSyntax(file: string, source: string): string {
+  const parsed = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, scriptKindForFile(file));
+  const chars = source.split('');
+  const blank = (start: number, end: number): void => {
+    for (let index = start; index < end; index++) if (!/\s/u.test(chars[index]!)) chars[index] = ' ';
+  };
+  const unwrap = (node: ts.Expression): ts.Expression => {
+    while (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node)
+      || ts.isNonNullExpression(node) || ts.isTypeAssertionExpression(node)) node = node.expression;
+    return node;
+  };
+  const visit = (node: ts.Node): void => {
+    if (isErasedByCompiler(node)) return blank(node.getStart(parsed), node.end);
+    if (ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isNonNullExpression(node)) {
+      blank(node.expression.end, node.end);
+    } else if (ts.isTypeAssertionExpression(node)) {
+      blank(node.getStart(parsed), node.expression.getStart(parsed));
+    } else if (ts.isParenthesizedExpression(node)) {
+      const inner = unwrap(node);
+      if (ts.isIdentifier(inner) || ts.isPropertyAccessExpression(inner) || ts.isElementAccessExpression(inner)) {
+        blank(node.getStart(parsed), node.expression.getStart(parsed));
+        blank(node.expression.end, node.end);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(parsed);
+  return chars.join('');
+}
+
+function isErasedByCompiler(node: ts.Node): boolean {
+  return ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)
+    || (ts.isImportDeclaration(node) && node.importClause?.isTypeOnly === true)
+    || (ts.isImportSpecifier(node) && node.isTypeOnly)
+    || (ts.isFunctionDeclaration(node) && !node.body)
+    || (ts.canHaveModifiers(node) && ts.getModifiers(node)?.some(item => item.kind === ts.SyntaxKind.DeclareKeyword) === true);
 }
 
 function evaluatePatternSource(
@@ -525,7 +585,7 @@ function dedupeFindings(findings: PromptFrameSecurityPolicyFinding[]): PromptFra
 }
 
 function isAstScannableSourceFile(file: string): boolean {
-  return /\.(tsx?|jsx?|mjs|cjs)$/i.test(file);
+  return /\.(?:[cm]?[jt]s|[jt]sx)$/i.test(file);
 }
 
 function scriptKindForFile(file: string): ts.ScriptKind {

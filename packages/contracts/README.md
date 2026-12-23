@@ -42,7 +42,9 @@ Node 作者工具使用 `@promptframe/contracts/layout-evaluator` 的 `evaluateP
 
 `PROMPTFRAME_PUBLIC_SECURITY_POLICY` is the public author-facing rule catalog used by CLI diagnostics. It intentionally describes the behavior an external component author must avoid, not PromptFrame platform internals.
 
-High-risk browser/runtime capabilities are rejected locally when they are statically visible, including BroadcastChannel, WebRTC / RTCPeerConnection, Notification, Service Worker, clipboard access, navigator.locks, AudioContext / AudioWorklet, CSS.registerProperty, DOM Observer APIs, Remotion delayRender, and dynamic import. Fps hardcoded timing is a manual-review validation gate under `runtime.deterministic.fps_hardcoded_timing`; it reports timing literals in Remotion contexts and blocks local validation until authors use fps-aware helpers.
+Rules with `action: 'reject'` fail validation when they are statically visible: string code execution, host file, process and environment access, BroadcastChannel, WebRTC / RTCPeerConnection, Service Worker, browser storage and cookies, window.open, cross-context postMessage, dynamic script elements, and iframes. Rules with `action: 'warn'` state what can go wrong in a render and leave the decision to the author: Remotion delayRender, `new Image()`, `new Audio()`, Workers, AudioContext, dynamic import, injected HTML, external network requests, window and device values, and `runtime.deterministic.fps_hardcoded_timing`. Audio entries are synthesized offline, so network access and live AudioContext stay rejected there.
+
+`fetch()` and `import()` calls whose argument is visibly a packaged file (a relative path, `staticFile()` or `promptFramePublicResource()`) are not reported.
 
 Each public rule exposes a stable `id`, severity, category, action, pattern set, optional AST matcher metadata, human reason, recommendation, optional `repairHint`, and documentation path so local CLI output, GitHub annotations, and platform admission can refer to the same author-facing diagnostic family.
 

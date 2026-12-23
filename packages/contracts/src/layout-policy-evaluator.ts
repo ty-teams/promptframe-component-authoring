@@ -52,7 +52,9 @@ export function evaluatePromptFrameLayoutPolicy(input: PromptFrameLayoutPolicyIn
     reported.add(key);
     const before = text.slice(0, offset), line = before.split(/\r?\n/).length;
     const column = offset - Math.max(before.lastIndexOf('\n'), -1);
-    diagnostics.push({ code, severity: 'error', stage: 'authoring',
+    // Source that cannot be read will not build either; every other finding is a layout choice.
+    const unreadable = code === 'component.layout.source_parse_unresolved' && !property.startsWith('too many');
+    diagnostics.push({ code, severity: unreadable ? 'error' : 'warning', stage: 'authoring',
       message: `${file}:${line}:${column}: ${property}.`,
       repairHint: code === 'component.layout.source_parse_unresolved' ? 'Fix the source syntax before checking layout.'
         : 'Use parent-slot-relative sizing or component-kit layout.px()/layout.clamp() for design-space lengths.',

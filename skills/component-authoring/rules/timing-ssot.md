@@ -31,7 +31,7 @@ export function Component() {
 }
 ```
 
-这些写法会把时间绑定到固定帧率，应按实际 FPS 修正：
+这些写法会把时间绑定到固定帧率。要复用到不同帧率的组件，按实际 FPS 换算；只用在一个固定帧率的作品里时没有影响：
 
 ```tsx
 interpolate(frame, [30, 60], [0, 1]);
@@ -41,7 +41,7 @@ const visible = frame > 45;
 
 ## 诊断与本地检查
 
-`runtime.deterministic.fps_hardcoded_timing` 是 `manual_review` 校验门禁。CLI `validate --json` 会阻断，`check --json` 会报告同一规则；诊断提示读取实际 FPS、换算帧数并使用绝对帧位置。规则继续检查疑似硬编码的动画时间点，布局尺寸、数组长度和颜色常量沿原边界处理，不以是否导入某个 helper 判断组件质量。
+`runtime.deterministic.fps_hardcoded_timing` 是提醒，不阻断校验和上传。CLI 的 `validate --json` 与 `check --json` 报告同一规则；诊断提示读取实际 FPS、换算帧数并使用绝对帧位置。规则检查疑似硬编码的动画时间点，布局尺寸、数组长度和颜色常量沿原边界处理，不以是否导入某个 helper 判断组件质量。
 
 使用 `createPreviewCaseMatrix()` 的 `fpsPresets: [30, 60]` 比较 30fps / 60fps，并用 `durationScalePresets: [0.5, 2]` 检查时长压缩与保持。`src/preview-props.json` 仍受公开预览合同和 `manifest.designedDurationRange` 约束；默认预览最多30秒，本地60fps诊断不自动成为可上传的源码证据。
 

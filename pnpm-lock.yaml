@@ -18,7 +18,7 @@ importers:
   packages/cli:
     dependencies:
       '@promptframe/contracts':
-        specifier: 0.1.62
+        specifier: 0.1.63
         version: link:../contracts
       ignore:
         specifier: 7.0.14
@@ -52,7 +52,7 @@ importers:
   packages/component-kit:
     dependencies:
       '@promptframe/contracts':
-        specifier: 0.1.62
+        specifier: 0.1.63
         version: link:../contracts
       react:
         specifier: ^19.0.0
@@ -95,7 +95,7 @@ importers:
   packages/create-component:
     dependencies:
       '@promptframe/contracts':
-        specifier: 0.1.62
+        specifier: 0.1.63
         version: link:../contracts
     devDependencies:
       '@types/node':
