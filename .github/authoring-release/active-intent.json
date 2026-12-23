@@ -3,8 +3,8 @@
   "releaseId": "authoring-release-2026-12-23.3",
   "artifactTag": "authoring-candidate-2026-12-23.3",
   "registry": "https://registry.npmjs.org/",
-  "createdAt": "2026-12-23T10:24:09.342Z",
-  "expiresAt": "2026-12-27T10:24:09.342Z",
+  "createdAt": "2026-12-23T11:55:36.396Z",
+  "expiresAt": "2026-12-27T11:55:36.396Z",
   "packages": [
     {
       "name": "@promptframe/contracts",
@@ -38,5 +38,5 @@
     ]
   },
   "reusedPackages": [],
-  "intentDigest": "sha256:c5198ce1644e267ed0370a161ffc82cfc349608d1b7b16a87981129096ccc1e3"
+  "intentDigest": "sha256:739b278de27c83f3951f2fee6196231b74215e26d34efbb257ce43d14d9a473e"
 }

@@ -61,14 +61,20 @@ export function writeLocalPreviewReport({
   };
 }
 
+/** Films play at 24, 30 or 60; a preview uses the nearest of them. */
+export function nearestPreviewFps(fps: number): number {
+  return PROMPTFRAME_PUBLIC_STANDARD_POLICY.previewLimits.allowedFps.reduce<number>(
+    (best, value) => Math.abs(value - fps) < Math.abs(best - fps) ? value : best, 24);
+}
+
+/** Only values that cannot be drawn fail. A larger canvas, a longer clip or
+ * another frame rate is brought down when the preview is made. */
 export function assertPreviewEnvelope(
   preview: Record<string, unknown> | undefined,
   source: string,
   fail: FailWithDiagnostic,
 ): void {
   if (!preview) fail(`${source} must be a JSON object.`, 'component_standard.preview.object');
-  const limits = PROMPTFRAME_PUBLIC_STANDARD_POLICY.previewLimits;
-  const allowedFps: readonly number[] = limits.allowedFps;
   const durationFrames = Number(preview.durationFrames);
   const width = Number(preview.width);
   const height = Number(preview.height);
@@ -77,23 +83,14 @@ export function assertPreviewEnvelope(
   if (!Number.isInteger(durationFrames) || durationFrames <= 0) {
     fail(`${source} durationFrames must be a positive integer.`, 'component_standard.preview.duration_frames.positive');
   }
-  if (durationFrames > limits.maxDurationFrames) {
-    fail(`${source} durationFrames exceeds the public standard limit: ${durationFrames} > ${limits.maxDurationFrames}.`, 'component_standard.preview.duration_frames.max');
-  }
   if (!Number.isInteger(width) || width <= 0) {
     fail(`${source} width must be a positive integer.`, 'component_standard.preview.width.positive');
-  }
-  if (width > limits.maxWidth) {
-    fail(`${source} width exceeds the public standard limit: ${width} > ${limits.maxWidth}.`, 'component_standard.preview.width.max');
   }
   if (!Number.isInteger(height) || height <= 0) {
     fail(`${source} height must be a positive integer.`, 'component_standard.preview.height.positive');
   }
-  if (height > limits.maxHeight) {
-    fail(`${source} height exceeds the public standard limit: ${height} > ${limits.maxHeight}.`, 'component_standard.preview.height.max');
-  }
-  if (!Number.isInteger(fps) || !allowedFps.includes(fps)) {
-    fail(`${source} fps must be one of: ${allowedFps.join(', ')}.`, 'component_standard.preview.fps.allowed');
+  if (!Number.isFinite(fps) || fps <= 0) {
+    fail(`${source} fps must be a positive number; use 24, 30 or 60.`, 'component_standard.preview.fps.allowed');
   }
   if (!asRecord(preview.props)) {
     fail(`${source} must include a props object.`, 'component_standard.preview.props.object');

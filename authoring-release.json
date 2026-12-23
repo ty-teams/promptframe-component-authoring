@@ -48,7 +48,7 @@
   "scaffoldTemplates": [
     {
       "name": "react-remotion",
-      "digest": "sha256:12f98e5a3abea37df602d1dd6245e331c63b10bb32a715c24c33c63b817f2c34"
+      "digest": "sha256:4fb5b5428e85fee3ef65738d91a4bb59d424387dcbc3de0be4abc65d625d4af8"
     },
     {
       "name": "spatial-object",
@@ -99,5 +99,5 @@
       "deterministicGateMode": "fail_closed"
     }
   ],
-  "releaseDigest": "sha256:32a997330088d9e5e2711e53e38e7e0e2efc378130f6e7915faf8fdfc5f0a61d"
+  "releaseDigest": "sha256:6de049e8e73b301af78552f013ea30c4a0fa8e153ba13b2acb518feab72c8546"
 }

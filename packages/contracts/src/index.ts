@@ -40,18 +40,19 @@ export const COMPONENT_PUBLIC_RESOURCES_CONTRACT_VERSION = 'component-public-res
 export const COMPONENT_PUBLIC_RESOURCE_POLICY_VERSION = 'component-public-resource-policy.v0.1.0' as const;
 
 export const PROMPTFRAME_PUBLIC_RESOURCE_LIMITS = {
-  maxFiles: 64,
-  maxFileBytes: 10 * 1024 * 1024,
-  maxTotalBytes: 50 * 1024 * 1024,
+  maxFiles: 500,
+  maxFileBytes: 50 * 1024 * 1024,
+  maxTotalBytes: 150 * 1024 * 1024,
 } as const;
 
 export const PROMPTFRAME_PUBLIC_RESOURCE_ALLOWED_EXTENSIONS = {
-  image: ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg'],
+  image: ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif', '.svg'],
   audio: ['.mp3', '.wav', '.m4a', '.ogg'],
-  video: ['.mp4', '.webm'],
-  font: ['.woff', '.woff2'],
+  video: ['.mp4', '.webm', '.mov'],
+  font: ['.woff', '.woff2', '.ttf', '.otf'],
   json: ['.json'],
-  text: ['.txt', '.csv'],
+  // The last five are read by the component's own loader, like text.
+  text: ['.txt', '.csv', '.md', '.hdr', '.exr', '.ktx2', '.bin', '.wasm'],
   model: ['.glb'],
 } as const;
 
@@ -91,11 +92,12 @@ export const PROMPTFRAME_PUBLIC_STANDARD_POLICY = {
     '.component-packages',
     '.promptframe',
   ],
+  /** The size a preview is scaled down to and the length it plays. Larger values are accepted. */
   previewLimits: {
     maxDurationFrames: 900,
     maxWidth: 1280,
     maxHeight: 720,
-    allowedFps: [30],
+    allowedFps: [24, 30, 60],
   },
   sourceSafetyRules: [
     {
@@ -293,9 +295,8 @@ export const PROMPTFRAME_PUBLIC_SECURITY_POLICY = {
     {
       id: 'browser.cross_context_message',
       label: 'Cross-context postMessage',
-      patterns: ['(?:window|globalThis|parent|top|opener)\\.postMessage\\s*\\(|\\bpostMessage\\s*\\('],
+      patterns: ['(?:window|globalThis|parent|top|opener)\\.postMessage\\s*\\('],
       astMatchers: {
-        globals: ['postMessage'],
         memberPaths: ['window.postMessage', 'globalThis.postMessage', 'parent.postMessage', 'top.postMessage', 'opener.postMessage'],
       },
       action: 'reject',
@@ -373,7 +374,7 @@ export const PROMPTFRAME_PUBLIC_SECURITY_POLICY = {
       category: 'network_exfiltration',
       severity: 'high',
       reason: 'Renders have no external network, so requesting an external URL fails the render.',
-      recommendation: 'Put the file in public/ and read it with promptFramePublicResource(). fetch() works in renders but not in the live Studio preview.',
+      recommendation: 'Put the file in public/ and read it with promptFramePublicResource(). fetch() can read packaged files, data: and blob: URLs in both the Studio preview and renders.',
     },
     {
       id: 'network.runtime_fetch_json_unconfigured',
@@ -457,8 +458,8 @@ export const PROMPTFRAME_PUBLIC_SECURITY_POLICY = {
       action: 'warn',
       category: 'browser_capability',
       severity: 'medium',
-      reason: 'Worker results arrive asynchronously, so a frame can be captured before they are ready. Workers run in renders but not in the live Studio preview.',
-      recommendation: 'Hold the frame with delayRender() and continueRender(), and derive results only from the frame and props.',
+      reason: 'Worker results arrive asynchronously, so a frame can be captured before they are ready.',
+      recommendation: 'Hold the frame with delayRender() and continueRender(), and derive results only from the frame and props. Create the Worker with new Worker(URL.createObjectURL(new Blob([code], { type: "text/javascript" }))); a file referenced with new URL("./x", import.meta.url) is not packaged.',
       docsPath: '/docs/component-authoring/security#browser-worker-context',
     },
     {

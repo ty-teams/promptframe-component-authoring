@@ -1,13 +1,13 @@
 /** Bounded, self-contained glTF 2 binary resources. No URL is ever loaded by
  * this validator. Textures and buffers must live in the GLB BIN chunk. */
 export const PROMPTFRAME_MODEL_MIME = 'model/gltf-binary' as const;
-export const PROMPTFRAME_MODEL_MAX_BYTES = 16 * 1024 * 1024;
+export const PROMPTFRAME_MODEL_MAX_BYTES = 50 * 1024 * 1024;
 export const PROMPTFRAME_MODEL_MAX_JSON_BYTES = 2 * 1024 * 1024;
 
 export class PromptFrameModelError extends Error {
   constructor(readonly code: 'model.invalid_glb' | 'model.size_exceeded' | 'model.external_resource_rejected'
     | 'model.decoder_unsupported' | 'model.structure_budget_exceeded' | 'model.reader_unavailable'
-    | 'model.reference_unavailable' | 'model.identity_mismatch' | 'model.read_cancelled' | 'model.read_busy') {
+    | 'model.reference_unavailable' | 'model.identity_mismatch' | 'model.read_cancelled') {
     super(code); this.name = 'PromptFrameModelError';
   }
 }
@@ -122,6 +122,7 @@ export function createPromptFrameModelReader(input: {
 }): { read: PromptFrameModelReader; dispose(): void } {
   const scope = new AbortController();
   let active = 0;
+  const waiting: (() => void)[] = [];
   const snapshot = typeof input.entries === 'function' ? input.entries
     : (() => input.entries as readonly PromptFrameModelRepresentation[]);
   const stillAuthorized = (entry: Readonly<PromptFrameModelRepresentation>): boolean => {
@@ -150,13 +151,19 @@ export function createPromptFrameModelReader(input: {
         || entry.expiresAt !== undefined && (!Number.isFinite(Date.parse(entry.expiresAt)) || Date.parse(entry.expiresAt) <= Date.now())) {
         throw new PromptFrameModelError('model.reference_unavailable');
       }
-      if (active >= 2) throw new PromptFrameModelError('model.read_busy');
       const controller = new AbortController(), abort = () => controller.abort();
       scope.signal.addEventListener('abort', abort, { once: true });
       options.signal?.addEventListener('abort', abort, { once: true });
-      const timer = setTimeout(abort, 15_000);
-      active++;
+      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
+        // Two reads at a time; the rest wait their turn.
+        while (active >= 2 && !controller.signal.aborted) {
+          await new Promise<void>(resolve => {
+            waiting.push(resolve); controller.signal.addEventListener('abort', () => resolve(), { once: true });
+          });
+        }
+        if (controller.signal.aborted) throw new PromptFrameModelError('model.read_cancelled');
+        active++; timer = setTimeout(abort, 60_000);
         const bytes = await input.read(entry, controller.signal);
         if (controller.signal.aborted || !stillAuthorized(entry)) {
           throw new PromptFrameModelError('model.read_cancelled');
@@ -170,7 +177,8 @@ export function createPromptFrameModelReader(input: {
         // a plain typed array so the result exposes exactly the verified GLB.
         return new Uint8Array(bytes).buffer as ArrayBuffer;
       } finally {
-        active--; clearTimeout(timer); scope.signal.removeEventListener('abort', abort);
+        if (timer) { active--; clearTimeout(timer); for (const wake of waiting.splice(0)) wake(); }
+        scope.signal.removeEventListener('abort', abort);
         options.signal?.removeEventListener('abort', abort);
       }
     },

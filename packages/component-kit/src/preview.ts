@@ -7,14 +7,15 @@ export interface ComponentPreviewConstraints {
   maxFps: number;
 }
 
+/** The size a preview is scaled down to and the length it plays; a component may declare more. */
 export const COMPONENT_PREVIEW_CONSTRAINTS: ComponentPreviewConstraints = {
   maxDurationFrames: 900,
   maxWidth: 1280,
   maxHeight: 720,
-  maxFps: 30,
+  maxFps: 60,
 };
 
-export type PromptFramePreviewFps = 30 | 60;
+export type PromptFramePreviewFps = 24 | 30 | 60;
 export type PromptFramePreviewCaseKind = 'baseline_reset' | 'aspect' | 'props_stress' | 'fps_diagnostic' | 'duration_diagnostic';
 export type PromptFramePreviewProbeCoverage = 'platform_probe_equivalent' | 'local_authoring_only';
 export type PromptFramePreviewPropPath = Array<string | number>;
@@ -30,7 +31,7 @@ export type PromptFramePreviewPropInputType = 'color' | 'number' | 'select' | 't
 
 export interface ComponentPreviewPropsEnvelope<TProps extends Record<string, unknown> = Record<string, unknown>> {
   durationFrames: number;
-  fps: 30;
+  fps: PromptFramePreviewFps;
   width: number;
   height: number;
   props: TProps;
@@ -77,6 +78,7 @@ const DEFAULT_PREVIEW_ASPECT_CASES = [
   { id: 'aspect-1-1', name: '1:1', width: 960, height: 960 },
 ] as const;
 
+/** Optional: checks that a preview is already small enough to be shown without scaling. */
 export function assertPreviewWithinConstraints(
   preview: ComponentPreviewPropsEnvelope,
   constraints: ComponentPreviewConstraints = COMPONENT_PREVIEW_CONSTRAINTS,

@@ -4583,71 +4583,20 @@ test('doctor requires the public standard component entrypoint file', async () =
   }
 });
 
-test('validate rejects preview props that exceed the public standard limits', async () => {
+test('validate accepts a preview larger, longer and faster than what is shown', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'promptframe-cli-preview-policy-'));
   try {
     const componentDir = path.join(dir, 'component');
     await writeFixtureComponent(componentDir);
     await writeFile(path.join(componentDir, 'src/preview-props.json'), JSON.stringify({
-      durationFrames: 901,
-      fps: 30,
-      width: 1280,
-      height: 720,
+      durationFrames: 1200,
+      fps: 60,
+      width: 1920,
+      height: 1080,
       props: {},
     }));
 
-    await assert.rejects(
-      execFileAsync('node', [
-        cliPath,
-        'validate',
-        componentDir,
-        '--json',
-      ]),
-      (error) => {
-        assert.equal(error.code, 1);
-        const payload = JSON.parse(error.stderr);
-        assert.equal(payload.success, false);
-        assert.equal(payload.command, 'validate');
-        assert.equal(payload.diagnostic.code, 'component_standard.preview.duration_frames.max');
-        assert.match(payload.failureReason, /durationFrames/);
-        return true;
-      },
-    );
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-});
-
-test('validate rejects preview duration outside manifest designed range', async () => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), 'promptframe-cli-preview-duration-range-'));
-  try {
-    const componentDir = path.join(dir, 'component');
-    await writeFixtureComponent(componentDir);
-    await writeFile(path.join(componentDir, 'src/preview-props.json'), JSON.stringify({
-      durationFrames: 25,
-      fps: 30,
-      width: 1280,
-      height: 720,
-      props: {},
-    }));
-
-    await assert.rejects(
-      execFileAsync('node', [
-        cliPath,
-        'validate',
-        componentDir,
-        '--json',
-      ]),
-      (error) => {
-        assert.equal(error.code, 1);
-        const payload = JSON.parse(error.stderr);
-        assert.equal(payload.success, false);
-        assert.equal(payload.command, 'validate');
-        assert.equal(payload.diagnostic.code, 'component_standard.preview.duration_frames.designed_range');
-        assert.match(payload.failureReason, /designedDurationRange/);
-        return true;
-      },
-    );
+    await execFileAsync('node', [cliPath, 'validate', componentDir, '--json']);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

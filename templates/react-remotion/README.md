@@ -86,10 +86,11 @@ npx promptframe status <buildId> --endpoint <promptframe-api-base>
 
 - 不要使用 `eval`、`new Function`、字符串定时器、`node:fs`、`child_process`、`process.env`。
 - `runtime.deterministic.fps_hardcoded_timing` 是提醒：写死的帧数在别的帧率下快慢会变。组件要复用到不同帧率时，改成依据实际 `useVideoConfig().fps` 的 `Math.round(seconds * fps)`，并以绝对帧位置调用 Remotion `interpolate()` 或 `spring()`。
-- 渲染时没有外网，访问外部网址会让这次渲染失败；资源放进 `public/`。Studio 实时预览里 `fetch()` 和 Worker 用不了，出片可以。
+- 渲染时没有外网，访问外部网址会让这次渲染失败；资源放进 `public/`。`fetch()` 在 Studio 预览和出片里都能读包内资源、`data:` 和 `blob:`。
+- Worker 写成 `new Worker(URL.createObjectURL(new Blob([代码字符串], {type: 'text/javascript'})))`；`new URL('./x', import.meta.url)` 指向的文件不会打进组件。Worker 里不能用相对地址，先在组件里算好 `new URL(path, document.baseURI).href` 再传进去。
 - 图片、Worker、动态 `import()` 都是异步的，用 `delayRender()` 等它们就绪，成功和失败两条路都要调用 `continueRender()` 或 `cancelRender()`。
 - 不要读取 `localStorage` / `sessionStorage` / `indexedDB` / cookie；当前公开 CLI 会作为 `storage.browser_storage` 阻断。
-- 需要小型随组件分发的图片、音频、视频、字体、JSON 或文本时，放在 `public/`，并用 `promptFramePublicResource(props, '/sample-data.json', fallback)` 读取平台注入的 runtime URL。CLI 会在 `validate/check/package/upload --json` 里报告 `publicResources`；平台 build admission（构建准入）接受后会给 preview/render 注入平台托管 URL，`status` / build 诊断仍是已接收文件、托管 URL 和拒绝原因的最终依据。不要写外部 URL。
+- 随组件分发的图片、音频、视频、字体、GLB、环境贴图（`.hdr` `.exr` `.ktx2`）、`.bin`、`.wasm`、JSON 或文本放在 `public/`，最多 500 个文件，单个 50 MB，合计 150 MB，并用 `promptFramePublicResource(props, '/sample-data.json', fallback)` 读取平台注入的 runtime URL。CLI 会在 `validate/check/package/upload --json` 里报告 `publicResources`；平台 build admission（构建准入）接受后会给 preview/render 注入平台托管 URL，`status` / build 诊断仍是已接收文件、托管 URL 和拒绝原因的最终依据。不要写外部 URL。
 
 ## 上传与状态
 

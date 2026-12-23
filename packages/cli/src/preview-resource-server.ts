@@ -15,7 +15,7 @@ import { capturePreviewResourceFile, previewResourcePropPath, readPreviewResourc
   samePreviewResourceFile,type PreviewResourceSelection } from './preview-resource-draft.js';
 
 const virtual = 'virtual:promptframe-local-preview', resolvedVirtual = '\0' + virtual;
-const maximumBytes = 16 * 1024 * 1024;
+const maximumBytes = PROMPTFRAME_PUBLIC_RESOURCE_LIMITS.maxFileBytes;
 type Grant = { reference: string; status: string; code?: string; url?: string; contentType?: string; sizeBytes?: number; sha256?: string; expiresAt?: string };
 
 function safeCode(error: unknown): string {
@@ -184,7 +184,7 @@ export function promptFramePreviewResources(): Plugin {
     const host = request.headers.host ?? '', origin = request.headers.origin;
     if (!hosts.has(host) || origin !== undefined && origin !== `http://${host}` || active >= 2) return finish(403, { code: 'preview.resource.origin_denied' });
     active++;
-    const timer = setTimeout(() => response.destroy(), 15_000);
+    const timer = setTimeout(() => response.destroy(), 60_000);
     try {
       const draft = readPreviewResourceDraft(root);
       const publicModels = publicModelRows(root);

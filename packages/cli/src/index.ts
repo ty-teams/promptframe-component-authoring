@@ -116,6 +116,7 @@ import {
 } from './reusability.js';
 import {
   assertPreviewEnvelope,
+  nearestPreviewFps,
   writeLocalPreviewReport,
 } from './preview-report.js';
 import { capturePreviewResourceFile, clearPreviewResourceDraft, previewResourcePropPath,previewResourceFileMatchesSlot,
@@ -4371,7 +4372,6 @@ function assertRequiredFiles(dir: string, options: ComponentDirectoryValidationO
 function validatePreviewProps(dir: string, manifest: ComponentManifest): void {
   const preview = readPreviewProps(dir);
   assertPreviewEnvelope(preview, 'src/preview-props.json', fail);
-  assertPreviewDurationMatchesManifest(preview, manifest);
   const schemaFacts = evaluatePromptFrameSchemaSource(
     readIfExists(join(dir, manifest.entry.propsSchemaPath)),
   );
@@ -4395,17 +4395,6 @@ function assertActionSlotsMatchSchema(manifest: ComponentManifest, facts: Prompt
     'component.action_slot.numeric_property_required');
 }
 
-function assertPreviewDurationMatchesManifest(preview: Record<string, unknown>, manifest: ComponentManifest): void {
-  const durationFrames = Number(preview.durationFrames);
-  const { min, max } = manifest.designedDurationRange;
-  const cap = Number(preview.fps) * 30;
-  if (durationFrames >= Math.min(min, cap) && durationFrames <= Math.min(max, cap)) return;
-  fail(
-    `src/preview-props.json durationFrames (${durationFrames}) must be within manifest.designedDurationRange (${min}-${max}).`,
-    'component_standard.preview.duration_frames.designed_range',
-  );
-}
-
 function readPreviewProps(dir: string): Record<string, unknown> {
   const previewPath = join(dir, 'src/preview-props.json');
   const preview = asRecord(JSON.parse(readFileSync(previewPath, 'utf8')));
@@ -4417,8 +4406,9 @@ function readPreviewProps(dir: string): Record<string, unknown> {
 
 function playbackPreviewProps(dir: string, manifest: ComponentManifest): Record<string, unknown> {
   const preview = readPreviewProps(dir);
-  return { ...preview, durationFrames: selectComponentPreviewDurationFrames({
-    fps: Number(preview.fps), durationFrames: Number(preview.durationFrames), designedDurationRange: manifest.designedDurationRange,
+  const fps = nearestPreviewFps(Number(preview.fps));
+  return { ...preview, fps, durationFrames: selectComponentPreviewDurationFrames({
+    fps, durationFrames: Number(preview.durationFrames), designedDurationRange: manifest.designedDurationRange,
   }) };
 }
 
@@ -4820,8 +4810,8 @@ function evaluateDirectoryPublicResources(dir: string): PublicResourceReport {
         diagnostics.push(publicResourceDiagnostic(
           'component_resources.public.file_too_large',
           'error',
-          `${normalized.sourcePath}: file is ${sizeBytes} bytes, above the ${PROMPTFRAME_PUBLIC_RESOURCE_LIMITS.maxFileBytes} byte limit.`,
-          'Compress the asset, reduce resolution/duration, or pass larger media through platform-managed assets.',
+          `${normalized.sourcePath}: file is ${megabytes(sizeBytes)}, above the ${megabytes(PROMPTFRAME_PUBLIC_RESOURCE_LIMITS.maxFileBytes)} limit for one file.`,
+          'Compress or split the file, or pass larger media through platform-managed assets.',
         ));
         continue;
       }
@@ -4864,14 +4854,14 @@ function evaluateDirectoryPublicResources(dir: string): PublicResourceReport {
       'component_resources.public.too_many_files',
       'error',
       `public/ contains ${entries.length} accepted resource files, above the ${PROMPTFRAME_PUBLIC_RESOURCE_LIMITS.maxFiles} file limit.`,
-      'Keep component resources small and reusable; move large media sets to platform-managed assets.',
+      'Remove unused files, merge small ones, or move media to platform-managed assets.',
     ));
   }
   if (totalBytes > PROMPTFRAME_PUBLIC_RESOURCE_LIMITS.maxTotalBytes) {
     diagnostics.push(publicResourceDiagnostic(
       'component_resources.public.total_bytes_exceeded',
       'error',
-      `public/ resources total ${totalBytes} bytes, above the ${PROMPTFRAME_PUBLIC_RESOURCE_LIMITS.maxTotalBytes} byte limit.`,
+      `public/ resources total ${megabytes(totalBytes)}, above the ${megabytes(PROMPTFRAME_PUBLIC_RESOURCE_LIMITS.maxTotalBytes)} limit.`,
       'Reduce bundled resources or move large media to platform-managed assets.',
     ));
   }
@@ -5108,6 +5098,18 @@ function classifyPublicResource(relativePath: string): { kind: ComponentPublicRe
       return { kind: 'image', contentType: 'image/webp' };
     case '.gif':
       return { kind: 'image', contentType: 'image/gif' };
+    case '.avif':
+      return { kind: 'image', contentType: 'image/avif' };
+    case '.hdr':
+      return { kind: 'text', contentType: 'image/vnd.radiance' };
+    case '.exr':
+      return { kind: 'text', contentType: 'image/x-exr' };
+    case '.ktx2':
+      return { kind: 'text', contentType: 'image/ktx2' };
+    case '.bin':
+      return { kind: 'text', contentType: 'application/octet-stream' };
+    case '.wasm':
+      return { kind: 'text', contentType: 'application/wasm' };
     case '.svg':
       return { kind: 'image', contentType: 'image/svg+xml' };
     case '.mp3':
@@ -5122,6 +5124,12 @@ function classifyPublicResource(relativePath: string): { kind: ComponentPublicRe
       return { kind: 'video', contentType: 'video/mp4' };
     case '.webm':
       return { kind: 'video', contentType: 'video/webm' };
+    case '.mov':
+      return { kind: 'video', contentType: 'video/quicktime' };
+    case '.ttf':
+      return { kind: 'font', contentType: 'font/ttf' };
+    case '.otf':
+      return { kind: 'font', contentType: 'font/otf' };
     case '.woff':
       return { kind: 'font', contentType: 'font/woff' };
     case '.woff2':
@@ -5132,9 +5140,15 @@ function classifyPublicResource(relativePath: string): { kind: ComponentPublicRe
       return { kind: 'text', contentType: 'text/plain; charset=utf-8' };
     case '.csv':
       return { kind: 'text', contentType: 'text/csv; charset=utf-8' };
+    case '.md':
+      return { kind: 'text', contentType: 'text/markdown; charset=utf-8' };
     default:
       return undefined;
   }
+}
+
+function megabytes(bytes: number): string {
+  return `${Number((bytes / (1024 * 1024)).toFixed(2))} MB`;
 }
 
 function supportedPublicResourceExtensions(): string[] {

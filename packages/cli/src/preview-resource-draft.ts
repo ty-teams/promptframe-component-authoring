@@ -2,10 +2,10 @@ import { createHash } from 'node:crypto';
 import { closeSync, constants, fstatSync, fsyncSync, lstatSync, realpathSync, mkdirSync, openSync, readFileSync,
   readSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path';
-import { parsePromptFrameAssetReference, assertSelfContainedGlb,type ComponentResourceSlot } from '@promptframe/contracts';
+import { parsePromptFrameAssetReference, assertSelfContainedGlb, PROMPTFRAME_PUBLIC_RESOURCE_LIMITS, type ComponentResourceSlot } from '@promptframe/contracts';
 
 export const PREVIEW_RESOURCE_DRAFT_TTL_MS = 24 * 60 * 60 * 1000;
-export const PREVIEW_RESOURCE_FILE_BYTES = 16 * 1024 * 1024;
+export const PREVIEW_RESOURCE_FILE_BYTES = PROMPTFRAME_PUBLIC_RESOURCE_LIMITS.maxFileBytes;
 export interface PreviewResourceFile { path: string; dev: number; ino: number; size: number; mtimeMs: number; sha256: string; contentType: string;
   parent?:{path:string;dev:number;ino:number} }
 export interface PreviewResourceSelection { prop: string; reference?: string; sessionId?: string; file?: PreviewResourceFile; watch?: true }

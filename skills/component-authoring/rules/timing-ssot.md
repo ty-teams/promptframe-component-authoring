@@ -43,6 +43,6 @@ const visible = frame > 45;
 
 `runtime.deterministic.fps_hardcoded_timing` 是提醒，不阻断校验和上传。CLI 的 `validate --json` 与 `check --json` 报告同一规则；诊断提示读取实际 FPS、换算帧数并使用绝对帧位置。规则检查疑似硬编码的动画时间点，布局尺寸、数组长度和颜色常量沿原边界处理，不以是否导入某个 helper 判断组件质量。
 
-使用 `createPreviewCaseMatrix()` 的 `fpsPresets: [30, 60]` 比较 30fps / 60fps，并用 `durationScalePresets: [0.5, 2]` 检查时长压缩与保持。`src/preview-props.json` 仍受公开预览合同和 `manifest.designedDurationRange` 约束；默认预览最多30秒，本地60fps诊断不自动成为可上传的源码证据。
+使用 `createPreviewCaseMatrix()` 的 `fpsPresets: [30, 60]` 比较 30fps / 60fps，并用 `durationScalePresets: [0.5, 2]` 检查时长压缩与保持。`src/preview-props.json` 可以写 24、30 或 60 fps 和任意画布尺寸；预览会自动缩到 1280x720（竖屏 720x1280）以内，最多播 30 秒，正式导出不受影响。
 
 组件工程固定依赖版本，使用 CLI 的标准读取和校验检查 manifest、schema、预览及依赖。Kit 的字体、GLB准备、布局和预览入口保持各自公开合同。已有锁定组件沿其准确版本读取、预览和渲染，不因新的作者示例而替换历史依赖。

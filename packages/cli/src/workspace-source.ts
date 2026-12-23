@@ -96,7 +96,7 @@ export function capturedComponentSourceModule(root: string): {
 export function captureComponentWorkspaceSource(root: string, module: {
     id: string;
     path: string;
-}, budget = { maximumFiles: 2048, maximumBytes: 50 * 1024 * 1024 }): Array<{
+}, budget = { maximumFiles: 2048, maximumBytes: 160 * 1024 * 1024 }): Array<{
     name: string;
     data: Buffer;
 }> {

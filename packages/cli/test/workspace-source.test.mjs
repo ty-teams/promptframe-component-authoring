@@ -136,7 +136,7 @@ test('shared code stays subject to the original security checks; component-local
  }finally{await rm(root,{recursive:true,force:true});}
 });
 
-test('formal packaging retains its 50 MiB budget while shared dev capture keeps 16 MiB',async()=>{
+test('formal packaging takes large files while shared dev capture keeps 16 MiB',async()=>{
  const root=await mkdtemp(join(tmpdir(),'pf-shared-budget-'));
  try{const [a]=await fixture(root);await writeFile(join(root,a.path,'notes.txt'),Buffer.alloc(17*1024*1024,32));
   assert.throws(()=>captureDevelopmentModule(root,a),/development.contents.byte_limit/);
