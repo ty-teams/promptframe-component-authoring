@@ -1,7 +1,7 @@
 /** 平台入口：建世界，每帧把时间交给它，并给出镜头。换题材不用改。 */
 import type {CreateSpatial} from '@promptframe/component-kit/spatial-program';
 import type {ComponentProps} from './schema';
-import {createAir, createNoiseTexture} from './stage/air';
+import {createAir, createNoiseTexture, createSlopeTexture} from './stage/air';
 import {createFilm, FRONT_LAYER, FRONT_NAME} from './stage/film';
 import {pathFor} from './stage/timeline';
 import {world} from './world';
@@ -11,8 +11,9 @@ export const createHdrPass = createFilm(world);
 export const createSpatial = (({three, root}, initial) => {
   const {story} = world;
   const noise = createNoiseTexture(three, initial.seed);
+  const slope = createSlopeTexture(three, noise);
   const air = createAir(three, story.air);
-  const built = world.build({three, seed: initial.seed, words: {...story.words, ...initial.words}, air, noise});
+  const built = world.build({three, seed: initial.seed, words: {...story.words, ...initial.words}, air, noise, slope});
 
   // 光点放在单独的图层：主画面不画，等云和透镜合成之后由 film.ts 叠上去，否则会被盖住
   const front = new three.Group();
@@ -49,6 +50,7 @@ export const createSpatial = (({three, root}, initial) => {
     dispose() {
       built.dispose();
       noise.dispose();
+      slope.dispose();
       root.remove(...objects);
     },
   };

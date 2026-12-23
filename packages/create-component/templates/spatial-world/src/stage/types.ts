@@ -93,6 +93,8 @@ export type Stage = {
   air: Air;
   /** 四通道无缝噪声：r 大块、g 中块、b 细碎、a 柔和 */
   noise: THREE.Texture;
+  /** 噪声 g 通道的坡度，bumped 用它 */
+  slope: THREE.Texture;
 };
 
 /** 体积：云、烟、雾团。glsl 里要写 vec4 marchVolume(vec3 eye, vec3 ray, float stop, float jitter)，返回颜色和透过率 */

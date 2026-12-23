@@ -3,8 +3,8 @@
   "releaseId": "authoring-release-2026-12-23.1",
   "artifactTag": "authoring-candidate-2026-12-23.1",
   "registry": "https://registry.npmjs.org/",
-  "createdAt": "2026-12-23T04:08:00.100Z",
-  "expiresAt": "2026-12-27T04:08:00.100Z",
+  "createdAt": "2026-12-23T04:27:31.337Z",
+  "expiresAt": "2026-12-27T04:27:31.337Z",
   "packages": [
     {
       "name": "create-promptframe-component",
@@ -35,5 +35,5 @@
       "integrity": "sha512-TaOhOCBeNURQZmvG05L9L2BWKvlPzdm5tgZKqQ2wir6jZvpZVnSNQvOwnPQ7RaTC+EQGYmvp4aliDOeBnpf9+Q=="
     }
   ],
-  "intentDigest": "sha256:8d13b21dafda4d4189fe65be36774c637d2defd0c46daeb4f6bde0f4fe53036f"
+  "intentDigest": "sha256:62b8388bc01be3d003a246abde0b7b0183e04e000923271b6e6e73720c6af7a1"
 }

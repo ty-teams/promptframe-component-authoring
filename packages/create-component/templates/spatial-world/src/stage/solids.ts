@@ -14,10 +14,10 @@
  * 能读：vLocal（物体自己的坐标）、vSize（缩放）、vWorld、vPick（每个实例固定的四个随机数）、uTime、uNoise
  * 现成的两个函数，石头、金属、土都靠它们才不像塑料：
  *   vec4 g = noiseOn(vWorld*.4, n);                         // 从三个方向取噪声，侧面不会拉丝
- *   n = bumped(n, g.g*.2);                                  // 按高低起伏改法线。高度用世界单位，要连续变化，用 step、floor 会出虚线
+ *   n = bumped(n, vWorld*.4, .2);                           // 让 g.g 有真的起伏，坐标和上一行一致，.2 是最高和最低差多少
  */
 import type * as THREE from 'three';
-import {AIR_GLSL} from './air';
+import {AIR_GLSL, SLOPE_RANGE} from './air';
 import {seededRandom} from './maths';
 import type {Stage, V3} from './types';
 
@@ -57,7 +57,7 @@ void main(){
   gl_Position = projectionMatrix*viewMatrix*p;
 }`;
 
-export function createSolids({three, air, noise, seed}: Stage, input: {
+export function createSolids({three, air, noise, slope, seed}: Stage, input: {
   geometry: THREE.BufferGeometry;
   count?: number;
   color: V3;
@@ -77,29 +77,36 @@ export function createSolids({three, air, noise, seed}: Stage, input: {
   geometry.setAttribute('aPick', new three.InstancedBufferAttribute(
     new Float32Array(Array.from({length: count}, (_, i) => input.pick?.(i) ?? [random(), random(), random(), random()]).flat()), 4));
   const uniforms: Record<string, {value: unknown}> = {
-    ...air.uniforms, uNoise: {value: noise}, uColor: {value: new three.Vector3(...input.color)},
+    ...air.uniforms, uNoise: {value: noise}, uSlope: {value: slope}, uColor: {value: new three.Vector3(...input.color)},
     uRough: {value: input.roughness ?? 0.6}, uMetal: {value: input.metal ?? 0},
     uShadowMap: {value: null as THREE.Texture | null}, uShadowMatrix: {value: new three.Matrix4()}, uShadowOn: {value: new three.Vector2()},
     ...input.uniforms,
   };
   const shared = /* glsl */ `
     ${AIR_GLSL}
-    uniform sampler2D uNoise; uniform vec3 uColor; uniform float uRough; uniform float uMetal;
+    #define SLOPE_RANGE ${SLOPE_RANGE.toFixed(1)}
+    uniform sampler2D uNoise; uniform sampler2D uSlope; uniform vec3 uColor; uniform float uRough; uniform float uMetal;
     varying vec3 vWorld; varying vec3 vLocal; varying vec3 vNormalW; varying vec3 vSize; varying vec4 vPick;
+    vec3 sides(vec3 n){ vec3 w = max(pow(abs(n), vec3(4.)) - .02, 0.); return w/(w.x + w.y + w.z); }   // 几乎看不到的方向不取，省时间
+    float detail(vec3 p){ vec3 dx = dFdx(p), dy = dFdy(p); return .5*log2(max(dot(dx, dx), dot(dy, dy))*65536. + 1e-6); }   // 贴图边长 256
     vec4 noiseOn(vec3 p, vec3 n){
-      vec3 w = max(pow(abs(n), vec3(4.)) - .02, 0.); w /= w.x + w.y + w.z;
-      vec3 dx = dFdx(p), dy = dFdy(p);
-      float lod = .5*log2(max(dot(dx, dx), dot(dy, dy))*65536. + 1e-6);     // 贴图边长 256
-      vec4 sum = vec4(0.);                                                   // 几乎看不到的方向不取，省时间
+      vec3 w = sides(n); float lod = detail(p);
+      vec4 sum = vec4(0.);
       if (w.x > 0.) sum += textureLod(uNoise, p.yz, lod)*w.x;
       if (w.y > 0.) sum += textureLod(uNoise, p.zx, lod)*w.y;
       if (w.z > 0.) sum += textureLod(uNoise, p.xy, lod)*w.z;
       return sum;
     }
-    vec3 bumped(vec3 n, float height){
+    vec3 bumped(vec3 n, vec3 p, float height){
+      vec3 w = sides(n), up = vec3(0.); float lod = detail(p) + .7;
+      if (w.x > 0.) up.yz += (textureLod(uSlope, p.yz, lod).rg - .5)*w.x;
+      if (w.y > 0.) up.zx += (textureLod(uSlope, p.zx, lod).rg - .5)*w.y;
+      if (w.z > 0.) up.xy += (textureLod(uSlope, p.xy, lod).rg - .5)*w.z;
+      up *= height*SLOPE_RANGE;
       vec3 dx = dFdx(vWorld), dy = dFdy(vWorld), a = cross(dy, n), b = cross(n, dx);
       float det = dot(dx, a);
-      return normalize(abs(det)*n - sign(det)*(dFdx(height)*a + dFdy(height)*b));
+      vec3 tilt = (dot(up, dFdx(p))*a + dot(up, dFdy(p))*b)*sign(det)/(abs(det) + 1e-12);
+      return normalize(n - tilt*inversesqrt(1. + .5*dot(tilt, tilt)));       // 太陡的地方放缓，免得法线翻到背面
     }
     ${input.declare ?? ''}`;
   const start = /* glsl */ `

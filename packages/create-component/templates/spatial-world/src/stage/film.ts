@@ -12,7 +12,7 @@
 import type * as THREE from 'three';
 import type {CreateHdrPass} from '@promptframe/component-kit/spatial-program';
 import type {ComponentProps} from '../schema';
-import {AIR_GLSL, createAir, createNoiseTexture} from './air';
+import {AIR_GLSL, createAir, createNoiseTexture, createSlopeTexture} from './air';
 import {pathFor} from './timeline';
 import type {Path, World} from './types';
 
@@ -41,7 +41,8 @@ export const createFilm = (world: World<any>) => (({three, root}, initial) => {
   const GRADE = world.story.grade;
   const air = createAir(three, world.story.air);
   const noise = createNoiseTexture(three, initial.seed);
-  const extras: ReturnType<NonNullable<World['film']>> = world.film?.({three, seed: initial.seed, words: {...world.story.words, ...initial.words}, air, noise}) ?? {};
+  const slope = createSlopeTexture(three, noise);
+  const extras: ReturnType<NonNullable<World['film']>> = world.film?.({three, seed: initial.seed, words: {...world.story.words, ...initial.words}, air, noise, slope}) ?? {};
   const scene = new three.Scene();
   const flat = new three.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const quad = new three.Mesh(new three.PlaneGeometry(2, 2));
@@ -399,6 +400,7 @@ export const createFilm = (world: World<any>) => (({three, root}, initial) => {
     dispose() {
       for (const one of [...targets, ...materials]) one.dispose();
       noise.dispose();
+      slope.dispose();
       extras.volume?.dispose?.();
       quad.geometry.dispose();
     },

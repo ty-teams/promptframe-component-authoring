@@ -132,6 +132,33 @@ export function createNoiseTexture(three: Three, seed: number) {
   return texture;
 }
 
+/** 坡度贴图里 0 到 1 对应的坡度范围 */
+export const SLOPE_RANGE = 48;
+
+/** 噪声 g 通道往两个方向各有多陡。起伏的法线从这里取，画面才平滑；在屏幕上现算会出锯齿和颗粒 */
+export function createSlopeTexture(three: Three, noise: THREE.DataTexture) {
+  const size = noise.image.width;
+  const from = noise.image.data as Uint8Array;
+  const height = (x: number, y: number) => from[(((y + size) % size) * size + ((x + size) % size)) * 4 + 1]! / 255;
+  const pack = (rise: number) => Math.min(255, Math.max(0, ((rise * size) / 2 / SLOPE_RANGE + 0.5) * 255));
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const i = (y * size + x) * 4;
+      data[i] = pack(height(x + 1, y) - height(x - 1, y));
+      data[i + 1] = pack(height(x, y + 1) - height(x, y - 1));
+      data[i + 3] = 255;
+    }
+  }
+  const texture = new three.DataTexture(data, size, size, three.RGBAFormat);
+  texture.wrapS = texture.wrapT = three.RepeatWrapping;
+  texture.magFilter = three.LinearFilter;
+  texture.minFilter = three.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 /** 水波的法线图：几十道方向略散的正弦波叠出来，天然无缝 */
 export function createWaveTexture(three: Three, seed: number) {
   const size = 256;
