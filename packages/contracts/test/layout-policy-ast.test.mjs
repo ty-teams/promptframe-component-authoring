@@ -26,6 +26,8 @@ test('AST layout reads actual style references through imports and lexical shado
   assert.equal(result.accepted, true);
   assert.equal(result.diagnostics[0].severity, 'warning');
   assert.match(result.diagnostics[0].message, /src\/styles\.ts:2:\d+/);
+  assert.doesNotThrow(() => evaluate(`import { style } from './styles.JS';export default function Component(){return <div style={style}/>}`,
+    [{ path: 'src/styles.JS', sourceText: 'export const style = {};' }]));
 });
 
 test('a scaled sibling or hairline no longer masks an unscaled layout property', () => {

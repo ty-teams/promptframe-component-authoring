@@ -25,7 +25,8 @@ const normalize = (name: string, importer = '/') => {
     if (!part || part === '.') continue;
     if (part === '..') parts.pop(); else parts.push(part);
   }
-  return '/' + parts.join('/');
+  // The TypeScript compiler only accepts lowercase source extensions.
+  return '/' + parts.join('/').replace(/\.[cm]?[jt]sx?$/i, extension => extension.toLowerCase());
 };
 const noComments = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, match => match.replace(/[^\r\n]/g, ' '));
 

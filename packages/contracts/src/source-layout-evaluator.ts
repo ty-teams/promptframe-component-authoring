@@ -67,21 +67,24 @@ const typeOnly = (node: ts.Node): boolean => {
 /** The code files that end up in the component: everything its entries import.
  * Build scripts, tests and configuration nobody imports are not among them. */
 export function componentRuntimeSourcePaths(files: ReadonlyMap<string, string>, entries: readonly string[]): Set<string> {
-    const reached = new Set<string>(), pending = [...entries];
+    const reached = new Set<string>(), text = new Set<string>(), pending = [...entries];
     while (pending.length) {
         const file = pending.pop()!, source = files.get(file);
         if (source === undefined || reached.has(file) || !sourceCode.test(file))
             continue;
         reached.add(file);
         for (const request of componentSourceImportSpecifiers(file, source, true)) {
-            if (request.endsWith('?raw'))
-                continue; // Imported as text.
             const found = componentSourceRequestCandidates(file, request).find(name => files.has(name));
-            if (found)
+            if (!found)
+                continue;
+            // Code imported as text can still run, for example in a blob: Worker. Its own imports resolve nothing.
+            if (!request.endsWith('?raw'))
                 pending.push(found);
+            else if (sourceCode.test(found))
+                text.add(found);
         }
     }
-    return reached;
+    return new Set([...reached, ...text]);
 }
 const localText = /\.(?:[mc]?[jt]sx?|json|css|frag|glsl|txt|vert|wgsl)$/iu;
 const sourceCode = /\.[mc]?[jt]sx?$/iu;

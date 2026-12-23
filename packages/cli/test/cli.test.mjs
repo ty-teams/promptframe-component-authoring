@@ -3460,11 +3460,14 @@ test('code the component imports is checked; an author script it never imports i
     const pack = () => execFileAsync('node', [cliPath, 'package', componentDir, '--out', path.join(dir, 'component.zip'), '--json']);
     await pack();
     const index = path.join(componentDir, 'src/index.ts');
-    await writeFile(index, `${await readFile(index, 'utf8')}\nimport '../tools/plan.mjs';\n`);
-    await assert.rejects(pack(), (error) => {
-      assert.match(JSON.parse(error.stderr).diagnostic.code, /eval/);
-      return true;
-    });
+    const original = await readFile(index, 'utf8');
+    for (const line of ["import '../tools/plan.mjs';", "import code from '../tools/plan.mjs?raw'; void code;"]) {
+      await writeFile(index, `${original}\n${line}\n`);
+      await assert.rejects(pack(), (error) => {
+        assert.match(JSON.parse(error.stderr).diagnostic.code, /eval/, line);
+        return true;
+      });
+    }
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 

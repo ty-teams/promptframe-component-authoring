@@ -30,6 +30,7 @@ test('direct and qualified wall clock calls report the precise author location',
     '}',
   ].join('\n');
   const matches = matchComponentSourceSafety('src/helper.ts', source, rules);
+  assert.deepEqual(matchComponentSourceSafety('src/helper.TS', source, rules), matches);
   assert.deepEqual(matches, [
     {ruleId: 'component_standard.source.no_math_random', location: {line: 3, column: 3}},
     {ruleId: 'component_standard.source.no_date_now', location: {line: 4, column: 3}},

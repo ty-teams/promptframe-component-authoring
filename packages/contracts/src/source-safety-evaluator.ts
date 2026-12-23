@@ -104,7 +104,7 @@ function isTypeOnlyImport(declaration: ts.Declaration): boolean {
 
 function sourceClockLocations(file: string, source: string): Map<string, SourceLocation> {
   const locations = new Map<string, SourceLocation>();
-  const extension = file.match(/\.[mc]?[jt]sx?$/iu)?.[0];
+  const extension = file.match(/\.[mc]?[jt]sx?$/iu)?.[0].toLowerCase();
   if (!extension) return locations;
   const virtualPath = '/component-source' + extension;
   const parsed = ts.createSourceFile(virtualPath, source, ts.ScriptTarget.Latest, true);
