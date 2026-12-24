@@ -24,6 +24,9 @@ export const FRONT_NAME = 'front';
 /** 克制的底子：高光收得住，东西落得稳，颜色几乎不偏。用法 cinema({grade: {...studio, exposure: 1.2}, air}) */
 export const studio: Grade = {exposure: 1, bloom: 0.07, vignette: 0.16, grain: 0.008, saturation: 1, shutter: 0.4, contact: 0.8, rays: 0, tone: 0.3};
 
+/** 片子没写 lightAt 时用的光：侧上方一盏白灯，四周是中性灰 */
+const PLAIN_LIGHT: Light = {sun: [0.4, 0.8, 0.45], sunColor: [1, 1, 1], zenith: [0.3, 0.32, 0.35], horizon: [0.5, 0.5, 0.5], glow: [0, 0, 0], fog: 0};
+
 /** 体积在成片宽度的几分之一里算 */
 const VOLUME_SCALE = 1 / 3;
 
@@ -41,7 +44,7 @@ float distanceAt(vec2 uv, vec3 ray){
 float hash_(vec2 p){ return fract(52.9829189*fract(dot(p, vec2(.06711056, .00583715)))); }
 `;
 
-export const cinema = <P extends Path & {lightAt(t: number): Light}>(settings: {
+export const cinema = <P extends Path>(settings: {
   grade: Grade; air: AirSettings;
   extras?(stage: Stage): {volume?: Volume<P>; lens?: Lens<P>};
 }): Look<P> => world => (({three, root}, initial) => {
@@ -287,7 +290,7 @@ export const cinema = <P extends Path & {lightAt(t: number): Light}>(settings: {
       const lens = camera as THREE.PerspectiveCamera;
       const t = clock.worldFrame / clock.fps;
       const path = pathFor(world, clock.props.beats);
-      const light = path.lightAt(t);
+      const light = path.lightAt?.(t) ?? PLAIN_LIGHT;
       air.update(light, t);
       const draw = (material: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget) => {
         quad.material = material;
@@ -391,12 +394,14 @@ export const cinema = <P extends Path & {lightAt(t: number): Light}>(settings: {
         small = level;
       }
       sunPoint.set(...light.sun).multiplyScalar(lens.far * 0.5).add(view.uEye.value).project(lens);
-      const ahead = forward.dot(view.uForward.value) > 0 && sunPoint.z < 1 ? 1 : 0;
       const offScreen = Math.max(Math.abs(sunPoint.x), Math.abs(sunPoint.y));
+      // 太阳正好在镜头侧面（比如镜头平视、太阳在头顶）时投影没有解，算不在画面里，否则整幅会变黑
+      const ahead = Number.isFinite(offScreen) && forward.dot(view.uForward.value) > 0 && sunPoint.z < 1;
+      if (!ahead) sunPoint.set(0, 0, 0);
       resize(rays, downs[1]!.width, downs[1]!.height);
       raysPass.uniforms.uSource!.value = downs[1]!.texture;
       raysPass.uniforms.uSunAt!.value.set(sunPoint.x * 0.5 + 0.5, sunPoint.y * 0.5 + 0.5);
-      raysPass.uniforms.uStrength!.value = ahead * GRADE.rays * Math.max(0, 1 - Math.max(0, offScreen - 0.9) * 1.4);
+      raysPass.uniforms.uStrength!.value = ahead ? GRADE.rays * Math.max(0, 1 - Math.max(0, offScreen - 0.9) * 1.4) : 0;
       draw(raysPass, rays);
 
       // 6 调色

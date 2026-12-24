@@ -59,7 +59,7 @@ vec3 skyColor(vec3 d){
   vec3 c = mix(uZenith, uHorizon, exp(-up*4.2));
   c += uHorizon*.35*exp(-up*16.);
   // 太阳周围暖，背向太阳的天边偏冷
-  float around = .5 + .5*dot(normalize(d.xz + 1e-5), normalize(uSun.xz));
+  float around = .5 + .5*dot(normalize(d.xz + 1e-5), normalize(uSun.xz + 1e-5));
   c = mix(c*vec3(.72,.86,1.12), c, around);
   c += uGlow*(.34*pow(toSun, 5.)*exp(-up*3.) + .42*pow(toSun, 40.) + .6*pow(toSun, 420.));
   return c;
@@ -67,7 +67,7 @@ vec3 skyColor(vec3 d){
 /** 空气本身的颜色。俯视时不能把天边的太阳光晕照搬过来，否则地面上会竖着一道光柱 */
 vec3 airColor(vec3 d){
   float toSun = max(dot(d, uSun), 0.);
-  float around = .5 + .5*dot(normalize(d.xz + 1e-5), normalize(uSun.xz));
+  float around = .5 + .5*dot(normalize(d.xz + 1e-5), normalize(uSun.xz + 1e-5));
   vec3 c = mix(uZenith, uHorizon, .8);
   c = mix(c*vec3(.72,.86,1.12), c, around);
   return c + uGlow*(.3*pow(toSun, 5.) + .3*pow(toSun, 40.));
