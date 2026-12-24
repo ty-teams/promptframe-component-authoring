@@ -359,3 +359,7 @@ promptframe review-clip --video before-export.mp4 --from-frame 120 --frames 90 -
 ```
 
 `status --json` 和 `status --wait --json` 在同一构建可采用后均返回可直接写入作品的顶层 `componentRef`。获准的私用构建使用 `project_private`。取得 `marketplace` 引用需要服务确认该构建的公开版本已生效。公开待审时可继续查询原构建号。制品回执保留构建时的身份与摘要。
+
+### 三维画布里的时间
+
+组件用 `@react-three/fiber` 时，本地预览和 `review-clip --entry` 里的 `useFrame` 按作品时间走：`state.clock.elapsedTime` 是当前帧的秒数，`delta` 是离上次多了几秒，暂停和拖动时与画面一致。`frameloop="never"`（`@remotion/three` 的 `ThreeCanvas` 渲染时也是）由使用者自己给时间，动画请用 `useCurrentFrame`。本地预览需要 `vite.config.ts` 里有 `promptFramePreviewResources()`，新模板已带。

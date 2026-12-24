@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { createRequire } from 'node:module';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import type { Plugin, ViteDevServer } from 'vite';
 import { collectPromptFrameResourceReferences, assertSelfContainedGlb, PROMPTFRAME_PUBLIC_RESOURCE_LIMITS,
@@ -165,6 +166,21 @@ async function readBoundedResponse(response: Response, max: number): Promise<Buf
   } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
 }
 
+const FIBER = '@react-three/fiber', FRAME_CLOCK_FIBER = '\0promptframe-frame-clock-fiber';
+
+/** 把 @react-three/fiber 换成带作品时钟的壳，壳自己引用的仍是原包。 */
+function frameClockFiber() {
+  return {
+    name: 'promptframe-frame-clock-fiber',
+    resolveId(id: string, importer?: string) {
+      return id === FIBER && importer && importer !== FRAME_CLOCK_FIBER ? FRAME_CLOCK_FIBER : undefined;
+    },
+    load(id: string) {
+      return id === FRAME_CLOCK_FIBER ? readFileSync(new URL('./frame-clock-fiber.js', import.meta.url), 'utf8') : undefined;
+    },
+  };
+}
+
 /** A Vite development adapter only. The runtime component bundle never imports
  * this module, the credential reader, local paths, or platform clients. */
 export function promptFramePreviewResources(): Plugin {
@@ -251,11 +267,17 @@ export function promptFramePreviewResources(): Plugin {
       clearTimeout(timer); active--;
     }
   };
+  const fiber = frameClockFiber();
   return {
-    name: 'promptframe-preview-resources', apply: 'serve',
+    name: 'promptframe-preview-resources', apply: 'serve', enforce: 'pre',
+    config(config) {
+      try { createRequire(resolve(config.root ?? '.', 'package.json')).resolve(FIBER); } catch { return; }
+      // drei、@remotion/three 等包会先被 Vite 预打包，里面引用的 fiber 也要换。
+      return { optimizeDeps: { include: [FIBER], rolldownOptions: { plugins: [fiber] } } };
+    },
     configResolved(config) { root = realpathSync(resolve(config.root)); },
-    resolveId(id) { return id === virtual ? resolvedVirtual : undefined; },
-    load(id) { if (id !== resolvedVirtual) return; return localPreviewBrowserModule(prefix); },
+    resolveId(id, importer) { return id === virtual ? resolvedVirtual : fiber.resolveId(id, importer); },
+    load(id) { return id === resolvedVirtual ? localPreviewBrowserModule(prefix) : fiber.load(id); },
     configureServer(value) {
       server = value;
       const host = value.config.server.host;
