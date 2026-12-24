@@ -552,6 +552,10 @@ function validate(argv: string[]): void {
     return;
   }
   console.log(`validate passed: ${dir}`);
+  console.log(terminalHeading(
+    'Type checking was not run. To check types, run the project\'s type check (scaffolded components: npm run build, which runs tsc --noEmit).',
+    '未做类型检查。要检查类型，请运行项目里的类型检查命令（脚手架生成的组件是 npm run build，其中执行 tsc --noEmit）。',
+  ));
   printDiagnostics(diagnostics);
 }
 

@@ -116,6 +116,7 @@ test('layout/style output localizes real evaluator results and leaves source loc
     assert.match(fixed.repairHint, /父级槽/);
     const text = await exec(process.execPath, [cli, 'validate', component], {env: environment(dir, {LANG: 'zh_CN'})});
     assert.match(text.stdout, /component.layout.root_fixed_size: .*样式固定了最终宽高/);
+    assert.match(text.stdout, /未做类型检查.*npm run build/);
     const rows = [{...manifest, layout: undefined}, {...manifest, layout: {}}]
       .flatMap(value => evaluatePromptFrameLayoutPolicy({manifest: value}).diagnostics);
     for (const componentSourceText of [source, 'export default () => <div style={{width: "100vw"}}/>;', 'export default () => <div style={{']) {

@@ -176,6 +176,18 @@ test('audio scaffold installs the CLI that supports adoption without a visual pr
   }
 });
 
+test('create CLI rejects unknown --template values instead of using the default', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'promptframe-create-template-'));
+  const target = path.join(dir, 'component');
+  try {
+    await assert.rejects(execFileAsync('node', [cliPath, target, '--template', 'spatial-world']), /use --spatial-entry world/);
+    await assert.rejects(execFileAsync('node', [cliPath, target, '--template=nonsense']), /the only template is react-remotion/);
+    await assert.rejects(access(target));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('create CLI force overwrites template files in a non-empty target', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'promptframe-create-force-'));
   const target = path.join(dir, 'component-output');

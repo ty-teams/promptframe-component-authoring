@@ -34,6 +34,15 @@ if (hasFlag(argv, '--spatial-entry') && !spatialTemplate) {
   console.error(`create.spatial_entry_invalid: expected ${Object.keys(spatialTemplates).join(', ')}`);
   process.exit(1);
 }
+const templateFlag = argv.find((arg) => arg === '--template' || arg.startsWith('--template='));
+const templateName = templateFlag === '--template' ? valueAfter(argv, '--template') : templateFlag?.slice('--template='.length);
+if (templateFlag && templateName !== 'react-remotion') {
+  const entry = Object.entries(spatialTemplates).find(([key, template]) => key === templateName || template.name === templateName)?.[0];
+  console.error(entry
+    ? `create.template_invalid: ${templateName} is a spatial starter; use --spatial-entry ${entry}`
+    : `create.template_invalid: the only template is react-remotion (the default); for a spatial starter use --spatial-entry ${Object.keys(spatialTemplates).join('|')}`);
+  process.exit(1);
+}
 const motionTarget = valueAfter(argv, '--motion-target');
 if (hasFlag(argv, '--motion-target') && (spatialEntry !== 'motion' || (motionTarget !== 'object' && motionTarget !== 'camera'))) {
   console.error('create.motion_target_invalid: choose object or camera with --spatial-entry motion');
