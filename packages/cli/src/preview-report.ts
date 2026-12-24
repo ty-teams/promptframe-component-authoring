@@ -68,7 +68,8 @@ export function nearestPreviewFps(fps: number): number {
 }
 
 /** Only values that cannot be drawn fail. A larger canvas, a longer clip or
- * another frame rate is brought down when the preview is made. */
+ * another frame rate is brought down when the preview is made. Every problem is
+ * named in one failure; the diagnostic code is that of the first one. */
 export function assertPreviewEnvelope(
   preview: Record<string, unknown> | undefined,
   source: string,
@@ -79,22 +80,25 @@ export function assertPreviewEnvelope(
   const width = Number(preview.width);
   const height = Number(preview.height);
   const fps = Number(preview.fps);
+  const problems: Array<{ message: string; code: string }> = [];
 
   if (!Number.isInteger(durationFrames) || durationFrames <= 0) {
-    fail(`${source} durationFrames must be a positive integer.`, 'component_standard.preview.duration_frames.positive');
+    problems.push({ message: 'durationFrames must be a positive integer.', code: 'component_standard.preview.duration_frames.positive' });
   }
   if (!Number.isInteger(width) || width <= 0) {
-    fail(`${source} width must be a positive integer.`, 'component_standard.preview.width.positive');
+    problems.push({ message: 'width must be a positive integer.', code: 'component_standard.preview.width.positive' });
   }
   if (!Number.isInteger(height) || height <= 0) {
-    fail(`${source} height must be a positive integer.`, 'component_standard.preview.height.positive');
+    problems.push({ message: 'height must be a positive integer.', code: 'component_standard.preview.height.positive' });
   }
   if (!Number.isFinite(fps) || fps <= 0) {
-    fail(`${source} fps must be a positive number; use 24, 30 or 60.`, 'component_standard.preview.fps.allowed');
+    problems.push({ message: 'fps must be a positive number; use 24, 30 or 60.', code: 'component_standard.preview.fps.allowed' });
   }
   if (!asRecord(preview.props)) {
-    fail(`${source} must include a props object.`, 'component_standard.preview.props.object');
+    problems.push({ message: 'must include a props object.', code: 'component_standard.preview.props.object' });
   }
+  const [first] = problems;
+  if (first) fail(`${source} ${problems.map(({ message }) => message).join(' ')}`, first.code);
 }
 
 function collectLocalPreviewCases(
