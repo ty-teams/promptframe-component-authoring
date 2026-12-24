@@ -45,11 +45,13 @@ float hash_(vec2 p){ return fract(52.9829189*fract(dot(p, vec2(.06711056, .00583
 `;
 
 export const cinema = <P extends Path>(settings: {
-  grade: Grade; air: AirSettings;
+  grade: Grade;
+  /** 不写就用片子 world 里的 air；两边都没写，就是干净的空气 */
+  air?: AirSettings;
   extras?(stage: Stage): {volume?: Volume<P>; lens?: Lens<P>};
 }): Look<P> => world => (({three, root}, initial) => {
   const GRADE = settings.grade;
-  const air = createAir(three, settings.air);
+  const air = createAir(three, settings.air ?? world.air);
   const noise = createNoiseTexture(three, initial.seed);
   const slope = createSlopeTexture(three, noise);
   const extras: {volume?: Volume<P>; lens?: Lens<P>} = settings.extras?.({three, seed: initial.seed, words: {...world.story.words, ...initial.words}, air, noise, slope}) ?? {};

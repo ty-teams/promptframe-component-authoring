@@ -13,7 +13,7 @@ type Three = typeof THREE;
 export type Air = ReturnType<typeof createAir>;
 
 /** 一组共享的 uniform。多个材质引用同一份对象，每帧只更新一次。 */
-export function createAir(three: Three, settings: AirSettings) {
+export function createAir(three: Three, settings: AirSettings = {haze: 0, veil: 0, disc: 0, stars: 0}) {
   const uniforms = {
     uSun: {value: new three.Vector3()},
     uSunColor: {value: new three.Vector3()},

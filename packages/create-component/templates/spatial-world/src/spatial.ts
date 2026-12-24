@@ -12,7 +12,7 @@ export const createSpatial = (({three, root}, initial) => {
   const {story} = world;
   const noise = createNoiseTexture(three, initial.seed);
   const slope = createSlopeTexture(three, noise);
-  const air = createAir(three, world.air ?? {haze: 0, veil: 0, disc: 0, stars: 0});
+  const air = createAir(three, world.air);
   const built = world.build({three, seed: initial.seed, words: {...story.words, ...initial.words}, air, noise, slope});
 
   // 光点放在单独的图层：主画面不画，等云和透镜合成之后由成像叠上去，否则会被盖住
