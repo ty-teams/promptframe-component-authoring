@@ -315,6 +315,8 @@ promptframe shot . --frames 0,60,120 --url '<预览地址>'
 
 命令用本机已装的 Chrome 或 Edge 在后台打开作品，把目录里的组件换成当前源码，按作品尺寸逐帧存成 PNG，并打印路径。默认存在 `<目录>/.promptframe/shots/`，可用 `--out` 改。可以同时给几个组件目录；一个都不给时，画作品里已构建的版本。浏览器配置是临时新建的，结束时删除，不读取你平时用的浏览器。装在别处的 Chromium 用环境变量 `PROMPTFRAME_CHROMIUM_EXECUTABLE` 指定。
 
+If neither Chrome nor Edge is installed, the command prints one install command for a headless browser; it needs no administrator rights.
+
 ## 素材引用槽与本地私有预览
 
 在 schema 中用 `promptFrameResourceSchema` 声明素材参数，在组件中用 `promptFrameResource` 消费。参数保存 public 路径或 `asset-proxy://` 引用；组件不读取凭据，也不调用平台解析接口。
