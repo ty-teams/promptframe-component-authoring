@@ -303,6 +303,18 @@ CLI 输出当前用户可读的 `connectionFile` 路径。用这个路径、`pag
 
 上传组件后，用准确的正式 `componentRef` 替换作品节点引用并移除该节点的 `componentSource`。仅上传成功不会自动改变作品的选源。确认作品已使用正式引用且不再需要本地预览后，可执行 `promptframe dev stop .`。
 
+## 在本机给作品拍图
+
+组件构建过一次、作品节点上有 `componentRef` 之后，改代码不用再构建就能看它在作品里的样子：
+
+```bash
+promptframe shot . --frames 0,60,120 --url '<预览地址>'
+```
+
+预览地址由已授权的 Agent 调用 `studio_preview(action="shot_link")` 取得，只能看这一部作品，5 分钟内有效。地址里带凭证，要用单引号括住，不要发给别人。
+
+命令用本机已装的 Chrome 或 Edge 在后台打开作品，把目录里的组件换成当前源码，按作品尺寸逐帧存成 PNG，并打印路径。默认存在 `<目录>/.promptframe/shots/`，可用 `--out` 改。可以同时给几个组件目录；一个都不给时，画作品里已构建的版本。浏览器配置是临时新建的，结束时删除，不读取你平时用的浏览器。装在别处的 Chromium 用环境变量 `PROMPTFRAME_CHROMIUM_EXECUTABLE` 指定。
+
 ## 素材引用槽与本地私有预览
 
 在 schema 中用 `promptFrameResourceSchema` 声明素材参数，在组件中用 `promptFrameResource` 消费。参数保存 public 路径或 `asset-proxy://` 引用；组件不读取凭据，也不调用平台解析接口。

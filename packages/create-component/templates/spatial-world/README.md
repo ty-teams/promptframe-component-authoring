@@ -136,7 +136,7 @@ npx promptframe validate . && npx promptframe check .       # 实时看用 npx p
 3. 停下来那一帧：字清楚吗？字后面干净吗？
 4. 整片缩成一张小图：像你写下的样子吗？先改最弱的一格。
 
-用 1280x720 看，常见的毛病：
+常见的毛病：
 
 - 发灰没层次：`zenith`、`horizon` 压暗，`sunColor` 加亮，`haze` 减小。
 - 像塑料：`surface` 里加深浅和起伏。像浮着：给它影子。小东西成百上千时，每个不超过三百个三角面。
@@ -145,9 +145,15 @@ npx promptframe validate . && npx promptframe check .       # 实时看用 npx p
 
 1. 上传 `dist/sound.wav`；构建一次组件，把返回的 `componentRef` 存成 `ref.json`。
 2. 再跑 `plan.mjs`，末尾加 `--component ref.json --audio <声音的地址>`，把 `dist/spec.json` 整个交给 `set_spec`。
-3. **接下来反复改，不用再构建**：用 `open_live_preview` 挂上这个目录，把 `componentSource` 写进节点，`componentRef` 留着。改完代码直接用 `render_contact_sheet` 看图：用户共享了 Studio 页面，`source` 填 `studio_preview` 最快；没共享就填 `server`，画的也是最新源码。没拿到图，就别说看过效果。
-4. 改到满意再构建一次，换上新的 `componentRef`，去掉 `componentSource`。
-5. 最后按 `plan.mjs` 列出的场景和 `startOffsetFrames` 绑定旁白：整份重交 `spec.json` 会冲掉旁白和 `componentSource`，要重新放。
+3. **接下来反复改，不用再构建，`componentRef` 留着**。改完代码就在本机拍图看：
+
+   ```bash
+   npx promptframe shot . --frames 0,60,120 --url '<预览地址>'    # 地址用 studio_preview 的 shot_link 取，5 分钟内有效
+   ```
+
+   它用本机的 Chrome 或 Edge 在后台画，不用打开 Studio；画的是这个目录的最新源码，图存在 `.promptframe/shots/`。平台内置导演不用这条命令，照自己的工具说明看图。没拿到图，就别说看过效果。
+4. 改到满意再构建一次，换上新的 `componentRef`；写过 `componentSource` 就去掉。
+5. 最后按 `plan.mjs` 列出的场景和 `startOffsetFrames` 绑定旁白：整份重交 `spec.json` 会冲掉旁白和写过的 `componentSource`，要重新放。
 6. 真实语音比预估的长，就填回 `narration[].seconds` 再跑一次。定稿时画面尺寸改成 1920x1080。
 
 场景之间不写 `transition`。只改字或时长，改作品里组件的 `props.words`、`props.beats`，不用重新构建。

@@ -282,12 +282,12 @@ async function run(name: string, argv: string[]): Promise<void> {
   const valueOptions = new Set([
     '--account', '--reference-id', '--allowed-upload-target', '--asset-ref', '--auth-permissions', '--auth-roles',
     '--component-id', '--component-path', '--config', '--cursor', '--description',
-    '--display-name', '--endpoint', '--expected-identity', '--expires-at', '--file', '--host', '--id',
+    '--display-name', '--endpoint', '--expected-identity', '--expires-at', '--file', '--frames', '--host', '--id',
     '--idle-timeout', '--level', '--limit', '--name', '--out', '--page-size',
     '--poll-interval-seconds', '--port', '--project-context', '--project-id',
     '--project-namespace', '--prop', '--provider', '--provider-kind', '--provider-name',
     '--reason', '--release-notes', '--scope', '--session-id', '--status', '--studio-origin', '--studio-slot', '--target',
-    '--request-id', '--source-sha256', '--zip',
+    '--request-id', '--source-sha256', '--url', '--zip',
     '--tenant-id', '--timeout-seconds', '--token', '--token-id', '--upload-target',
     '--user-id', '--version-notes', '--workspace-component', '--workspace-config', '--workspace-source-receipt',
   ]);
@@ -376,6 +376,9 @@ async function run(name: string, argv: string[]): Promise<void> {
       break;
     case 'dev':
       await dev(argv);
+      break;
+    case 'shot':
+      await shot(argv);
       break;
     case 'login':
       await login(argv);
@@ -936,6 +939,18 @@ async function dev(argv: string[]): Promise<void> {
   if (hasFlag(argv, '--dry-run')) return;
 
   await runDevServer(dir, devCommand);
+}
+
+async function shot(argv: string[]): Promise<void> {
+  const directories = positionalArgs(argv).map(path => resolve(path));
+  const frames = (valueAfter(argv, '--frames') ?? '').split(',').map(value => /^\d+$/.test(value.trim()) ? Number(value) : NaN);
+  if (frames.some(Number.isNaN)) fail('Name the frames to capture, for example --frames 0,60,120.', 'shot.frames_invalid', 2);
+  const targets = directories.flatMap(root => existsSync(workspaceConfigPath(root))
+    ? readWorkspaceConfig(root).components.map(({id, path}) => ({root, module: {id, path}}))
+    : [{root, module: {id: validateComponentDirectory(root).id, path: '.'}}]);
+  const {takeShots} = await import('./shot.js');
+  printJson({command: 'shot', ...await takeShots({url: requiredValue(argv, '--url'), frames, targets,
+    out: resolve(valueAfter(argv, '--out') ?? join(directories[0] ?? '.', '.promptframe/shots'))})});
 }
 
 async function resourceCommand(argv: string[]): Promise<void> {
@@ -2523,6 +2538,7 @@ const POSITIONAL_VALUE_FLAGS = new Set([
   '--display-name',
   '--endpoint',
   '--expires-at',
+  '--frames',
   '--host',
   '--studio-origin',
   '--idle-timeout',
@@ -2547,6 +2563,7 @@ const POSITIONAL_VALUE_FLAGS = new Set([
   '--timeout-seconds',
   '--token',
   '--upload-target',
+  '--url',
   '--user-id',
   '--version-notes',
   '--workspace-config',
@@ -5707,6 +5724,8 @@ Commands:
     --replace                       Normally close this workspace's existing instance, then start
   dev stop [dir]                    Normally close this workspace's instance
   dev status [dir]                  List live Studio development instances without credentials
+  shot [dir...] --url <address> --frames 0,60,120   Save frames of a work as PNG files, drawing the components in dir from their current source
+    --out <dir>                     Where to save (default <dir>/.promptframe/shots); the address comes from studio_preview, action shot_link
   package <dir> --out <zip>        Validate and package a component source zip
   upload <dir|zip>                 Upload component source package to PromptFrame
     --workspace-source-receipt <file>  Preserve workspace identity from the matching package JSON when uploading a ZIP
