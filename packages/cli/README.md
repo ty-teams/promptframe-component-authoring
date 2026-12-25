@@ -311,7 +311,7 @@ CLI 输出当前用户可读的 `connectionFile` 路径。用这个路径、`pag
 promptframe shot . --frames 0,60,120 --url '<预览地址>'
 ```
 
-预览地址由已授权的 Agent 调用 `studio_preview(action="shot_link")` 取得，只能看这一部作品，5 分钟内有效。地址里带凭证，要用单引号括住，不要发给别人。
+预览地址由已授权的 Agent 调用 `studio_preview(action="shot_link")` 取得，只能看这一部作品，一小时内有效，过期就再取一次。地址里带凭证，要用单引号括住，不要发给别人。
 
 命令用本机已装的 Chrome 或 Edge 在后台打开作品，把目录里的组件换成当前源码，按作品尺寸逐帧存成 PNG，并打印路径。默认存在 `<目录>/.promptframe/shots/`，可用 `--out` 改。可以同时给几个组件目录；一个都不给时，画作品里已构建的版本。浏览器配置是临时新建的，结束时删除，不读取你平时用的浏览器。装在别处的 Chromium 用环境变量 `PROMPTFRAME_CHROMIUM_EXECUTABLE` 指定。
 

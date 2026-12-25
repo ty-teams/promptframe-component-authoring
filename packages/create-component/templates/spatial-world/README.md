@@ -148,7 +148,7 @@ npx promptframe validate . && npx promptframe check .       # 实时看用 npx p
 3. **接下来反复改，不用再构建，`componentRef` 留着**。改完代码就在本机拍图看：
 
    ```bash
-   npx promptframe shot . --frames 0,60,120 --url '<预览地址>'    # 地址用 studio_preview 的 shot_link 取，5 分钟内有效
+   npx promptframe shot . --frames 0,60,120 --url '<预览地址>'    # 地址用 studio_preview 的 shot_link 取，一小时内有效
    ```
 
    它用本机的 Chrome 或 Edge 在后台画，不用打开 Studio；画的是这个目录的最新源码，图存在 `.promptframe/shots/`。平台内置导演不用这条命令，照自己的工具说明看图。没拿到图，就别说看过效果。
