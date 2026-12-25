@@ -73,7 +73,9 @@ function groupEmpty(group:number):boolean|null{
   try{let entry;while((entry=directory.readSync())){if(!/^\d+$/u.test(entry.name))continue;if(++scanned>8192)return null;
     try{const fields=readFileSync('/proc/'+entry.name+'/stat','utf8').split(') ').at(-1)!.split(' ');
       if(Number(fields[2])===group&&!['Z','X'].includes(fields[0]!))return false;
-    }catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')return null;}
+    }catch(error){
+      // A process may exit between open and read; procfs then reports ESRCH.
+      if(!['ENOENT','ESRCH'].includes((error as NodeJS.ErrnoException).code??''))return null;}
   }return true;}finally{directory.closeSync();}
 }
 function retired(value:RecordValue){

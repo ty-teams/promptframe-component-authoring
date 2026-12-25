@@ -12,10 +12,12 @@ test('a different process cannot reap a joined root before its live creator rele
   skip:process.platform!=='linux',timeout:10_000,
 },async()=>{
   const parent=await mkdtemp(join(tmpdir(),'pf-own-temp-live-joined-'));
-  const child=fork(fixture,[parent,'joined'],{env:{NO_COLOR:'1'},stdio:['ignore','ignore','ignore','ipc']});
+  const child=fork(fixture,[parent,'joined'],{env:{NO_COLOR:'1'},stdio:['ignore','ignore','pipe','ipc']});
+  let stderr='';child.stderr.on('data',chunk=>{stderr+=chunk;});
   const closed=new Promise(resolve=>child.once('close',(code,signal)=>resolve({code,signal})));
   try{
-    const value=await new Promise((resolve,reject)=>{child.once('message',resolve);child.once('error',reject);});
+    const value=await new Promise((resolve,reject)=>{child.once('message',resolve);child.once('error',reject);
+      child.once('close',(code,signal)=>reject(Error(`producer exited before it was ready: ${code??signal} ${stderr.slice(0,2000)}`)));});
     const record=JSON.parse(await readFile(join(dirname(value.directory),'.promptframe-temporary.json'),'utf8'));
     assert.equal(record.phase,'joined');assert.equal(record.creator.pid,child.pid);
     const observed=await cleanupDevelopmentTemporaries(parent);
