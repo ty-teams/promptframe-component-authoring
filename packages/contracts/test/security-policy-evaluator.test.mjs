@@ -61,6 +61,16 @@ test('AST evaluator detects red-team browser exfiltration and DOM escape vectors
   assert.ok(ruleIds.includes('dom.dangerous_html'));
 });
 
+test('delayRender is only reported while continueRender or cancelRender is missing', () => {
+  const waiting = body => `
+    import {cancelRender, continueRender, delayRender} from 'remotion';
+    export function load(read) { const handle = delayRender(); read().then(${body}); }
+  `;
+  assert.ok(!ruleIdsFor(waiting('() => continueRender(handle), cancelRender')).includes('remotion.delay_render'));
+  assert.ok(ruleIdsFor(waiting('() => continueRender(handle)')).includes('remotion.delay_render'));
+  assert.ok(ruleIdsFor(waiting('undefined, cancelRender')).includes('remotion.delay_render'));
+});
+
 test('AST evaluator detects dynamic import and string timers', () => {
   const source = `
     import(userSuppliedModule);

@@ -44,7 +44,7 @@ export async function createLocalHost(canvas: HTMLCanvasElement | undefined, wid
   };
   const texture = async (slot: string) => {
     const file = slotsOf(film.pictures)[slot] ?? await unavailable(slot);
-    const image = new Image();
+    const image = document.createElement('img');
     image.src = fileOf(file);
     try {
       await image.decode();

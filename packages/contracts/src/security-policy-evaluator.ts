@@ -110,9 +110,12 @@ function evaluateAstSource(
 
   collectLocalDeclarations(sourceFile, localDeclarations);
   collectAliases(sourceFile, localDeclarations, aliases);
+  const settlesRender = usesName(sourceFile, 'continueRender') && usesName(sourceFile, 'cancelRender');
 
   const visit = (node: ts.Node): void => {
     for (const rule of rules) {
+      // The reminder is about a frame left waiting; a file that both continues and cancels has handled it.
+      if (settlesRender && rule.id === 'remotion.delay_render') continue;
       const match = matchAstRule(rule, node, sourceFile, localDeclarations, aliases);
       if (!match || LOAD_RULE_IDS.has(rule.id) && loadsPackageFile(match.node)) continue;
       findings.push(buildFinding({
@@ -132,7 +135,13 @@ function evaluateAstSource(
   return findings;
 }
 
-const LOAD_RULE_IDS = new Set(['network.raw_fetch', 'code.dynamic_import']);
+/** Whether the code calls or passes `name` anywhere; importing it alone does not count. */
+function usesName(node: ts.Node, name: string): boolean {
+  if (ts.isImportDeclaration(node)) return false;
+  return (ts.isIdentifier(node) && node.text === name) || (ts.forEachChild(node, child => usesName(child, name) || undefined) ?? false);
+}
+
+const LOAD_RULE_IDS =new Set(['network.raw_fetch', 'code.dynamic_import']);
 
 /** `fetch('./data.json')`, `fetch(staticFile('a.json'))` and `import('./scene')` only read files that ship with the component. */
 function loadsPackageFile(node: ts.Node): boolean {
