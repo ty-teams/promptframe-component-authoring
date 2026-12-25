@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -154,6 +154,16 @@ test('spatial entries use role-specific templates in standalone and multi-entry 
     assert.equal(filmManifest.spatialEntry.scope, 'world');
     assert.equal(filmManifest.dependencies.three, '0.184.0');
     assert.equal(JSON.parse(await readFile(path.join(film, '.promptframe/scaffold.json'), 'utf8')).templateName, 'spatial-world');
+    // The one-page reference must keep naming real stage exports and their real options.
+    const stage = await Promise.all((await readdir(path.join(film, 'src/stage'))).map(file => readFile(path.join(film, 'src/stage', file), 'utf8')));
+    const reference = await readFile(path.join(film, 'STAGE.md'), 'utf8');
+    const signatures = [...reference.matchAll(/`(\w+)(\([^`]*\)(?: → \{[^`]*\})?)`(?=[：、。]| `)/g)].filter(([, name]) => /^create|^cinema$/.test(name));
+    assert.ok(signatures.length >= 12);
+    for (const [, name, shape] of signatures) {
+      const source = stage.find(text => new RegExp(`export (?:function|const) ${name}\\b`).test(text));
+      assert.ok(source, `STAGE.md names ${name}, which src/stage does not export`);
+      for (const [word] of shape.matchAll(/[A-Za-z]\w*/g)) assert.match(source, new RegExp(`\\b${word}\\b`, 'i'), `STAGE.md: ${name} has no ${word}`);
+    }
   } finally {
     await rm(dir, {recursive: true, force: true});
   }
