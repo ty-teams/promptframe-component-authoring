@@ -143,11 +143,12 @@ npx promptframe validate . && npx promptframe check .       # 实时看用 npx p
 
 ## 放进作品
 
-1. 上传 `dist/sound.wav`；构建组件，把返回的 `componentRef` 存成 `ref.json`。
+1. 上传 `dist/sound.wav`；构建一次组件，把返回的 `componentRef` 存成 `ref.json`。
 2. 再跑 `plan.mjs`，末尾加 `--component ref.json --audio <声音的地址>`，把 `dist/spec.json` 整个交给 `set_spec`。
-3. 看图改到满意，最后才按 `plan.mjs` 列出的场景和 `startOffsetFrames` 绑定旁白：整份重交 `spec.json` 会冲掉旁白，要再绑一次。
-4. 真实语音比预估的长，就填回 `narration[].seconds` 再跑一次。
-5. 定稿时画面尺寸改成 1920x1080。
+3. **接下来反复改，不用再构建**：用 `open_live_preview` 挂上这个目录，把 `componentSource` 写进节点，`componentRef` 留着。改完代码直接用 `render_contact_sheet` 看图：用户共享了 Studio 页面，`source` 填 `studio_preview` 最快；没共享就填 `server`，画的也是最新源码。没拿到图，就别说看过效果。
+4. 改到满意再构建一次，换上新的 `componentRef`，去掉 `componentSource`。
+5. 最后按 `plan.mjs` 列出的场景和 `startOffsetFrames` 绑定旁白：整份重交 `spec.json` 会冲掉旁白和 `componentSource`，要重新放。
+6. 真实语音比预估的长，就填回 `narration[].seconds` 再跑一次。定稿时画面尺寸改成 1920x1080。
 
 场景之间不写 `transition`。只改字或时长，改作品里组件的 `props.words`、`props.beats`，不用重新构建。
 
