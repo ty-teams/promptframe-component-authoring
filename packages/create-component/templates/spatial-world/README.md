@@ -39,6 +39,8 @@ promptframe validate . && promptframe check .
 - `src/samples/cannae`《坎尼》36 秒：讲一场合围的位置和次序，所以是一张旧地图、一盒木块、一盏灯。镜头锁死，靠硬切换角度，木块走一步停一步。
 - `src/samples/average`《平均数》30 秒：讲一个数字怎么骗过人，所以是大字、留白和一百根柱子。它是有意做平面的例外：数字要停下来读，平着才不会看错；要让人感到差距时，才转成立体。
 
+换场的做法另有四个几秒钟的小样例，在 `src/samples/transitions`，那里的 README 说明每种什么题材适合、怎么改。
+
 每部的 `story.ts` 开头写了它为什么长这样。想看哪部，把 `src/world.ts` 里那行路径换成它，再跑 `plan.mjs`。没被 `src/world.ts` 用到的样片不会打进组件，不看了可以整个删掉。
 
 ## 文件在哪里

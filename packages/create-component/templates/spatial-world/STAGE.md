@@ -49,6 +49,10 @@ export const world: World = {
 - `createWater(stage, {deep, shallow, shape, ripple, paint, declare, uniforms}) → {mesh, uniforms, setSize, dispose}`：水面，y = 0。`shape: 'open = 0.;'` 是静水，不写就是海。
 - `createSky(three, noise, air)`：天空和背景，传 `stage.noise, stage.air`。没有它，背景是黑的。
 - `createPoints(stage, {count, color, size, place, drift, stagger}) → {points, update, dispose}`：光点从一处走到另一处，`place: (i, random) => ({from, to})`。`points` 放进 `front`；每帧 `update({travel, alpha, height})`。
+- `createPicture(stage, {haze, veil, disc, stars}) → {mesh, texture, stage, add, shoot, resize, dispose}`：把另一组东西用另一台镜头拍成会动的贴图，做屏幕、窗外和转场。里面的东西用返回的 `stage` 建，`add(...mesh)` 放进去，每帧 `shoot(机位, 光, t)`，`resize` 要接上；自己的材质读 `texture`。
+- `createCover(stage, {uniforms, declare, glsl}) → {mesh, dispose}`：盖满画面的一层，在 glsl 里按 `vUv` 给 `color` 赋值，透明处露出世界。
+
+转场怎么做，看 `src/samples/transitions/README.md`。
 
 地面和水面的 `setSize` 必须接到 `resize`，否则倒影是糊的。两者各要把世界多画一遍，通常只用一个。
 
