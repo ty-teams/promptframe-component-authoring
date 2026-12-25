@@ -178,7 +178,7 @@ test('audio scaffold installs the CLI that supports adoption without a visual pr
     const packageJson = JSON.parse(await readFile(path.join(target, 'package.json'), 'utf8'));
     const scaffold = JSON.parse(await readFile(path.join(target, '.promptframe/scaffold.json'), 'utf8'));
     assert.equal(manifest.spatialEntry.kind, 'audio');
-    assert.equal(packageJson.devDependencies['@promptframe/cli'], '0.1.125');
+    assert.equal(packageJson.devDependencies['@promptframe/cli'], '0.1.126');
     assert.equal(scaffold.templateName, 'audio');
     assert.equal(scaffold.templateDigest, PROMPTFRAME_AUTHORING_STANDARD_RELEASE.scaffoldTemplates.find(row => row.name === 'audio').digest);
   } finally {
