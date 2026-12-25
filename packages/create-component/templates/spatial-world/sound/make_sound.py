@@ -195,6 +195,7 @@ HITS = {
     'drum': lambda t, g: (tone(t, 1.3, 58, 0.62 * g, attack=0.006, bend=-0.22, send=0.35, shape=6), tone(t, 0.5, 101, 0.16 * g, attack=0.004, bend=-0.2, send=0.3, shape=7), burst(t, 0.12, 0.2 * g, 0.12, decay=26, send=0.3)),
     'paper': paper,
     'pluck': lambda t, g, note=220.0: (tone(t, 1.5, note, 0.26 * g, attack=0.003, send=0.22, shape=6.5), tone(t, 0.3, note * 3.93, 0.07 * g, attack=0.001, send=0.2, shape=7), burst(t, 0.03, 0.1 * g, 0.5, attack=0.0005, decay=120, send=0.1)),
+    'tine': lambda t, g, note=880.0: (tone(t, 2.4, note, 0.22 * g, attack=0.002, send=0.35, shape=5.5), tone(t, 0.45, note * 6.27, 0.05 * g, attack=0.001, send=0.3, shape=6), burst(t, 0.012, 0.05 * g, 0.6, attack=0.0005, decay=260, send=0.05)),  # 一头固定的钢片：八音盒、拇指琴
     'whoosh': lambda t, g: burst(t - 0.35, 1.3, 0.5 * g, 0.16, attack=0.4, decay=2.6),
 }
 for hit in SOUND['hits']:

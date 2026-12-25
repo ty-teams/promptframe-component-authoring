@@ -37,6 +37,6 @@ const unwound = (m: number) => (m < RUN_OUT ? m : RUN_OUT - LAST * Math.log(1 - 
 export const hits = (beat: string, first: number): Sound['hits'] => [0, 1].flatMap(turn => notes.flatMap(note => {
   const m = note.time + turn * TURN;
   return m < RUN_OUT + LAST * 0.98
-    ? [{kind: 'pluck' as const, at: [beat, unwound(m) / first] as const, gain: note.lead ? 0.62 : 0.26, note: 440 * 2 ** ((TEETH[note.tooth]! + 12 - 69) / 12)}]
+    ? [{kind: 'tine' as const, at: [beat, unwound(m) / first] as const, gain: note.lead ? 0.8 : 0.34, note: 440 * 2 ** ((TEETH[note.tooth]! + 12 - 69) / 12)}]
     : [];
 })).sort((a, b) => a.at[1] - b.at[1]);
