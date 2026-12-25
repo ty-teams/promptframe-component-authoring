@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { chromium, type Browser, type Page } from 'playwright-core';
 import { PromptFrameCliError } from './cli-error.js';
 import { buildDevelopmentContents } from './development-build.js';
@@ -65,6 +66,11 @@ function previewUrl(value: string): string {
     'shot.url_invalid', 2, NEW_LINK);
 }
 
+/** The installer that came with this command, so the browser it downloads is the one `{}` below looks for. */
+function browserInstaller(): string {
+  return join(dirname(createRequire(import.meta.url).resolve('playwright-core/package.json')), 'cli.js');
+}
+
 /** Everything temporary goes into one directory that is removed when this process ends, also after an error or
  * Ctrl-C: Playwright leaves empty directories behind when a browser is missing. The user's own browser is never touched. */
 async function openBrowser(): Promise<Browser> {
@@ -74,7 +80,7 @@ async function openBrowser(): Promise<Browser> {
   process.env.TMPDIR = process.env.TEMP = process.env.TMP = temporary;
   const executablePath = env.PROMPTFRAME_CHROMIUM_EXECUTABLE;
   let reason = '';
-  for (const choice of executablePath ? [{ executablePath }] : [{ channel: 'chrome' }, { channel: 'msedge' }]) {
+  for (const choice of executablePath ? [{ executablePath }] : [{ channel: 'chrome' }, { channel: 'msedge' }, {}]) {
     try { return await chromium.launch({ ...choice, env, headless: true, chromiumSandbox: true, timeout: 20_000 }); }
     catch (error) {
       const text = String(error);
@@ -85,7 +91,7 @@ async function openBrowser(): Promise<Browser> {
   if (reason) throw new PromptFrameCliError(`The browser was found but did not start: ${reason}`, 'shot.browser_failed');
   throw new PromptFrameCliError(executablePath ? 'PROMPTFRAME_CHROMIUM_EXECUTABLE points at a file that does not exist.'
     : 'No Chrome or Edge was found on this computer.', 'shot.browser_missing', 1,
-    'Install Chrome or Edge, or point PROMPTFRAME_CHROMIUM_EXECUTABLE at an installed Chromium.');
+    `Run this once, it needs no administrator rights, then try again: node "${browserInstaller()}" install --only-shell chromium`);
 }
 
 async function openWork(page: Page, url: string, failures: string[]): Promise<Work> {

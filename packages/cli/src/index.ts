@@ -2956,7 +2956,9 @@ function saveLoginCredential(argv: string[], endpoint: string, credential: Recor
   for (let attempt = 0; attempt < 3; attempt++) {
     const original = lstatSync(file, {throwIfNoEntry: false});
     const current = readCliConfiguration(file);
-    const previousId = readAccountIdentity(current.accountIdentity), previous = asRecord(current.credential);
+    const previousId = readAccountIdentity(current.accountIdentity);
+    // Later commands read this file. An expired login that never recorded its account protects nobody, so replace it.
+    const previous = !previousId && isExpiredCredential(current.credential) ? undefined : asRecord(current.credential);
     if ((previousId && (!id || !sameIdentity(id, previousId))) ||
         (id && !previousId && previous?.tokenSecret && previous.tokenSecret !== credential.tokenSecret)) {
       if (!id || accountRoute || valueAfter(argv, '--config') || file !== initialFile) throw directoryError('cli.accounts.config_in_use');
@@ -2984,6 +2986,10 @@ function saveLoginCredential(argv: string[], endpoint: string, credential: Recor
     return recordObservation(observed, endpoint, file, credential.tokenSecret);
   }
   throw directoryError('cli.accounts.config_in_use');
+}
+
+function isExpiredCredential(credential: unknown): boolean {
+  return Date.parse(stringValue(asRecord(credential)?.expiresAt) ?? '') <= Date.now();
 }
 
 function fillUnassignedProfile(file: string, original: Stats, identity: AccountIdentity, config: Record<string, unknown>) {

@@ -5478,6 +5478,33 @@ async function writeFileTree(root, files) {
 }
 
 
+test('logging in again replaces an expired login that never recorded its account', async t => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'promptframe-cli-expired-'));
+  t.after(() => rm(dir, {recursive: true, force: true}));
+  const accountIdentity = {contractVersion: 'promptframe-account-identity/v1',
+    platformDigest: 'sha256:' + 'a'.repeat(64), accountDigest: 'sha256:' + 'b'.repeat(64)};
+  const credential = {contractVersion: 'cli-auth.v0.1.0', tokenKind: 'human', tenantId: 't', projectId: 'p'};
+  const server = await createServer(async (req, res) => {
+    await readRequestBody(req);
+    const fresh = {...credential, endpoint: server.url, tokenId: 'fresh', expiresAt: '2099-01-01T00:00:00Z'};
+    if (req.url === '/cli/auth/device/start') return writeJson(res, {contractVersion: 'cli-auth.v0.1.0', deviceCode: 'd',
+      userCode: 'PF-1', verificationUri: server.url + '/approve', expiresAt: '2099-01-01T00:00:00Z', intervalSeconds: 1}, 201);
+    if (req.url === '/cli/auth/device/poll') return writeJson(res, {contractVersion: 'cli-auth.v0.1.0', status: 'approved',
+      credential: {...fresh, tokenSecret: 'fresh-token'}});
+    writeJson(res, {...fresh, revoked: false, scopes: [], accountIdentity});
+  });
+  const home = path.join(dir, '.promptframe'), file = path.join(home, 'component-authoring.json');
+  await mkdir(home, {recursive: true, mode: 0o700});
+  await writeFile(file, JSON.stringify({endpoint: server.url, tenantId: 't', projectId: 'p', credential: {...credential,
+    endpoint: server.url, tokenId: 'old', expiresAt: '2020-01-01T00:00:00Z', tokenSecret: 'old-token'}}), {mode: 0o600});
+  const env = {...process.env, HOME: dir, XDG_CONFIG_HOME: path.join(dir, 'config'), PROMPTFRAME_CLI_TOKEN: '',
+    PROMPTFRAME_CI_TOKEN: '', PROMPTFRAME_ACCOUNT: ''};
+  delete env.PROMPTFRAME_CONFIG;
+  try { await execFileAsync(process.execPath, [cliPath, 'login', '--endpoint', server.url, '--json'], {env}); }
+  finally { await server.close(); }
+  assert.equal(JSON.parse(await readFile(file, 'utf8')).credential.tokenSecret, 'fresh-token');
+});
+
 test('JSON device login exposes one actionable progress event before approval and one secret-free terminal payload',async()=>{
  const dir=await mkdtemp(path.join(os.tmpdir(),'promptframe-cli-device-progress-'));
  let ready,progressTimer;const seen=new Promise((resolve,reject)=>{ready=resolve;progressTimer=setTimeout(()=>reject(Error('approval_link_not_emitted_before_poll')),3000);});let stderr='',stdout='',progressCount=0,child;
