@@ -57,12 +57,15 @@ float distanceAt(vec2 uv, vec3 ray){
 float hash_(vec2 p){ return fract(52.9829189*fract(dot(p, vec2(.06711056, .00583715)))); }
 `;
 
+/** 对焦：焦点有多远，虚化有多强（1 约等于微距，0 是全清楚） */
+export type Focus<P extends Path> = (path: P, t: number) => {distance: number; blur: number};
+
 export const cinema = <P extends Path>(settings: {
   /** 整片一种，或者写成时间的函数 */
   grade: Grade | ((t: number, path: P) => Grade);
   /** 不写就用片子 world 里的 air；两边都没写，就是干净的空气 */
   air?: AirSettings;
-  extras?(stage: Stage): {volume?: Volume<P>; lens?: Lens<P>};
+  extras?(stage: Stage): {volume?: Volume<P>; lens?: Lens<P>; focus?: Focus<P>};
 }): Look<P> => world => (({three, root}, initial) => {
   const gradeAt = typeof settings.grade === 'function' ? settings.grade : () => settings.grade as Grade;
   /** 用到了随时间变、亮处泛光、反差或偏色。没用到时着色器一个字都不变，旧片子的画面才会一模一样 */
@@ -71,7 +74,7 @@ export const cinema = <P extends Path>(settings: {
   const air = createAir(three, settings.air ?? world.air);
   const noise = createNoiseTexture(three, initial.seed);
   const slope = createSlopeTexture(three, noise);
-  const extras: {volume?: Volume<P>; lens?: Lens<P>} = settings.extras?.({three, seed: initial.seed, words: {...world.story.words, ...initial.words}, air, noise, slope, pictures: {}, clips: {}}) ?? {};
+  const extras: {volume?: Volume<P>; lens?: Lens<P>; focus?: Focus<P>} =settings.extras?.({three, seed: initial.seed, words: {...world.story.words, ...initial.words}, air, noise, slope, pictures: {}, clips: {}}) ?? {};
   const scene = new three.Scene();
   const flat = new three.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const quad = new three.Mesh(new three.PlaneGeometry(2, 2));
@@ -162,14 +165,39 @@ export const cinema = <P extends Path>(settings: {
       gl_FragColor = vec4(uUse.y > 0. ? color*c.a + c.rgb : color, 1.);
     }`);
 
+  const focusPass = stage({
+    ...view, uScene: {value: null}, uFocus: {value: new three.Vector2(1, 0)}, uAspect: {value: 1},
+  }, /* glsl */ `
+    ${VIEW_GLSL}
+    uniform sampler2D uScene; uniform vec2 uFocus; uniform float uAspect;
+    const float MAX = .03;
+    float away(vec2 uv){ float z = texture2D(uDepth, uv).x; return uClip.x*uClip.y/mix(uClip.y, uClip.x, z); }
+    float spread(float z){ return clamp(abs(z - uFocus.x)/z*uFocus.y*.03, 0., MAX); }
+    void main(){
+      float here = away(vUv), mine = spread(here);
+      vec3 sum = texture2D(uScene, vUv).rgb; float weight = 1.;
+      for (int i = 0; i < 90; i++) {
+        float r = sqrt((float(i) + .5)/90.)*MAX, a = float(i)*2.39996 + hash_(gl_FragCoord.xy)*.35;
+        vec2 uv = vUv + vec2(cos(a)/uAspect, sin(a))*r;
+        if (uv.x < 0. || uv.y < 0. || uv.x > 1. || uv.y > 1.) continue;
+        float z = away(uv), s = spread(z);
+        if (z > here) s = min(s, mine*1.6);                  // 后面虚掉的东西，不能糊到前面清楚的边上
+        float w = smoothstep(r - .0035, r + .0015, s);
+        vec3 c = min(texture2D(uScene, uv).rgb, vec3(10.));
+        w *= 1. + min(dot(c, vec3(.33)), 4.)*.6;              // 亮点虚开以后还是亮的
+        sum += c*w; weight += w;
+      }
+      gl_FragColor = vec4(sum/weight, 1.);
+    }`);
+
   const lensPass = stage({
     ...air.uniforms, ...view,
     uScene: {value: null}, uViewProjection: {value: new three.Matrix4()}, uBefore: {value: new three.Matrix4()},
-    uDrop: {value: new three.Vector3()}, uRadii: {value: new three.Vector3()}, uPixel: {value: 1 / 1080}, uGlint: {value: 0},
+    uDrop: {value: new three.Vector3()}, uRadii: {value: new three.Vector3()}, uPixel: {value: 1 / 1080}, uGlint: {value: 0}, uOwn: {value: new three.Vector3()},
   }, /* glsl */ `
     ${AIR_GLSL}
     ${VIEW_GLSL}
-    uniform sampler2D uScene; uniform mat4 uViewProjection; uniform mat4 uBefore; uniform vec3 uDrop; uniform vec3 uRadii; uniform float uPixel; uniform float uGlint;
+    uniform sampler2D uScene; uniform mat4 uViewProjection; uniform mat4 uBefore; uniform vec3 uDrop; uniform vec3 uRadii; uniform float uPixel; uniform float uGlint; uniform vec3 uOwn;
     /** 往某个方向看过去是什么：画面里有就取画面，出了画面用天空或地面的底色 */
     vec3 surroundings(vec3 d){
       vec3 ground = uHorizon*.34 + uZenith*.8;
@@ -224,10 +252,12 @@ export const cinema = <P extends Path>(settings: {
           // 左上方一点柔和的天光高光，让球面读得出来
           vec3 sky = normalize(vec3(-.45, .8, .42));
           bead += (uZenith*2.5 + uHorizon)*1.5*pow(max(dot(mirror, sky), 0.), 90.);
+          bead += uOwn*uGlint*(.16 + .75*pow(1. - rim, 2.5));   // 片子给了它自己的光
           color = mix(color, bead, cover);
         }
-        // 很淡的一圈光，它变小时观众仍找得到
-        color += uSunColor*uGlint*(.035/(1. + pow(miss*.55, 3.)))*step(0., -b)*smoothstep(-.1, .1, far + b/a);
+        // 很淡的一圈光，它变小时观众仍找得到。给了自己的光就用自己的，太阳什么颜色都看得见
+        vec3 halo = uOwn.r + uOwn.g + uOwn.b > 0. ? uOwn*(.05/(1. + pow(miss*.42, 2.6))) : uSunColor*(.035/(1. + pow(miss*.55, 3.)));
+        color += halo*uGlint*step(0., -b)*smoothstep(-.1, .1, far + b/a);
       }
       gl_FragColor = vec4(color, 1.);
     }`);
@@ -308,7 +338,8 @@ export const cinema = <P extends Path>(settings: {
   const downs = Array.from({length: LEVELS}, hdr);
   const ups = Array.from({length: LEVELS - 1}, hdr);
   const rays = hdr();
-  const targets = [contactTarget, volumeTarget, merged, lensed, ...downs, ...ups, rays];
+  const focused = hdr();
+  const targets = [contactTarget, volumeTarget, merged, focused, lensed, ...downs, ...ups, rays];
   const resize = (target: THREE.WebGLRenderTarget, width: number, height: number) => {
     const w = Math.max(2, Math.round(width));
     const h = Math.max(2, Math.round(height));
@@ -369,6 +400,17 @@ export const cinema = <P extends Path>(settings: {
         picture = merged.texture;
       }
 
+      // 对焦
+      const focus = extras.focus?.(path, t);
+      if (depth && focus && focus.blur > 0) {
+        resize(focused, width, height);
+        focusPass.uniforms.uScene!.value = picture;
+        focusPass.uniforms.uFocus!.value.set(focus.distance, focus.blur);
+        focusPass.uniforms.uAspect!.value = width / height;
+        draw(focusPass, focused);
+        picture = focused.texture;
+      }
+
       // 3 透镜和运动模糊
       resize(lensed, width, height);
       const shutter = GRADE.shutter / clock.fps;
@@ -391,6 +433,7 @@ export const cinema = <P extends Path>(settings: {
       lensPass.uniforms.uRadii!.value.set(...(bead?.radii ?? [0, 0, 0]));
       lensPass.uniforms.uPixel!.value = (2 * Math.tan((lens.fov * Math.PI) / 360)) / height;
       lensPass.uniforms.uGlint!.value = bead?.glint ?? 0;
+      lensPass.uniforms.uOwn!.value.set(...(bead?.light ?? [0, 0, 0]));
       draw(lensPass, lensed);
 
       // 4 光点。它们由 spatial.ts 放在同一个 root 下，这里单独画一遍

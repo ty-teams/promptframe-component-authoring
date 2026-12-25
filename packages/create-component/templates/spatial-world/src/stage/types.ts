@@ -131,8 +131,8 @@ export type Volume<P extends Path> = {
   update(path: P, t: number): boolean;
   dispose?(): void;
 };
-/** 透镜：水滴、玻璃珠。会折射背后的真实画面 */
-export type Lens<P extends Path> = (path: P, t: number) => {position: V3; radii: V3; glint: number} | undefined;
+/** 透镜：水滴、玻璃珠。会折射背后的真实画面。light 是它自己的光色，不写就借太阳光的颜色 */
+export type Lens<P extends Path> = (path: P, t: number) => {position: V3; radii: V3; glint: number; light?: V3} | undefined;
 
 /** 空气：haze 是每单位距离变灰多少；veil 是薄云，disc 是日轮，stars 是星星，都是 0 到 1 */
 export type AirSettings = {haze: number; veil: number; disc: number; stars: number};
