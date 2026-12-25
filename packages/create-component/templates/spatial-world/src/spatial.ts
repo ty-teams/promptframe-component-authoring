@@ -1,20 +1,28 @@
 /** 平台入口：建世界，每帧把时间交给它，并给出镜头。换片子不用改。 */
 import type {CreateSpatial} from '@promptframe/component-kit/spatial-program';
+import type * as THREE from 'three';
 import type {ComponentProps} from './schema';
 import {createAir, createNoiseTexture, createSlopeTexture} from './stage/air';
 import {FRONT_LAYER, FRONT_NAME} from './stage/cinema';
+import {frameOf} from './stage/frame';
+import {setPageFrame} from './stage/page';
 import {pathFor} from './stage/timeline';
 import type {Path} from './stage/types';
 import {world} from './world';
 
 export const createHdrPass = world.look(world);
 
-export const createSpatial = (({three, root}, initial) => {
+export const createSpatial = (async ({three, root, assets}, initial) => {
   const {story} = world;
+  const load = async (files: Record<string, string> = {}, read: (name: string) => Promise<THREE.Texture>) =>
+    Object.fromEntries(await Promise.all(Object.keys(files).map(async name => [name, await read(name)] as const)));
+  const pictures = await load(world.pictures, name => assets.texture(name, 'color'));
+  const clips = await load(world.clips, name => assets.videoTexture(name));
   const noise = createNoiseTexture(three, initial.seed);
   const slope = createSlopeTexture(three, noise);
   const air = createAir(three, world.air);
-  const built = world.build({three, seed: initial.seed, words: {...story.words, ...initial.words}, air, noise, slope});
+  setPageFrame(frameOf(story));
+  const built = world.build({three, seed: initial.seed, words: {...story.words, ...initial.words}, air, noise, slope, pictures, clips});
 
   // 光点放在单独的图层：主画面不画，等云和透镜合成之后由成像叠上去，否则会被盖住
   const front = new three.Group();

@@ -1,6 +1,6 @@
 /**
  * 贴在画面上的一页版面：里面的东西永远正对镜头，镜头怎么动都不变。
- * 坐标按 1280×720 的像素写，左上角是 (0, 0)，往右是 +x，往下是 -y。出 1080p 时自动放大。
+ * 坐标按 720p 的像素写（横屏 1280×720，竖屏 720×1280），左上角是 (0, 0)，往右是 +x，往下是 -y。出 1080p 时自动放大。
  *
  *   const page = createPage(three);
  *   page.add(title, 80, 120);                 // 左边 80、基线在上边往下 120
@@ -10,12 +10,15 @@
  * 要当底色、压在世界后面，用 createPage(three, {behind: true})，里面只放 block。
  */
 import type * as THREE from 'three';
+import {FRAMES} from './frame';
 import type {CameraPose, V3} from './types';
 
-const WIDTH = 1280;
-const HEIGHT = 720;
+let size: {width: number; height: number} = FRAMES.landscape;
+/** spatial.ts 建世界之前按 story.frame 定版面大小，片子里不用管 */
+export function setPageFrame(frame: {width: number; height: number}) { size = frame; }
 
 export function createPage(three: typeof THREE, {behind = false} = {}) {
+  const {width: WIDTH, height: HEIGHT} = size;
   const group = new three.Group();
   const camera = new three.PerspectiveCamera();
   const owned: {dispose(): void}[] = [];

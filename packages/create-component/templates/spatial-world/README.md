@@ -66,7 +66,7 @@ export const world: World = {
     });
     const shadow = createShadow(stage, [box], {center: [0, 0, 0], reach: 9, size: 1536});   // 前两项必填，reach 是从中心往四周多远
     shadow.cover(floor, box);                                    // 谁接影子
-    const page = createPage(three);                              // 贴在画面上的版面，按 1280×720 像素写
+    const page = createPage(three);                              // 贴在画面上的版面，横屏按 1280×720 像素写
     const title = page.add(createText(three, {
       text: words.title ?? '', size: 64, color: hex('#ffffff'),  // 这三项必填
       weight: 400, family: 'sans', align: 'left', spacing: 0, lineHeight: 1.25, sharp: 2,   // 还有 serif；fit: 最宽多少
@@ -113,6 +113,26 @@ export const world: World = {
 - 没有 three 的灯，`MeshStandardMaterial` 会全黑。颜色是线性值。
 
 声音默认要有：先铺底噪或长音，再给关键动作配短声；用户要静音才不交。layers：wind stream waves rumble hum rain air；hits：splash drop thud chime click whoosh knock slide drum paper pluck；sprinkles（多一项 `perSecond`）：sparkle bubbles ticks。
+
+## 照片和视频
+
+观众得认出“就是它”的东西用实拍：真实的地方、人、物件、手稿。纹理、天气、气氛照旧用代码画。别把照片整张立起来当幻灯片，让它变成世界的一部分：印在墙上、地上、器物上，吃同样的光和影子，先让镜头贴着一个局部，再退到看出全貌。
+
+文件放进 `public/`（单个不超过 50MB），在世界里写名字，`build` 里当贴图用：
+
+```ts
+export const world: World = {story, pictures: {wall: 'wall.jpg'}, /* … */};
+// build(stage) 里
+createSolids(stage, {geometry: new three.BoxGeometry(1, 1, 1), color: hex('#ffffff'),
+  uniforms: {uWall: {value: stage.pictures.wall}}, declare: 'uniform sampler2D uWall;',
+  surface: 'albedo = texture2D(uWall, vLocal.xy + .5).rgb;'});
+```
+
+视频写 `clips: {rain: 'rain.mp4'}`，取 `stage.clips.rain`，从片子开头跟着时间播，播完停在最后一帧。上平台时传同一个文件，跑 `plan.mjs` 加 `--picture wall=<素材地址>`（视频用 `--clip`）。封面和构建检查时是灰色占位，别按图的像素尺寸写死布局。
+
+## 竖屏
+
+`story` 里写 `frame: 'portrait'`（方形是 `'square'`），跑一次 `plan.mjs`，重新构建。版面坐标随之变成 720×1280。机位要按竖画面重排：左右放不下的东西改成上下分层，主角放中间。
 
 ## 样片和转场
 
@@ -163,8 +183,6 @@ npx promptframe validate . && npx promptframe check .       # 实时看用 npx p
    它用本机的 Chrome 或 Edge 在后台画，不用打开 Studio；画的是这个目录的最新源码，图存在 `.promptframe/shots/`。平台内置导演不用这条命令，照自己的工具说明看图。没拿到图，就别说看过效果。
 4. 改到满意再构建一次，换上新的 `componentRef`；写过 `componentSource` 就去掉。
 5. 最后按 `plan.mjs` 列出的场景绑定旁白，录音都从场景第 0 帧放起。用 `bind_timed_voiceover` 时照抄它给的 `tailPaddingSeconds`，不然场景长度会变，和画面对不上。整份重交 `spec.json` 会冲掉旁白和写过的 `componentSource`，要重新放。
-6. 换了录音，就把真实长度填回 `narration[].seconds` 再跑一次。定稿时画面尺寸改成 1920x1080。
+6. 换了录音，就把真实长度填回 `narration[].seconds` 再跑一次。定稿时加 `--final`，按 1080p 写。
 
 场景之间不写 `transition`。只改字或时长，改作品里组件的 `props.words`、`props.beats`，不用重新构建。
-
-竖屏要改四处：`src/stage/page.ts` 的 `WIDTH`、`HEIGHT`，`tools/plan.mjs` 里 `meta` 的宽高，`src/preview-props.json` 的宽高，`manifest.json` 的 `supportedAspectRatios` 加 `"9:16"`。主角放中间，镜头退后。

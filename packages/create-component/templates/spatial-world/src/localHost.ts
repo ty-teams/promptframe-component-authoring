@@ -5,8 +5,10 @@
 import * as three from 'three';
 import type {ComponentProps} from './schema';
 import {createHdrPass, createSpatial} from './spatial';
+import {world as film} from './world';
 
-export function createLocalHost(canvas: HTMLCanvasElement | undefined, width: number, height: number, initial: ComponentProps) {
+/** fileOf 把 public/ 里的文件名变成能读的地址 */
+export async function createLocalHost(canvas: HTMLCanvasElement | undefined, width: number, height: number, initial: ComponentProps, fileOf = (file: string) => `/${file}`) {
   const renderer = new three.WebGLRenderer({canvas, alpha: true, antialias: true, preserveDrawingBuffer: true});
   renderer.setPixelRatio(1);
   renderer.setSize(width, height, false);
@@ -22,6 +24,65 @@ export function createLocalHost(canvas: HTMLCanvasElement | undefined, width: nu
   const unavailable = async (slot: string): Promise<never> => {
     throw new Error(`这个组件不需要外部素材，却请求了 ${slot}`);
   };
+
+  // 图片和视频从 public/ 里读，朝向、颜色和取帧时间照平台的做法。读不到就用一块灰顶着，和平台的占位一样不让画面停掉
+  const owned: (() => void)[] = [];
+  const seeks: ((seconds: number) => Promise<void>)[] = [];
+  const flip = {imageOrientation: 'flipY', colorSpaceConversion: 'none'} as const;
+  const textureOf = (image?: ImageBitmap) => {
+    const map = image ? new three.Texture(image) : new three.DataTexture(new Uint8Array([200, 203, 207, 255]), 1, 1);
+    map.flipY = false;
+    map.colorSpace = three.SRGBColorSpace;
+    map.needsUpdate = true;
+    owned.push(() => { map.dispose(); image?.close(); });
+    return map;
+  };
+  const missing = (file: string) => {
+    console.warn(`public/${file} 读不到，先用灰色代替`);
+    return textureOf();
+  };
+  const texture = async (slot: string) => {
+    const file = film.pictures?.[slot] ?? await unavailable(slot);
+    const image = new Image();
+    image.src = fileOf(file);
+    try {
+      await image.decode();
+      return textureOf(await createImageBitmap(image, flip));
+    } catch {
+      return missing(file);
+    }
+  };
+  const videoTexture = async (slot: string) => {
+    const file = film.clips?.[slot] ?? await unavailable(slot);
+    const video = document.createElement('video');
+    const reach = (event: 'loadeddata' | 'seeked') => new Promise<void>((done, fail) => {
+      video.addEventListener(event, () => done(), {once: true});
+      video.addEventListener('error', () => fail(new Error(file)), {once: true});
+    });
+    video.muted = true;
+    video.preload = 'auto';
+    try {
+      const loaded = reach('loadeddata');
+      video.src = fileOf(file);
+      await loaded;
+      const map = textureOf(await createImageBitmap(video, flip));
+      map.generateMipmaps = false;
+      map.minFilter = three.LinearFilter;
+      seeks.push(async seconds => {
+        const sought = reach('seeked');
+        video.currentTime = Math.min(seconds + 0.001, video.duration - 0.001); // 播完停在最后一帧
+        await sought;
+        (map.image as ImageBitmap).close();
+        map.image = await createImageBitmap(video, flip);
+        map.needsUpdate = true;
+      });
+      owned.push(() => { (map.image as ImageBitmap).close(); video.removeAttribute('src'); video.load(); });
+      return map;
+    } catch {
+      return missing(file);
+    }
+  };
+
   const host = {
     three, scene, root, signal: abort.signal,
     device: {
@@ -29,9 +90,9 @@ export function createLocalHost(canvas: HTMLCanvasElement | undefined, width: nu
       floatColorTarget: renderer.extensions.has('EXT_color_buffer_float'),
       maxSamples: renderer.capabilities.maxSamples,
     },
-    assets: {bytes: unavailable, texture: unavailable, videoTexture: unavailable, model: unavailable, font: unavailable},
+    assets: {bytes: unavailable, texture, videoTexture, model: unavailable, font: unavailable},
   };
-  const world = createSpatial(host, initial);
+  const world = await createSpatial(host, initial);
   const pass = createHdrPass(host, initial);
 
   const linear = new three.WebGLRenderTarget(width, height, {
@@ -47,29 +108,42 @@ export function createLocalHost(canvas: HTMLCanvasElement | undefined, width: nu
   const copy = new three.Mesh(new three.PlaneGeometry(2, 2), copyMaterial);
   copy.frustumCulled = false;
 
+  const paint = (frame: number, fps: number, props: ComponentProps) => {
+    const clock = {frame, fps, worldFrame: frame, localFrame: frame, seconds: frame / fps, progress: 0, seed: 1, props, beat: null};
+    world.sample(clock);
+    const pose = world.cameraPose(clock);
+    camera.fov = pose.verticalFovDegrees;
+    camera.near = pose.near;
+    camera.far = pose.far;
+    camera.position.set(...pose.eye);
+    camera.up.set(...pose.up);
+    camera.lookAt(...pose.target);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld(true);
+    world.beforeView(clock, {id: 'main', camera, width, height});
+    renderer.setRenderTarget(linear);
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(output);
+    renderer.clear();
+    pass.render({renderer, color: linear.texture, depth: linear.depthTexture ?? undefined, target: output, camera, width, height, clock});
+    renderer.resetState();
+    renderer.setRenderTarget(null);
+    renderer.render(copy, camera);
+  };
+
+  let queue = Promise.resolve();
   return {
     renderer, camera,
-    draw(frame: number, fps: number, props: ComponentProps) {
-      const clock = {frame, fps, worldFrame: frame, localFrame: frame, seconds: frame / fps, progress: 0, seed: 1, props, beat: null};
-      world.sample(clock);
-      const pose = world.cameraPose(clock);
-      camera.fov = pose.verticalFovDegrees;
-      camera.near = pose.near;
-      camera.far = pose.far;
-      camera.position.set(...pose.eye);
-      camera.up.set(...pose.up);
-      camera.lookAt(...pose.target);
-      camera.updateProjectionMatrix();
-      camera.updateMatrixWorld(true);
-      world.beforeView(clock, {id: 'main', camera, width, height});
-      renderer.setRenderTarget(linear);
-      renderer.render(scene, camera);
-      renderer.setRenderTarget(output);
-      renderer.clear();
-      pass.render({renderer, color: linear.texture, depth: linear.depthTexture ?? undefined, target: output, camera, width, height, clock});
-      renderer.resetState();
-      renderer.setRenderTarget(null);
-      renderer.render(copy, camera);
+    /** 没有视频时当场画完；有视频时等它对到这一帧，返回的 Promise 结束才算画好 */
+    draw(frame: number, fps: number, props: ComponentProps): Promise<void> {
+      if (!seeks.length) {
+        paint(frame, fps, props);
+        return Promise.resolve();
+      }
+      return queue = queue.then(async () => {
+        await Promise.all(seeks.map(seek => seek(frame / fps)));
+        if (!abort.signal.aborted) paint(frame, fps, props);
+      });
     },
     dispose() {
       abort.abort();
@@ -79,6 +153,7 @@ export function createLocalHost(canvas: HTMLCanvasElement | undefined, width: nu
       output.dispose();
       copyMaterial.dispose();
       copy.geometry.dispose();
+      for (const release of owned) release();
       renderer.dispose();
     },
   };

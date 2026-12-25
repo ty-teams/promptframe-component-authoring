@@ -1,7 +1,9 @@
 import {describe, expect, it} from 'vitest';
 import {spatialComponentEntrySchema} from '@promptframe/contracts';
 import manifest from '../manifest.json';
+import preview from './preview-props.json';
 import {defaultProps, propsSchema} from './schema';
+import {frameOf} from './stage/frame';
 import {pathFor} from './stage/timeline';
 import {world} from './world';
 
@@ -10,6 +12,13 @@ describe('film', () => {
     const entry = spatialComponentEntrySchema.parse(manifest.spatialEntry);
     expect(entry.kind).toBe('scene_object');
     expect(propsSchema.parse(defaultProps)).toEqual(defaultProps);
+  });
+
+  it('declares the frame and assets of the story (tools/plan.mjs writes them)', () => {
+    const {width, height, ratio} = frameOf(world.story);
+    expect(manifest.layout.supportedAspectRatios).toEqual([ratio]);
+    expect(manifest.spatialEntry.assets).toEqual(Object.keys({...world.pictures, ...world.clips}));
+    expect([preview.width, preview.height]).toEqual([width, height]);
   });
 
   it('gives the same camera for a frame no matter which frame came before', () => {

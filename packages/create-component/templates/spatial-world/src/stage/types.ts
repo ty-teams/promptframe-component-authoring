@@ -7,6 +7,7 @@ import type {CreateHdrPass} from '@promptframe/component-kit/spatial-program';
 import type {ComponentProps} from '../schema';
 import type {V3} from './maths';
 import type {Air} from './air';
+import type {Frame} from './frame';
 import type {Timeline} from './timeline';
 
 export type {V3};
@@ -82,6 +83,8 @@ export type Sound = {
 export type Story = {
   title: string;
   description: string;
+  /** 画幅，不写是横屏。改了要跑一次 tools/plan.mjs */
+  frame?: Frame;
   beats: Beat[];
   /** 画面里的字。键名随意，在作品 props 的 words 里可以改 */
   words: Record<string, string>;
@@ -114,6 +117,10 @@ export type Stage = {
   noise: THREE.Texture;
   /** 噪声 g 通道的坡度，bumped 用它 */
   slope: THREE.Texture;
+  /** world.pictures 里写的图，按名字取。做成像的 extras 里是空的 */
+  pictures: Record<string, THREE.Texture>;
+  /** world.clips 里写的视频，画面自己跟着时间走。开拍前读不到宽高，别按它定尺寸 */
+  clips: Record<string, THREE.Texture>;
 };
 
 /** 体积：云、烟、雾团。glsl 里要写 vec4 marchVolume(vec3 eye, vec3 ray, float stop, float jitter)，返回颜色和透过率 */
@@ -135,6 +142,9 @@ export type Look<P extends Path> = (world: World<P>) => (...input: Parameters<Pa
 
 export type World<P extends Path = Path> = {
   story: Story;
+  /** 要用的图片和视频：名字（小写字母开头）和它在 public/ 里的文件。上平台后，同一个名字绑定到作品的素材 */
+  pictures?: Record<string, string>;
+  clips?: Record<string, string>;
   /** 不写就是没有空气的影响，适合台面、图表、剖面 */
   air?: AirSettings;
   createPath(timeline: Timeline): P;

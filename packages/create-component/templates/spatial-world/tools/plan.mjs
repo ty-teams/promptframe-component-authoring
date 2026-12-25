@@ -3,7 +3,7 @@
  *   dist/spec.json  能直接交给 set_spec 的作品
  *   dist/cues.json  给声音脚本的时间表
  *   屏幕上的清单     每段的帧数、旁白余量、机位有没有意外的突跳、看图该取哪几帧
- * 顺手把 src/preview-props.json 的预览时长改成全片长度（最长 30 秒）。
+ * 顺手把 src/preview-props.json 的预览时长（最长 30 秒）和画幅、manifest.json 声明的画幅和素材名改成跟片子一致。
  *
  *   node --import ./tools/ts.mjs tools/plan.mjs     # 720p，先看图
  *   node --import ./tools/ts.mjs tools/plan.mjs --component ref.json --audio asset-proxy://asset_xxx
@@ -12,7 +12,8 @@
  * 在工程目录里运行，要 Node 22.18 以上。
  * --component 是构建成功后返回的 componentRef，原样存成文件或直接写成 JSON。
  */
-import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {frameOf} from '../src/stage/frame';
 import {createTimeline} from '../src/stage/timeline';
 import {world} from '../src/world';
 
@@ -61,8 +62,28 @@ const componentRef = parsed?.componentRef ?? parsed ?? '换成构建成功后返
 const audio = flag('audio');
 const final = process.argv.includes('--final');
 const node = manifest.name;
+const {width, height, ratio} = frameOf(story);
+const scale = final ? 1.5 : 1;
+
+// ---------------------------------------------------------------- 素材：world.pictures、world.clips 里的名字，用 --picture、--clip 名字=素材地址 绑到作品上
+const files = {picture: world.pictures ?? {}, clip: world.clips ?? {}};
+const slots = [];
+const bound = {};
+const waiting = [];
+for (const [kind, list] of Object.entries(files)) {
+  const addresses = Object.fromEntries(process.argv.flatMap((word, i) => word === `--${kind}` ? [String(process.argv[i + 1]).split(/=(.*)/s)] : []));
+  for (const name of Object.keys(addresses)) if (!Object.hasOwn(list, name)) problems.push(`--${kind} ${name}：world.${kind}s 里没有这个名字。`);
+  for (const [name, file] of Object.entries(list)) {
+    if (!/^[a-z][a-z0-9_-]{0,63}$/.test(name) || slots.includes(name)) problems.push(`素材名 ${name} 要以小写字母开头，只用小写字母、数字、_ 和 -，图片和视频也不能重名。`);
+    slots.push(name);
+    if (!existsSync(new URL(`public/${file}`, root))) problems.push(`public/${file} 不在，本地看到的会是灰块。`);
+    if (addresses[name]) bound[name] = addresses[name];
+    else waiting.push(`  --${kind} ${name}=<素材地址>    （public/${file}）`);
+  }
+}
+
 const spec = {
-  meta: {title: story.title, description: story.description, fps: FPS, width: final ? 1920 : 1280, height: final ? 1080 : 720, totalDurationInFrames: total},
+  meta: {title: story.title, description: story.description, fps: FPS, width: width * scale, height: height * scale, totalDurationInFrames: total},
   theme: {},
   rootId: 'stage',
   nodes: {
@@ -77,7 +98,7 @@ const spec = {
   })),
   spatialWorlds: {
     world: {
-      members: [{nodeId: node, startFrame: 0, durationFrames: total}],
+      members: [{nodeId: node, startFrame: 0, durationFrames: total, ...(Object.keys(bound).length ? {assetSlots: bound} : {})}],
       beats: story.beats.map((beat, i) => {
         const next = story.beats[i + 1];
         return {id: beat.id, durFrames: (next ? frame(timeline.when(next.id)) : total) - frame(timeline.when(beat.id)), holdFrames: 0};
@@ -114,7 +135,18 @@ writeFileSync(new URL('dist/cues.json', root), `${JSON.stringify(cues)}\n`);
 const previewFile = new URL('src/preview-props.json', root);
 const preview = JSON.parse(readFileSync(previewFile, 'utf8'));
 const shown = Math.min(total, 900); // 预览最长 30 秒，作品不受这个限制
-if (preview.durationFrames !== shown) writeFileSync(previewFile, `${JSON.stringify({...preview, durationFrames: shown}, null, 2)}\n`);
+const rewrite = (file, before, after) => {
+  if (JSON.stringify(before) === JSON.stringify(after)) return false;
+  writeFileSync(file, `${JSON.stringify(after, null, 2)}\n`);
+  return true;
+};
+rewrite(previewFile, preview, {...preview, durationFrames: shown, width, height});
+// 组件声明的画幅和素材名跟着片子走，改过就要重新构建
+const redeclared = rewrite(new URL('manifest.json', root), manifest, {
+  ...manifest,
+  spatialEntry: {...manifest.spatialEntry, assets: slots},
+  layout: {...manifest.layout, supportedAspectRatios: [ratio]},
+});
 
 // ---------------------------------------------------------------- 清单
 console.log(`《${story.title}》 ${timeline.total.toFixed(1)} 秒，${total} 帧，${spec.meta.width}x${spec.meta.height}\n`);
@@ -147,5 +179,7 @@ for (const beat of soft) {
   const at = frame(timeline.when(beat.id));
   console.log(`  进入 ${beat.id}：[${[at - 12, at - 6, at, at + 6, at + 12].join(', ')}]`);
 }
+if (waiting.length) console.log(`\n还没给素材地址。先把这些文件传上去，再加上对应参数跑一次，不然作品里这部片会打不开：\n${waiting.join('\n')}`);
+if (redeclared) console.log('\nmanifest.json 的画幅或素材名改过了，要重新构建组件。');
 console.log(problems.length ? `\n要处理：\n${problems.map(one => `  - ${one}`).join('\n')}` : '\n时间、旁白和机位都没有问题。');
 console.log(`\n已写好 dist/spec.json 和 dist/cues.json。${given ? '' : 'spec 里的 componentRef 还是占位，构建成功后加 --component 再跑一次。'}`);
