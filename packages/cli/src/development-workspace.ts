@@ -276,6 +276,8 @@ export async function startDevelopmentWorkspace(options: {
   http.on('upgrade', (_request, socket) => socket.destroy());
   const vite = modules.size ? await createViteServer({ root, configFile: false, envFile: false, publicDir: false,
     mode: 'development', appType: 'custom', logLevel: 'silent',
+    // Without this, Vite looks up and executes a postcss.config file from the workspace.
+    css: { postcss: { plugins: [] } },
     server: { middlewareMode: true, hmr: false, ws: false,
       watch: { followSymlinks: false, ignored: ['**/node_modules/**', '**/dist/**', '**/.git/**', '**/.promptframe/**', '**/.component-packages/**'] } },
   }) : undefined;
