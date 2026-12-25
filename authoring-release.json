@@ -1,6 +1,6 @@
 {
   "releaseVersion": "authoring-standard-release.v0.1.0",
-  "releaseId": "authoring-release-2026-12-26.2",
+  "releaseId": "authoring-release-2026-12-26.3",
   "contractsVersion": "promptframe-contracts.v0.1.0",
   "manifestSchemaVersion": "component-manifest.v0.1.0",
   "componentRefVersion": "component-ref.v0.1.0",
@@ -99,5 +99,5 @@
       "deterministicGateMode": "fail_closed"
     }
   ],
-  "releaseDigest": "sha256:24ce9c5b4808f5e11861d98f653bc347899890f6c2dbbd0282cb40de30b65b0d"
+  "releaseDigest": "sha256:1bf4272dcce960daae4bea9e86a8ce0c30d23ab05affce699d9233f585e23f3e"
 }
