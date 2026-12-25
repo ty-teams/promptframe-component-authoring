@@ -46,10 +46,16 @@ const VERTEX = /* glsl */ `
 attribute vec4 aPick;
 #endif
 varying vec3 vWorld; varying vec3 vLocal; varying vec3 vNormalW; varying vec3 vSize; varying vec4 vPick;
+#ifdef USE_TINT
+attribute vec4 aTint; varying vec4 vTint;
+#endif
 #ifdef USE_HOME
 varying vec3 vHome; varying vec3 vHomeN; varying float vUnit;
 #endif
 void main(){
+#ifdef USE_TINT
+  vTint = aTint;
+#endif
   mat4 place = modelMatrix;
   vPick = vec4(.5);
 #ifdef USE_INSTANCING
@@ -127,6 +133,9 @@ export function createSolids({three, air, noise, slope, seed}: Stage, input: {
     }
     vec3 bumped(vec3 n, vec3 p, float height){ return bumped(n, p, height, n); }
     ${DETAIL_GLSL}
+    #ifdef USE_TINT
+    varying vec4 vTint;   // 几何体带 aTint 时，每个顶点用自己的颜色和粗糙度，做法见 samples/tale/clay.ts。粗糙度加 1 表示金属，加 2 表示发光
+    #endif
     #ifdef USE_HOME
     varying vec3 vHome; varying vec3 vHomeN; varying float vUnit;
     #define nHome normalize(gl_FrontFacing ? vHomeN : -vHomeN)
@@ -134,11 +143,17 @@ export function createSolids({three, air, noise, slope, seed}: Stage, input: {
     vec3 homeBump(vec3 n, float s, float height){ return bumped(n, vHome*s, height*vUnit, nHome); }
     #endif
     ${input.declare ?? ''}`;
-  const defines = /vHome|nHome|homeNoise|homeBump/.test(`${input.surface}${input.declare}`) ? {USE_HOME: ''} : {};
+  const defines: Record<string, string> = {
+    ...(/vHome|nHome|vUnit|homeNoise|homeBump/.test(`${input.surface}${input.declare}`) ? {USE_HOME: ''} : {}),
+    ...(geometry.getAttribute('aTint') ? {USE_TINT: ''} : {}),
+  };
   const start = /* glsl */ `
       vec3 n = normalize(gl_FrontFacing ? vNormalW : -vNormalW);
       vec3 albedo = uColor, glow = vec3(0.);
       float rough = uRough, metal = uMetal;
+      #ifdef USE_TINT
+      albedo = vTint.rgb; rough = fract(vTint.a); metal = step(1., vTint.a)*step(vTint.a, 2.); glow = albedo*step(2., vTint.a);
+      #endif
       ${input.surface ?? ''}`;
   const cut = input.surface?.includes('discard') ? start : '';
   // 封闭的东西只画朝外的一面，省一半时间；剖开的和薄片要两面都画

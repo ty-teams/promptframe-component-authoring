@@ -141,7 +141,7 @@ export type World<P extends Path = Path> = {
   build(stage: Stage): {
     /** 正常画的物体 */
     objects: THREE.Object3D[];
-    /** 画在云和透镜前面的光点 */
+    /** 在云、透镜和运动模糊之后才画：光点，还有跟着镜头走、不能被抹糊的东西 */
     front?: THREE.Object3D[];
     /** 每帧更新。height 是画面高度，光点大小按它算 */
     update(path: P, t: number, height: number): void;

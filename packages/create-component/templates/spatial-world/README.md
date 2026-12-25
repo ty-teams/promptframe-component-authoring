@@ -118,6 +118,8 @@ export const world: World = {
 
 用来看水准和拆做法，不要照搬。改 `src/world.ts` 的路径就能看；没用到的不会打进组件。整片在 `samples/`：`water` 连续长镜头，有云和透镜；`cannae` 锁死镜头加硬切；`average` 有意做平面的例外。`zoom/nest` 一口气穿过六个小世界；`zoom/pull` 从桌上一盏灯拉到一百万倍以外。
 
+想看一部整片从头到尾怎么想、怎么做，看 `samples/tale/README.md`：68 秒一镜到底，钻进三层世界再倒带回来。
+
 换场在 `samples/transitions/`，按题目挑：
 
 - `screen.ts` 旧画面变成新场景里的一块屏：从一件事讲到它所在的世界。
