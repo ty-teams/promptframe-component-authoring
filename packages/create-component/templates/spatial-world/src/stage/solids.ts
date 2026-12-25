@@ -17,9 +17,9 @@
  *   n = bumped(n, vWorld*.4, .2);                           // 让 g.g 有真的起伏，坐标和上一行一致，.2 是最高和最低差多少
  * 自己写的格子、条纹、窗户：用 stripe(x, 宽) 和 fadeDetail(p)，远看才不闪（见 air.ts）。
  * 装在会缩放、会转的 Group 里（见 zoom.ts），vWorld 会一直变，花纹要改用 Group 自己的坐标才贴得住：
- *   vHome、nHome 是这套坐标里的位置和朝向；homeNoise(4.) 和 homeBump(n, 4., .02) 就是上面两个函数，坐标取 vHome*4.
+ *   vHome、nHome 是这套坐标里的位置和朝向；homeNoise(4.) 和 homeBump(n, 4., .0015) 就是上面两个函数，坐标取 vHome*4.
  *   vSize 也会跟着缩放，除以 vUnit 才是 Group 里的大小
- * 东西自己会转、会动，花纹要粘在它身上：用 ownNoise(4.) 和 ownBump(n, 4., .02)，坐标是 vOwn。现成材质见 surfaces.ts
+ * 东西自己会转、会动，花纹要粘在它身上：用 ownNoise(4.) 和 ownBump(n, 4., .0015)，坐标是 vOwn。现成材质见 surfaces.ts
  * 传了 through，surface 里还能改 through（透出来的颜色）和 deep（多厚就透不过来）
  */
 import type * as THREE from 'three';
