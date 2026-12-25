@@ -6,6 +6,7 @@ import {createAir, createNoiseTexture, createSlopeTexture} from './stage/air';
 import {FRONT_LAYER, FRONT_NAME} from './stage/cinema';
 import {frameOf} from './stage/frame';
 import {setPageFrame} from './stage/page';
+import {slotsOf} from './stage/slots';
 import {pathFor} from './stage/timeline';
 import type {Path} from './stage/types';
 import {world} from './world';
@@ -16,8 +17,8 @@ export const createSpatial = (async ({three, root, assets}, initial) => {
   const {story} = world;
   const load = async (files: Record<string, string> = {}, read: (name: string) => Promise<THREE.Texture>) =>
     Object.fromEntries(await Promise.all(Object.keys(files).map(async name => [name, await read(name)] as const)));
-  const pictures = await load(world.pictures, name => assets.texture(name, 'color'));
-  const clips = await load(world.clips, name => assets.videoTexture(name));
+  const pictures = await load(slotsOf(world.pictures), name => assets.texture(name, 'color'));
+  const clips = await load(slotsOf(world.clips), name => assets.videoTexture(name));
   const noise = createNoiseTexture(three, initial.seed);
   const slope = createSlopeTexture(three, noise);
   const air = createAir(three, world.air);

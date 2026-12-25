@@ -12,8 +12,9 @@
  * 在工程目录里运行，要 Node 22.18 以上。
  * --component 是构建成功后返回的 componentRef，原样存成文件或直接写成 JSON。
  */
-import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {frameOf} from '../src/stage/frame';
+import {slotOf, slotsOf} from '../src/stage/slots';
 import {createTimeline} from '../src/stage/timeline';
 import {world} from '../src/world';
 
@@ -65,22 +66,35 @@ const node = manifest.name;
 const {width, height, ratio} = frameOf(story);
 const scale = final ? 1.5 : 1;
 
-// ---------------------------------------------------------------- 素材：world.pictures、world.clips 里的名字，用 --picture、--clip 名字=素材地址 绑到作品上
-const files = {picture: world.pictures ?? {}, clip: world.clips ?? {}};
+// ---------------------------------------------------------------- 素材：文件名去掉扩展名就是槽名。图片随组件上传，平台直接用；视频要传成素材，用 --clip 名字=素材地址 绑到作品上。
+// --picture 同样可用，只在某个作品要换一张图时才需要
+const media = {picture: [world.pictures ?? [], ['jpg', 'jpeg', 'png', 'webp']], clip: [world.clips ?? [], ['mp4', 'webm', 'mov']]};
+const shipped = existsSync(new URL('public/', root)) ? readdirSync(new URL('public/', root)) : [];
 const slots = [];
 const bound = {};
 const waiting = [];
-for (const [kind, list] of Object.entries(files)) {
+for (const [kind, [files, types]] of Object.entries(media)) {
   const addresses = Object.fromEntries(process.argv.flatMap((word, i) => word === `--${kind}` ? [String(process.argv[i + 1]).split(/=(.*)/s)] : []));
-  for (const name of Object.keys(addresses)) if (!Object.hasOwn(list, name)) problems.push(`--${kind} ${name}：world.${kind}s 里没有这个名字。`);
-  for (const [name, file] of Object.entries(list)) {
-    if (!/^[a-z][a-z0-9_-]{0,63}$/.test(name) || slots.includes(name)) problems.push(`素材名 ${name} 要以小写字母开头，只用小写字母、数字、_ 和 -，图片和视频也不能重名。`);
+  for (const name of Object.keys(addresses)) if (!Object.hasOwn(slotsOf(files), name)) problems.push(`--${kind} ${name}：world.${kind}s 里没有这个名字。`);
+  for (const file of files) {
+    const name = slotOf(file);
+    if (!new RegExp(`^[a-z][a-z0-9_-]{0,63}\\.(${types.join('|')})$`).test(file)) problems.push(`world.${kind}s 里的 ${file} 要改名：小写字母开头，只用小写字母、数字、_ 和 -，扩展名用 ${types.join('、')}。`);
+    if (slots.includes(name)) problems.push(`有两个素材都叫 ${name}，改掉一个。`);
     slots.push(name);
-    if (!existsSync(new URL(`public/${file}`, root))) problems.push(`public/${file} 不在，本地看到的会是灰块。`);
     if (addresses[name]) bound[name] = addresses[name];
-    else waiting.push(`  --${kind} ${name}=<素材地址>    （public/${file}）`);
+    else if (kind === 'clip') waiting.push(`  --clip ${name}=<素材地址>    （public/${file}）`);
+    if (!shipped.includes(file)) {
+      const near = shipped.find(other => slotOf(other).toLowerCase() === name.toLowerCase());
+      problems.push(near
+        ? `public/ 里是 ${near}，world.${kind}s 里写的是 ${file}：把文件改名为 ${file}，或照实际文件名写。`
+        : `public/${file} 不在，本地看到的是灰块${bound[name] ? '' : '，作品里会打不开'}。`);
+    }
+    const twin = shipped.find(other => other !== file && slotOf(other) === name);
+    if (twin && shipped.includes(file)) problems.push(`public/ 里 ${file} 和 ${twin} 同名，平台可能取错，把 ${twin} 改名或删掉。`);
   }
 }
+// 模型、字体这类手写进 manifest 的槽，public/ 里有同名文件就留着
+const byHand = (manifest.spatialEntry.assets ?? []).filter(name => !slots.includes(name) && shipped.some(file => slotOf(file) === name));
 
 const spec = {
   meta: {title: story.title, description: story.description, fps: FPS, width: width * scale, height: height * scale, totalDurationInFrames: total},
@@ -144,7 +158,7 @@ rewrite(previewFile, preview, {...preview, durationFrames: shown, width, height}
 // 组件声明的画幅和素材名跟着片子走，改过就要重新构建
 const redeclared = rewrite(new URL('manifest.json', root), manifest, {
   ...manifest,
-  spatialEntry: {...manifest.spatialEntry, assets: slots},
+  spatialEntry: {...manifest.spatialEntry, assets: [...slots, ...byHand]},
   layout: {...manifest.layout, supportedAspectRatios: [ratio]},
 });
 
@@ -179,7 +193,7 @@ for (const beat of soft) {
   const at = frame(timeline.when(beat.id));
   console.log(`  进入 ${beat.id}：[${[at - 12, at - 6, at, at + 6, at + 12].join(', ')}]`);
 }
-if (waiting.length) console.log(`\n还没给素材地址。先把这些文件传上去，再加上对应参数跑一次，不然作品里这部片会打不开：\n${waiting.join('\n')}`);
+if (waiting.length) console.log(`\n视频要传成素材再绑。传上去后加上对应参数再跑一次，不然作品里这部片会打不开：\n${waiting.join('\n')}`);
 if (redeclared) console.log('\nmanifest.json 的画幅或素材名改过了，要重新构建组件。');
 console.log(problems.length ? `\n要处理：\n${problems.map(one => `  - ${one}`).join('\n')}` : '\n时间、旁白和机位都没有问题。');
 console.log(`\n已写好 dist/spec.json 和 dist/cues.json。${given ? '' : 'spec 里的 componentRef 还是占位，构建成功后加 --component 再跑一次。'}`);

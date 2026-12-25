@@ -5,6 +5,7 @@
 import * as three from 'three';
 import type {ComponentProps} from './schema';
 import {createHdrPass, createSpatial} from './spatial';
+import {slotsOf} from './stage/slots';
 import {world as film} from './world';
 
 /** fileOf 把 public/ 里的文件名变成能读的地址 */
@@ -42,7 +43,7 @@ export async function createLocalHost(canvas: HTMLCanvasElement | undefined, wid
     return textureOf();
   };
   const texture = async (slot: string) => {
-    const file = film.pictures?.[slot] ?? await unavailable(slot);
+    const file = slotsOf(film.pictures)[slot] ?? await unavailable(slot);
     const image = new Image();
     image.src = fileOf(file);
     try {
@@ -53,7 +54,7 @@ export async function createLocalHost(canvas: HTMLCanvasElement | undefined, wid
     }
   };
   const videoTexture = async (slot: string) => {
-    const file = film.clips?.[slot] ?? await unavailable(slot);
+    const file = slotsOf(film.clips)[slot] ?? await unavailable(slot);
     const video = document.createElement('video');
     const reach = (event: 'loadeddata' | 'seeked') => new Promise<void>((done, fail) => {
       video.addEventListener(event, () => done(), {once: true});

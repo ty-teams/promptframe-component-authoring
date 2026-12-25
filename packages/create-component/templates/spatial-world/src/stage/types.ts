@@ -142,9 +142,9 @@ export type Look<P extends Path> = (world: World<P>) => (...input: Parameters<Pa
 
 export type World<P extends Path = Path> = {
   story: Story;
-  /** 要用的图片和视频：名字（小写字母开头）和它在 public/ 里的文件。上平台后，同一个名字绑定到作品的素材 */
-  pictures?: Record<string, string>;
-  clips?: Record<string, string>;
+  /** 要用的图片和视频，写 public/ 里的文件名。取用时的名字是去掉扩展名的部分 */
+  pictures?: string[];
+  clips?: string[];
   /** 不写就是没有空气的影响，适合台面、图表、剖面 */
   air?: AirSettings;
   createPath(timeline: Timeline): P;

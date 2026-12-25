@@ -4,6 +4,7 @@ import manifest from '../manifest.json';
 import preview from './preview-props.json';
 import {defaultProps, propsSchema} from './schema';
 import {frameOf} from './stage/frame';
+import {slotsOf} from './stage/slots';
 import {pathFor} from './stage/timeline';
 import {world} from './world';
 
@@ -17,7 +18,7 @@ describe('film', () => {
   it('declares the frame and assets of the story (tools/plan.mjs writes them)', () => {
     const {width, height, ratio} = frameOf(world.story);
     expect(manifest.layout.supportedAspectRatios).toEqual([ratio]);
-    expect(manifest.spatialEntry.assets).toEqual(Object.keys({...world.pictures, ...world.clips}));
+    expect(manifest.spatialEntry.assets).toEqual(expect.arrayContaining(Object.keys(slotsOf([...world.pictures ?? [], ...world.clips ?? []]))));
     expect([preview.width, preview.height]).toEqual([width, height]);
   });
 

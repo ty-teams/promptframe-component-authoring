@@ -118,17 +118,19 @@ export const world: World = {
 
 观众得认出“就是它”的东西用实拍：真实的地方、人、物件、手稿。纹理、天气、气氛照旧用代码画。别把照片整张立起来当幻灯片，让它变成世界的一部分：印在墙上、地上、器物上，吃同样的光和影子，先让镜头贴着一个局部，再退到看出全貌。
 
-文件放进 `public/`（单个不超过 50MB），在世界里写名字，`build` 里当贴图用：
+文件放进 `public/` 根目录（单个不超过 50MB），文件名去掉扩展名就是它的名字（小写字母开头，只用小写字母、数字、`_`、`-`，大小写要一致）。在世界里列出文件名，`build` 里当贴图用：
 
 ```ts
-export const world: World = {story, pictures: {wall: 'wall.jpg'}, /* … */};
+export const world: World = {story, pictures: ['wall.jpg'], /* … */};
 // build(stage) 里
 createSolids(stage, {geometry: new three.BoxGeometry(1, 1, 1), color: hex('#ffffff'),
   uniforms: {uWall: {value: stage.pictures.wall}}, declare: 'uniform sampler2D uWall;',
   surface: 'albedo = texture2D(uWall, vLocal.xy + .5).rgb;'});
 ```
 
-视频写 `clips: {rain: 'rain.mp4'}`，取 `stage.clips.rain`，从片子开头跟着时间播，播完停在最后一帧。上平台时传同一个文件，跑 `plan.mjs` 加 `--picture wall=<素材地址>`（视频用 `--clip`）。封面和构建检查时是灰色占位，别按图的像素尺寸写死布局。
+图片编译后直接能用，不用上传，也不用绑定；作品另外绑了素材的，以绑的为准。模型、HDR、字体在平台上是同一条规矩，起步工程没接读取，要用时在 `spatial.ts` 里读（`assets.model`、`assets.texture(名字, 'environment')`、`assets.font`），槽名写进 `manifest.json` 的 `spatialEntry.assets`，本地看图的 `localHost.ts` 也要照着补。
+
+视频写 `clips: ['rain.mp4']`，取 `stage.clips.rain`，从片子开头跟着时间播，播完停在最后一帧。只有视频要上传成素材再绑：跑 `plan.mjs` 时加 `--clip rain=<素材地址>`。封面和构建检查时拿不到素材会是灰色占位，别按图的像素尺寸写死布局。
 
 ## 竖屏
 
