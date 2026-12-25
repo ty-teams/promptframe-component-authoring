@@ -154,15 +154,15 @@ test('spatial entries use role-specific templates in standalone and multi-entry 
     assert.equal(filmManifest.spatialEntry.scope, 'world');
     assert.equal(filmManifest.dependencies.three, '0.184.0');
     assert.equal(JSON.parse(await readFile(path.join(film, '.promptframe/scaffold.json'), 'utf8')).templateName, 'spatial-world');
-    // The one-page reference must keep naming real stage exports and their real options.
+    // Authors write from the README alone, so the parts and options it shows must exist in src/stage.
     const stage = await Promise.all((await readdir(path.join(film, 'src/stage'))).map(file => readFile(path.join(film, 'src/stage', file), 'utf8')));
-    const reference = await readFile(path.join(film, 'STAGE.md'), 'utf8');
-    const signatures = [...reference.matchAll(/`(\w+)(\([^`]*\)(?: → \{[^`]*\})?)`(?=[：、。]| `)/g)].filter(([, name]) => /^create|^cinema$/.test(name));
-    assert.ok(signatures.length >= 12);
-    for (const [, name, shape] of signatures) {
-      const source = stage.find(text => new RegExp(`export (?:function|const) ${name}\\b`).test(text));
-      assert.ok(source, `STAGE.md names ${name}, which src/stage does not export`);
-      for (const [word] of shape.matchAll(/[A-Za-z]\w*/g)) assert.match(source, new RegExp(`\\b${word}\\b`, 'i'), `STAGE.md: ${name} has no ${word}`);
+    const readme = (await readFile(path.join(film, 'README.md'), 'utf8')).replace(/\/\/.*|\/\*.*?\*\//g, '');
+    const calls = [...readme.matchAll(/\b(create[A-Z]\w+)\((?:(?:stage|three)[^{}()]*\{([^{}]*))?/g)];
+    assert.ok(new Set(calls.map(([, name]) => name)).size >= 10);
+    for (const [, name, options = ''] of calls) {
+      const source = stage.find(text => text.includes(`export function ${name}(`));
+      assert.ok(source, `README.md uses ${name}, which src/stage does not export`);
+      for (const [, option] of options.matchAll(/(?:^|,)\s*([a-z]\w*)\s*(?=[:,]|$)/gi)) assert.match(source, new RegExp(`\\b${option}\\??:`), `README.md: ${name} has no ${option}`);
     }
   } finally {
     await rm(dir, {recursive: true, force: true});

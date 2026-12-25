@@ -1,135 +1,152 @@
 # __DISPLAY_NAME__
 
-一个能自己带镜头、光线、成像和声音的整片工程。现在打开是 6 秒的三维底子：光线、材质、空气和镜头都已搭好，换掉主角和颜色就是你的片子。
+一个自带镜头、光、成像和声音的整片工程，现在放的都是占位。
 
-零件怎么用、改哪几个文件、怎么看图和打包，都在一页的 [STAGE.md](STAGE.md)，不用先读源码。
-
-**先定这部片子的样子，再挑零件。** 底子里的球、石板和那条镜头都是占位，不必留。
+**这一页就够写出第一版，不用读 `src/stage/` 的源码。** 只改 `src/film/` 的 `story.ts` 和 `index.ts`。
 
 ## 先定样子
 
-没有特别指定时，做真三维，至少让画面有前后几层。用户要平面，或题材本身就是平面的（文件、界面、要停下来核对的数据），再做平面，并先说明理由。
+没有特别指定时，做真三维，至少让画面有前后几层。用户要平面，或题材本身是平面的（文件、界面、要细看的数据），再做平面，并说明理由。
 
-先想三种拍法比一比，挑最让人记得住的，别挑最省事的。然后把下面几条写在 `src/film/story.ts` 开头：
-
-- **主角是什么**：一件东西、一个人数、一张图、一句话，还是一段真实影像。
-- **观众该看见什么关系**：前后、大小、先后、因果，还是差距。用空间把它演出来：远近、高低、遮挡、光照到谁。
-- **镜头怎么走**：锁死、硬切、慢推，还是一口气走到底。说得出为什么。
-- **颜色、光和质感**：像棚拍、像自然光、像档案，还是像纸。最多挑几样，别的不要。
-- **节奏**：哪里快，哪里停，停多久。
-- **字放在哪里**：印在东西上、排成版面，还是干脆不写。
-
-做完把字遮住看一眼：要是像起点或某部样片换了个颜色，就回到这一步重想。
-
-## 先跑起来
-
-```bash
-node --import ./tools/ts.mjs tools/plan.mjs                  # 算出作品、旁白时间、该看哪几帧。不用装依赖，要 Node 22.18 以上
-python3 sound/make_sound.py dist/cues.json dist/sound.wav    # 合成声音，只用标准库
-promptframe validate . && promptframe check .
-```
-
-要在自己电脑上实时看：`npm install`，再 `npx promptframe dev .`。`npm run build` 会清空 `dist/`，跑过它要把前两条重跑一遍。
-
-## 三部样片
-
-样片用来看水准和拆做法，不是模板。它们的题材、配色、镜头路线和段落结构都不要照搬。
-
-- `src/samples/water`《一滴水的旅程》32 秒：一滴水从云到海再回到云，所以镜头跟着它不断地走，光是清晨的自然光。
-- `src/samples/cannae`《坎尼》36 秒：讲一场合围的位置和次序，所以是一张旧地图、一盒木块、一盏灯。镜头锁死，靠硬切换角度，木块走一步停一步。
-- `src/samples/average`《平均数》30 秒：讲一个数字怎么骗过人，所以是大字、留白和一百根柱子。它是有意做平面的例外：数字要停下来读，平着才不会看错；要让人感到差距时，才转成立体。
-
-换场的做法另有四个几秒钟的小样例，在 `src/samples/transitions`，那里的 README 说明每种什么题材适合、怎么改。
-
-每部的 `story.ts` 开头写了它为什么长这样。想看哪部，把 `src/world.ts` 里那行路径换成它，再跑 `plan.mjs`。没被 `src/world.ts` 用到的样片不会打进组件，不看了可以整个删掉。
-
-## 文件在哪里
-
-- `src/film/`：你的片子。文件怎么分都行，只要 `index.ts` 导出一个 `world`。刚建好时只有 `index.ts` 和 `story.ts`，下面的 `createPath`、`build`、`look` 都在 `index.ts` 里。
-  - `story`：分段和秒数、画面里的字、旁白、声音。
-  - `createPath(timeline)`：由时间算出镜头 `cameraAt(t)`，和每样东西演到哪一步。
-  - `build(stage)`：把东西摆出来，每帧在 `update(path, t)` 里更新。
-  - `look`：画完之后怎么成像。
-- `src/stage/`：零件，按需取用，不合适就改，或者自己写。
-- `src/spatial.ts`、`src/Component.tsx`、`src/localHost.ts`：和平台、预览对接。
-
-## 零件
-
-每个文件开头有用法。
-
-镜头，在 `timeline.ts`：
-
-- `createShots`：一张镜头表，到点硬切。每条可以锁死，也可以匀速推一点。
-- `createRig`：一组机位连成一条不断的线。`follow` 让它跟着一个主角走。
-- 都不合适就自己写 `cameraAt(t)`。返回值里的 `shot` 换一个数，就表示这里是有意的硬切。
-
-成像：
-
-- `cinema.ts`：三维画面从它开始。自带的 `studio` 是克制的棚拍，什么题材都接得住；想更浓，加大 `bloom`、`rays`、`tone`、`grain`，`samples/water` 是浓的一头。它的 `extras` 里可以放 `lens`（会折射的水滴、玻璃珠）和 `volume`（云、烟），例子在 `samples/water`。
-- 自己写一个：想要另一种样子时，照 `samples/cannae/look.ts`，那是微距虚化加旧胶片。
-- `plain.ts`：颜色原样显示，给平面版面用。三维画面用它会像白模。
-
-字和版面：
-
-- `createText`：排版用的字，黑体或宋体，不发光。能印在东西上，也能放进版面。
-- `createPage`：贴在画面上的一页版面，坐标按 1280×720 的像素写，镜头动它不动。
-- 要能散成光点的字，看 `samples/water/words.ts`。
-
-东西和光：
-
-- `createSolids`：实体，画一个或几千个，带主光、影子、反射。表面花纹、发光、剖开写在 `surface` 里，里面有现成的 `noiseOn` 和 `bumped`，石头、金属、木头、纸的质感靠它们。
-- `createShadow`：主光的影子。
-- `createFloor`：会反光的地面、台面、路面。
-- `createWater`：水面，直接用就是开阔的海。河、涟漪、结冰这些变化，传 `shape`、`ripple`、`paint`。
-- `createSky`：天空，也当棚拍的背景。
-- `createPoints`：一群光点从一处走到另一处。放进 `build()` 返回的 `front`，它们不会被实体挡住。
-- `createDaylight`：天光在几个时刻之间慢慢变。只要一盏不变的灯，`lightAt` 直接返回同一个值。
-
-`maths.ts`：`ease(a, b, t)` 是 t 从 a 走到 b 时由 0 变 1；`softEase` 起停更柔；`curve3` 把几个地点连成平滑的路；`hex('#RRGGBB')` 把设计稿的颜色换成场景用的值；`seededRandom` 是每次都一样的随机。
+先想三种拍法，挑最让人记得住的。在 `story.ts` 开头写下：主角是什么；观众该看见什么关系，怎么用远近、遮挡和光演出来；镜头为什么这样走；哪里快、哪里停。
 
 ## 三条规矩
 
-- **每一帧只由时间决定**。不记上一帧，不用 `Date.now()`；随机一律用 `seededRandom`。渲染会从任意一帧开始。
-- **字要来得及读**。镜头和东西都停稳了再让人读，长一点的句子至少留 3 秒。
-- **内容要真**。史实和真实数据写明出处，说法不一就写不一；示例数据在画面里写明是示例。图形的大小要和数字对得上，斜着看也不能让人误会。
+- **每一帧只由时间决定**。不记上一帧，不用 `Date.now()`、`Math.random()`；随机用 `seededRandom(seed)`，在 `build` 里取好。
+- **字要来得及读**。镜头和东西停稳了再让人读，长一点的句子至少留 3 秒。
+- **内容要真**。史实和数据写明出处，示例数据在画面里写明。图形大小要和数字对得上。
 
-## 看图
+## 写法
 
-目标是停在哪一帧都像电影截图。`plan.mjs` 会列出该看哪几帧，每一轮看四样：
+`story.ts`。时刻都写成「哪一段、走到几分之几」，改了秒数会一起顺延：
 
-1. 每段一帧：不看字，看得出讲的是什么吗？主角在不在画面里？
-2. 每处硬切的前后两帧：观众还认得出自己在哪里吗？连着走的交接看前、中、后：是接着演的，还是跳了一下？
+```ts
+export const story: Story = {
+  title: '片名', description: '一句话',
+  beats: [{id: 'in', seconds: 3, label: '看见主角'}, {id: 'stay', seconds: 4, label: '停下来读'}],
+  words: {title: '标题'},
+  narration: [{beat: 'in', offset: 0.3, seconds: 2, text: '两句之间、最后一句之后，都空 1.1 秒以上。'}],   // 这两个数是秒
+  sound: {
+    layers: [{kind: 'air', from: ['in', 0], to: ['stay', 1], gain: 0.5}],
+    hits: [{kind: 'thud', at: ['stay', 0], gain: 0.6}],
+    sprinkles: [], pads: [{from: ['in', 0], to: ['stay', 1], notes: [110, 165], gain: 0.5}],
+  },
+};
+```
+
+`index.ts`。没标“必填”的都可以不写，写着的数就是默认值：
+
+```ts
+const HERO: V3 = [0, 0.5, 0];
+const camera: CameraKey[] = [   // 相对主角写。两行之间平滑走过，两行一样就是停住。fov 是竖直视角
+  {beat: 'in', at: 0, eye: [-3, 1, 8], look: [0, 0, 0], fov: 34},
+  {beat: 'stay', at: 0, eye: [0, 0.6, 5], look: [0, 0.2, 0], fov: 34},
+];
+// sunAt(高度角, 方位角)，方位角 0 在正前方 -z，往右为正
+const light: Light = {sun: sunAt(30, -60), sunColor: [5, 4, 3], zenith: [0.03, 0.03, 0.04], horizon: [0.2, 0.2, 0.2], glow: [0.5, 0.4, 0.3], fog: 0.02};
+const air = {haze: 0.03, veil: 0, disc: 0, stars: 0};   // 远处变灰、薄云、日轮、星星
+
+export const world: World = {
+  story, air,
+  look: cinema({grade: {...studio, bloom: 0.07}, air}),
+  createPath: timeline => ({
+    timeline, lightAt: () => light, subjectAt: () => HERO,
+    cameraAt: follow(timeline, createRig(timeline, camera), () => HERO),
+  }),
+  build(stage) {   // 这里拿不到时间线，时刻都在 update 里取
+    const {three, noise, air, words} = stage;
+    const sky = createSky(three, noise, air);                    // 不放它，背景是黑的
+    const floor = createFloor(stage, {color: [0.07, 0.07, 0.07] /* 必填 */, wet: 0.5, rough: 0.4, height: 0});
+    const box = createSolids(stage, {
+      geometry: new three.BoxGeometry(1, 1, 1), color: hex('#8a5a3c'),   // 这两项必填
+      count: 1, roughness: 0.6, metal: 0, thin: false,           // 纸、叶子这类薄片 thin 要 true
+      surface: 'vec4 g = noiseOn(vWorld*.4, n); albedo *= .6 + .8*g.r; n = bumped(n, vWorld*.4, .02);',
+    });
+    const shadow = createShadow(stage, [box], {center: [0, 0, 0], reach: 9, size: 1536});   // 前两项必填，reach 是从中心往四周多远
+    shadow.cover(floor, box);                                    // 谁接影子
+    const page = createPage(three);                              // 贴在画面上的版面，按 1280×720 像素写
+    const title = page.add(createText(three, {
+      text: words.title ?? '', size: 64, color: hex('#ffffff'),  // 这三项必填
+      weight: 400, family: 'sans', align: 'left', spacing: 0, lineHeight: 1.25, sharp: 2,   // 还有 serif；fit: 最宽多少
+    }), 84, 620);                                                // 左端 x、基线 y
+    const parts = [sky, floor, box, shadow, page];
+    return {
+      objects: [shadow.mesh, sky.mesh, floor.mesh, box.mesh, page.group],
+      update(path, t) {
+        const on = path.timeline.when('stay', 0.2);              // 这一刻是第几秒
+        box.place(0, HERO, [1, 1, 1], [0, t * 0.3, 0]);          // 第几个、位置、大小、转角。不动的在 build 里摆一次就行
+        box.commit();
+        shadow.refresh();
+        page.follow(path.cameraAt(t));                           // 漏了，字就不在画面里
+        title.show(ease(on, on + 0.6, t));                       // 透明度，从 on 起 0.6 秒内 0 变 1；title.wipe(0~1) 从左往右露
+      },
+      resize: floor.setSize,                                     // 漏了，倒影会糊
+      dispose() { for (const part of parts) part.dispose(); },
+    };
+  },
+};
+```
+
+引用在 `../stage/` 下：cinema（`cinema studio`）、floor、maths（`ease hex mix mix3 V3`）、page、sky、solids（`createSolids createShadow`）、text、timeline（`createRig follow sunAt createShots createDaylight`）、types（`Story World Light CameraKey`，用 `import type`）。
+
+换别的做法：
+
+- **硬切**：`cameraAt: createShots(timeline, [{beat, at, from: {eye, look, fov}, to}])`，坐标是世界坐标，不写 `to` 就锁死。先推近再硬切：`t => t < timeline.when('b', 0) ? push(t) : {eye, look, up: [0, 1, 0], fov, shot: 1}`，`push` 是上面的 `follow(…)`，`shot` 换数就是硬切。
+- **光会变**：`lightAt: createDaylight(timeline, keys, 方位角)`，每行 `{beat, at}` 加 `light` 那些项，`sun` 只写高度角。
+- **逐个亮起**：`createSolids` 加 `pick: i => [i, 0, 0, 0], declare: 'uniform float uLit;', uniforms: {uLit: {value: 0}}`，surface 写 `glow += vec3(1., .6, .2)*clamp(uLit - vPick.x, 0., 1.);`，update 里把 `box.uniforms.uLit.value` 从 0 加到个数。
+- **平面版面**：`look: plain()`（文件 plain），颜色原样显示。底色：`const back = createPage(three, {behind: true})`，`back.block(颜色, 0, 0, 1280, 720)`，也要 `follow`。
+- **成像**：`grade` 还能改 `exposure: 1, vignette: .16, rays: 0, tone: .3`，后几项越大越浓。
+- **倒影**只有地面和水面有，`wet` 越大越清楚。要桌面有倒影，就拿地面当桌面，用 `discard` 裁边。
+- **水面**：`createWater` 代替 floor，照 `samples/water` 写。
+- **光点**：`createPoints(stage, {count, color, size, place: (i, random) => ({from, to})})`，`.points` 放进返回值的 `front`，每帧 `.update({travel, alpha, height})`，height 是 update 的第三个参数。
+- **字印在东西上**：不进 page，直接摆 `title.mesh`，用 `title.mesh.scale.setScalar(.01)` 缩小。
+- **`surface`** 是 GLSL，小数写成 `1.`，`discard` 是裁掉；本地构建和校验不编译它，写错要到看图或正式构建才报。变量名别用 GLSL 保留字，常撞上的有 `cast filter input output sample half common active using template`。
+  - 实体能改 `vec3 albedo glow n`、`float rough metal`，能读 `vWorld vLocal vSize vPick`。`noiseOn(坐标, n)` 返回四层 0~1 的噪声，r 最粗、b 最细；`bumped` 末项是起伏多高，光滑的金属给 .002。
+  - 地面写在 `createFloor` 的 `surface` 里，能改 `vec3 albedo glow`、`float wet rough`，能读 `vec2 p`（即 `vWorld.xz`）和噪声 `vec4 grain fine`，没有 `noiseOn`。`uTime` 是第几秒。
+- 没有 three 的灯，`MeshStandardMaterial` 会全黑。颜色是线性值。
+
+声音默认要有：先铺底噪或长音，再给关键动作配短声；用户要静音才不交。layers：wind stream waves rumble hum rain air；hits：splash drop thud chime click whoosh knock slide drum paper pluck；sprinkles（多一项 `perSecond`）：sparkle bubbles ticks。
+
+## 样片和转场
+
+用来看水准和拆做法，不要照搬。改 `src/world.ts` 的路径就能看；没用到的不会打进组件。整片在 `samples/`：`water` 连续长镜头，有云和透镜；`cannae` 锁死镜头加硬切；`average` 有意做平面的例外。
+
+换场在 `samples/transitions/`，按题目挑：
+
+- `screen.ts` 旧画面变成新场景里的一块屏：从一件事讲到它所在的世界。
+- `focus.ts` 失焦成光斑再对上：情绪相连、地点无关的两处。
+- `line.ts` 压成一线再打开：结束和重来、吵闹和安静。
+- `gap.ts` 从缝隙穿过：从小看到大，从外面走进里面。
+
+## 跑和看图
+
+```bash
+npm install && npm run build                                # 查类型并打包；会清空 dist/，之后要重跑下面两条
+node --import ./tools/ts.mjs tools/plan.mjs                 # 不用装依赖，要 Node 22.18 以上
+python3 sound/make_sound.py dist/cues.json dist/sound.wav
+npx promptframe validate . && npx promptframe check .       # 实时看用 npx promptframe dev .
+```
+
+`plan.mjs` 会列出该看哪几帧。每一轮看四样，至少来回五轮：
+
+1. 每段一帧：不看字，看得出讲的是什么吗？主角在画面里吗？
+2. 硬切的前后两帧、交接的前中后：认得出在哪里吗？有没有跳？
 3. 停下来那一帧：字清楚吗？字后面干净吗？
-4. 整片缩成一张小图：像不像你开头写下的那个样子？哪一格最弱？下一轮先改它。
+4. 整片缩成一张小图：像你写下的样子吗？先改最弱的一格。
 
-先用 1280x720 看，定下来再换 1080p。拼在一起的小图看不出颗粒和锯齿，材质要放大到能取的最大尺寸看。至少来回五轮。
+用 1280x720 看，常见的毛病：
 
-常见的毛病和改法：
-
-- 主角不见了：视线没对着它；或者它被挡住了，把机位抬高，或让路线离开遮挡的东西。
-- 画面发灰、没有层次：环境光（`zenith`、`horizon`）压暗，主光 `sunColor` 加亮，`air.haze` 减小。
-- 东西像塑料：在 `surface` 里用 `noiseOn` 加深浅、用 `bumped` 加起伏，`roughness` 拉开差别；木头和漆在棱角上磨掉一点。
-- 东西像浮着：给它影子，`grade.contact` 用到 0.8。
-- 主光正对着镜头，纸和桌面白成一片：把机位挪到灯的侧面。
-- 主角发光却照不到旁边：把它的位置传进周围东西的 `surface`，按距离加亮。
-- 抢了主角的风头：把周围的东西变暗、变少，或者拿走。
-- 画面太空：换近一点的机位，或者在近处放东西。
-- 看图很慢或超时：一次少取几帧。最费时的是大块东西一层挡一层，挡在后面看不见的就别摆；成百上千个的东西，每个控制在三百个三角面以内，细节交给 `noiseOn` 和 `bumped`。
+- 发灰没层次：`zenith`、`horizon` 压暗，`sunColor` 加亮，`haze` 减小。
+- 像塑料：`surface` 里加深浅和起伏。像浮着：给它影子。小东西成百上千时，每个不超过三百个三角面。
 
 ## 放进作品
 
-1. 上传 `dist/sound.wav`；构建组件，把返回的 `componentRef` 原样存成 `ref.json`。
+1. 上传 `dist/sound.wav`；构建组件，把返回的 `componentRef` 存成 `ref.json`。
 2. 再跑 `plan.mjs`，末尾加 `--component ref.json --audio <声音的地址>`，把 `dist/spec.json` 整个交给 `set_spec`。
-3. 看图，改到满意。
-4. 按 `plan.mjs` 列出的场景和 `startOffsetFrames` 绑定旁白。这一步放最后：整份重交 `spec.json` 会把绑好的旁白冲掉，重交以后要再绑一次。
-5. 真实语音比预估的长，就把长度填回 `narration[].seconds` 再跑一次，它会指出哪一段要加时间。
-6. 定稿时把作品的画面尺寸改成 1920x1080。
+3. 看图改到满意，最后才按 `plan.mjs` 列出的场景和 `startOffsetFrames` 绑定旁白：整份重交 `spec.json` 会冲掉旁白，要再绑一次。
+4. 真实语音比预估的长，就填回 `narration[].seconds` 再跑一次。
+5. 定稿时画面尺寸改成 1920x1080。
 
-作品里只有一个世界，按旁白分成几个场景。场景之间不写 `transition`，画面就按你的 `cameraAt(t)` 一直演下去，硬切也由它决定。
-只改字或某一段的长短，改作品里这个组件的 `props.words`、`props.beats` 就行，不用重新构建。
+场景之间不写 `transition`。只改字或时长，改作品里组件的 `props.words`、`props.beats`，不用重新构建。
 
-## 声音
-
-`story.sound` 写了每种声音从哪一段的百分之几响到百分之几，时间改了声音会跟着走。旁白说话时其他声音自动让开。
-默认要有声音：先铺一层底噪或长音，再给关键的动作配短声，声音要合题材。用户说了要静音，才交没有声音的片子。
-想要新的声音，在 `sound/make_sound.py` 里加一种。
+竖屏要改四处：`src/stage/page.ts` 的 `WIDTH`、`HEIGHT`，`tools/plan.mjs` 里 `meta` 的宽高，`src/preview-props.json` 的宽高，`manifest.json` 的 `supportedAspectRatios` 加 `"9:16"`。主角放中间，镜头退后。
