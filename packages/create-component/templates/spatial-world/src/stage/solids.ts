@@ -15,9 +15,13 @@
  * 现成的两个函数，石头、金属、土都靠它们才不像塑料：
  *   vec4 g = noiseOn(vWorld*.4, n);                         // 从三个方向取噪声，侧面不会拉丝
  *   n = bumped(n, vWorld*.4, .2);                           // 让 g.g 有真的起伏，坐标和上一行一致，.2 是最高和最低差多少
+ * 自己写的格子、条纹、窗户：用 stripe(x, 宽) 和 fadeDetail(p)，远看才不闪（见 air.ts）。
+ * 装在会缩放、会转的 Group 里（见 zoom.ts），vWorld 会一直变，花纹要改用 Group 自己的坐标才贴得住：
+ *   vHome、nHome 是这套坐标里的位置和朝向；homeNoise(4.) 和 homeBump(n, 4., .02) 就是上面两个函数，坐标取 vHome*4.
+ *   vSize 也会跟着缩放，除以 vUnit 才是 Group 里的大小
  */
 import type * as THREE from 'three';
-import {AIR_GLSL, SLOPE_RANGE} from './air';
+import {AIR_GLSL, DETAIL_GLSL, SLOPE_RANGE} from './air';
 import {seededRandom} from './maths';
 import type {Stage, V3} from './types';
 
@@ -42,6 +46,9 @@ const VERTEX = /* glsl */ `
 attribute vec4 aPick;
 #endif
 varying vec3 vWorld; varying vec3 vLocal; varying vec3 vNormalW; varying vec3 vSize; varying vec4 vPick;
+#ifdef USE_HOME
+varying vec3 vHome; varying vec3 vHomeN; varying float vUnit;
+#endif
 void main(){
   mat4 place = modelMatrix;
   vPick = vec4(.5);
@@ -55,6 +62,16 @@ void main(){
   vWorld = p.xyz;
   vNormalW = mat3(place)*(normal/max(vSize*vSize, vec3(1e-8)));
   gl_Position = projectionMatrix*viewMatrix*p;
+#ifdef USE_HOME
+  mat4 home = mat4(1.);
+#ifdef USE_INSTANCING
+  home = instanceMatrix;
+#endif
+  vHome = (home*vec4(position, 1.)).xyz;
+  vec3 own = vec3(length(home[0].xyz), length(home[1].xyz), length(home[2].xyz));
+  vHomeN = mat3(home)*(normal/max(own*own, vec3(1e-12)));
+  vUnit = length(modelMatrix[0].xyz);
+#endif
 }`;
 
 export function createSolids({three, air, noise, slope, seed}: Stage, input: {
@@ -97,8 +114,8 @@ export function createSolids({three, air, noise, slope, seed}: Stage, input: {
       if (w.z > 0.) sum += textureLod(uNoise, p.xy, lod)*w.z;
       return sum;
     }
-    vec3 bumped(vec3 n, vec3 p, float height){
-      vec3 w = sides(n), up = vec3(0.); float lod = detail(p) + .7;
+    vec3 bumped(vec3 n, vec3 p, float height, vec3 facing){
+      vec3 w = sides(facing), up = vec3(0.); float lod = detail(p) + .7;
       if (w.x > 0.) up.yz += (textureLod(uSlope, p.yz, lod).rg - .5)*w.x;
       if (w.y > 0.) up.zx += (textureLod(uSlope, p.zx, lod).rg - .5)*w.y;
       if (w.z > 0.) up.xy += (textureLod(uSlope, p.xy, lod).rg - .5)*w.z;
@@ -108,7 +125,16 @@ export function createSolids({three, air, noise, slope, seed}: Stage, input: {
       vec3 tilt = (dot(up, dFdx(p))*a + dot(up, dFdy(p))*b)*sign(det)/(abs(det) + 1e-12);
       return normalize(n - tilt*inversesqrt(1. + .5*dot(tilt, tilt)));       // 太陡的地方放缓，免得法线翻到背面
     }
+    vec3 bumped(vec3 n, vec3 p, float height){ return bumped(n, p, height, n); }
+    ${DETAIL_GLSL}
+    #ifdef USE_HOME
+    varying vec3 vHome; varying vec3 vHomeN; varying float vUnit;
+    #define nHome normalize(gl_FrontFacing ? vHomeN : -vHomeN)
+    vec4 homeNoise(float s){ return noiseOn(vHome*s, nHome); }
+    vec3 homeBump(vec3 n, float s, float height){ return bumped(n, vHome*s, height*vUnit, nHome); }
+    #endif
     ${input.declare ?? ''}`;
+  const defines = /vHome|nHome|homeNoise|homeBump/.test(`${input.surface}${input.declare}`) ? {USE_HOME: ''} : {};
   const start = /* glsl */ `
       vec3 n = normalize(gl_FrontFacing ? vNormalW : -vNormalW);
       vec3 albedo = uColor, glow = vec3(0.);
@@ -118,7 +144,7 @@ export function createSolids({three, air, noise, slope, seed}: Stage, input: {
   // 封闭的东西只画朝外的一面，省一半时间；剖开的和薄片要两面都画
   const side = cut || input.thin ? three.DoubleSide : three.FrontSide;
   const material = new three.ShaderMaterial({
-    uniforms, side, vertexShader: VERTEX,
+    uniforms, defines, side, vertexShader: VERTEX,
     fragmentShader: /* glsl */ `
       ${shared}
       ${SHADOW_GLSL}
@@ -154,7 +180,7 @@ export function createSolids({three, air, noise, slope, seed}: Stage, input: {
   // 画影子时换用的材质，只留深度。表面花纹和影子无关，只有剖开的才要照样剖一遍
   const depth = new three.ShaderMaterial({
     uniforms: Object.fromEntries(Object.entries(uniforms).filter(([name]) => name !== 'uShadowMap')),
-    side, vertexShader: VERTEX,
+    defines, side, vertexShader: VERTEX,
     fragmentShader: `${shared} void main(){ ${cut} gl_FragColor = vec4(1.); }`,
   });
   const mesh = new three.InstancedMesh<THREE.BufferGeometry, THREE.Material>(geometry, material, count);

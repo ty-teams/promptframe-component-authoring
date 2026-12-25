@@ -18,13 +18,13 @@ export type Beat = {id: string; seconds: number; label: string};
  * 连续镜头的一个机位：在哪一段的百分之几，眼睛和视线相对「主角」偏多少，视角多大。
  * 机位之间速度连续；两行写成一样的值就是停住。配 timeline.ts 的 createRig 用。
  */
-export type CameraKey = {beat: string; at: number; eye: V3; look: V3; fov: number};
+export type CameraKey = {beat: string; at: number; eye: V3; look: V3; fov: number; /** 机身往右压多少度，不写是 0 */ roll?: number};
 
 /**
  * 硬切镜头的一条：从哪一刻切进来，一直用到下一条。写了 to 就从 from 匀速走到 to，不写就是锁死。
  * 配 timeline.ts 的 createShots 用。
  */
-export type Framing = {eye: V3; look: V3; fov: number};
+export type Framing = {eye: V3; look: V3; fov: number; /** 画面的上方朝哪，不写就是正上方 */ up?: V3};
 export type Shot = {beat: string; at: number; from: Framing; to?: Framing; /** 画面的上方朝哪，正俯视时要写 */ up?: V3};
 
 /** 某一刻的天光，中间平滑过渡。颜色是线性值，可以大于 1。 */
@@ -57,6 +57,13 @@ export type Grade = {
   rays: number;
   /** 暗部偏蓝绿、亮部偏暖的程度。不写是 1，0 是不偏色 */
   tone?: number;
+  /** 多亮才发光，场景里的线性亮度，1 到 3。写了就只有亮处泛光，暗处保持干净，bloom 可以开到 0.3 以上；不写是整幅一起柔化 */
+  bloomFrom?: number;
+  /** 反差。不写是 1，1.1 到 1.3 更硬朗 */
+  contrast?: number;
+  /** 暗部、亮部各乘一个颜色，[1, 1, 1] 是不偏 */
+  shadows?: V3;
+  highlights?: V3;
 };
 
 /** 声音表。sound/make_sound.py 照着它合成，时间都写成「哪一段的百分之几」。 */
@@ -84,13 +91,14 @@ export type Story = {
 };
 
 /** shot 是第几个镜头。两帧的 shot 不同就是硬切，运动模糊和 plan.mjs 都靠它分辨有意的切 */
-export type CameraPose = {eye: V3; look: V3; up: V3; fov: number; shot?: number};
+export type CameraPose = {eye: V3; look: V3; up: V3; fov: number; shot?: number; /** 最近、最远能看到哪，不写是 0.05 和 2600 */ near?: number; far?: number};
 export type Light = {sun: V3; sunColor: V3; zenith: V3; horizon: V3; glow: V3; fog: number};
 
 /** 由时间算出来的一切。必须是时间的纯函数，不能记住上一帧。 */
 export type Path = {
   timeline: Timeline;
-  cameraAt(t: number): CameraPose;
+  /** seenFrom 只有世界自己在缩放时才用得到（见 zoom.ts）：t 时刻的机位，换成 seenFrom 那一刻的坐标来写。运动模糊靠它才不会错位 */
+  cameraAt(t: number, seenFrom?: number): CameraPose;
   /** 用到带光的零件（solids、floor、water、sky）时才要给 */
   lightAt?(t: number): Light;
   /** 主角在哪。平台上可以拿它来对齐，没有就不写 */

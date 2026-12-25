@@ -27,7 +27,7 @@ export const story: Story = {
   title: '片名', description: '一句话',
   beats: [{id: 'in', seconds: 3, label: '看见主角'}, {id: 'stay', seconds: 4, label: '停下来读'}],
   words: {title: '标题'},
-  narration: [{beat: 'in', offset: 0.3, seconds: 2, text: '两句之间、最后一句之后，都空 1.1 秒以上。'}],   // 这两个数是秒
+  narration: [{beat: 'in', offset: 0.3, seconds: 2, text: '第一句旁白。'}],   // 都是秒。seconds 填录音真实长度，前一句录音放完就能接下一句
   sound: {
     layers: [{kind: 'air', from: ['in', 0], to: ['stay', 1], gain: 0.5}],
     hits: [{kind: 'thud', at: ['stay', 0], gain: 0.6}],
@@ -98,12 +98,17 @@ export const world: World = {
 - **逐个亮起**：`createSolids` 加 `pick: i => [i, 0, 0, 0], declare: 'uniform float uLit;', uniforms: {uLit: {value: 0}}`，surface 写 `glow += vec3(1., .6, .2)*clamp(uLit - vPick.x, 0., 1.);`，update 里把 `box.uniforms.uLit.value` 从 0 加到个数。
 - **平面版面**：`look: plain()`（文件 plain），颜色原样显示。底色：`const back = createPage(three, {behind: true})`，`back.block(颜色, 0, 0, 1280, 720)`，也要 `follow`。
 - **成像**：`grade` 还能改 `exposure: 1, vignette: .16, rays: 0, tone: .3`，后几项越大越浓。
+- **调色跟着剧情变**：`grade: (t, path) => mixGrade(night, day, ease(4, 6, t))`。`bloomFrom: 1.3` 只让亮处发光（这时 `bloom` 用 .3 到 .7），`contrast: 1.15` 拉开反差，`shadows`、`highlights` 各乘一个颜色。这四项不写就是原来的样子。
+- **机身倾斜**：机位表加 `roll: 5`，单位度，往右压。
+- **跨很多倍的镜头**：一口气从桌面拉到星球，或者一层套一层往里钻。普通机位走不了，近处一闪而过，远处拖不动。用 `zoom.ts`，三步：机位表交给 `createLogRig(timeline, camera)`，往里钻用 `createNest`；`createPath` 里写 `cameraAt: rig.cameraAt`；东西装进一个 Group，`update` 里 `rig.place(t, 组)`。动手前看 `samples/zoom/README.md`，不用读样例全文。
 - **倒影**只有地面和水面有，`wet` 越大越清楚。要桌面有倒影，就拿地面当桌面，用 `discard` 裁边。
 - **水面**：`createWater` 代替 floor，照 `samples/water` 写。
 - **光点**：`createPoints(stage, {count, color, size, place: (i, random) => ({from, to})})`，`.points` 放进返回值的 `front`，每帧 `.update({travel, alpha, height})`，height 是 update 的第三个参数。
 - **字印在东西上**：不进 page，直接摆 `title.mesh`，用 `title.mesh.scale.setScalar(.01)` 缩小。
 - **`surface`** 是 GLSL，小数写成 `1.`，`discard` 是裁掉；本地构建和校验不编译它，写错要到看图或正式构建才报。变量名别用 GLSL 保留字，常撞上的有 `cast filter input output sample half common active using template`。
   - 实体能改 `vec3 albedo glow n`、`float rough metal`，能读 `vWorld vLocal vSize vPick`。`noiseOn(坐标, n)` 返回四层 0~1 的噪声，r 最粗、b 最细；`bumped` 末项是起伏多高，光滑的金属给 .002。
+  - 会缩放的 Group 里，花纹改用 `homeNoise(4.)`、`homeBump(n, 4., .02)` 和 `vHome`，`vSize` 要除以 `vUnit`，否则花纹会在东西表面滑动。
+  - 自己画的格子、条纹、灯点，远了会闪：条纹用 `stripe(x, 宽)`，其余用 `mix(平均色, 花纹, fadeDetail(p))`，`p` 一格等于 1、取小数之前的。
   - 地面写在 `createFloor` 的 `surface` 里，能改 `vec3 albedo glow`、`float wet rough`，能读 `vec2 p`（即 `vWorld.xz`）和噪声 `vec4 grain fine`，没有 `noiseOn`。`uTime` 是第几秒。
 - 没有 three 的灯，`MeshStandardMaterial` 会全黑。颜色是线性值。
 
@@ -111,7 +116,7 @@ export const world: World = {
 
 ## 样片和转场
 
-用来看水准和拆做法，不要照搬。改 `src/world.ts` 的路径就能看；没用到的不会打进组件。整片在 `samples/`：`water` 连续长镜头，有云和透镜；`cannae` 锁死镜头加硬切；`average` 有意做平面的例外。
+用来看水准和拆做法，不要照搬。改 `src/world.ts` 的路径就能看；没用到的不会打进组件。整片在 `samples/`：`water` 连续长镜头，有云和透镜；`cannae` 锁死镜头加硬切；`average` 有意做平面的例外。`zoom/nest` 一口气穿过六个小世界；`zoom/pull` 从桌上一盏灯拉到一百万倍以外。
 
 换场在 `samples/transitions/`，按题目挑：
 
@@ -153,8 +158,8 @@ npx promptframe validate . && npx promptframe check .       # 实时看用 npx p
 
    它用本机的 Chrome 或 Edge 在后台画，不用打开 Studio；画的是这个目录的最新源码，图存在 `.promptframe/shots/`。平台内置导演不用这条命令，照自己的工具说明看图。没拿到图，就别说看过效果。
 4. 改到满意再构建一次，换上新的 `componentRef`；写过 `componentSource` 就去掉。
-5. 最后按 `plan.mjs` 列出的场景和 `startOffsetFrames` 绑定旁白：整份重交 `spec.json` 会冲掉旁白和写过的 `componentSource`，要重新放。
-6. 真实语音比预估的长，就填回 `narration[].seconds` 再跑一次。定稿时画面尺寸改成 1920x1080。
+5. 最后按 `plan.mjs` 列出的场景绑定旁白，录音都从场景第 0 帧放起。用 `bind_timed_voiceover` 时照抄它给的 `tailPaddingSeconds`，不然场景长度会变，和画面对不上。整份重交 `spec.json` 会冲掉旁白和写过的 `componentSource`，要重新放。
+6. 换了录音，就把真实长度填回 `narration[].seconds` 再跑一次。定稿时画面尺寸改成 1920x1080。
 
 场景之间不写 `transition`。只改字或时长，改作品里组件的 `props.words`、`props.beats`，不用重新构建。
 

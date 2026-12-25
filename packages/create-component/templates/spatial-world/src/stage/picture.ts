@@ -45,6 +45,8 @@ export function createPicture(stage: Stage, settings?: AirSettings) {
     shoot(pose: CameraPose, light: Light, t: number) {
       air.update(light, t);
       camera.fov = pose.fov;
+      camera.near = pose.near ?? 0.05;
+      camera.far = pose.far ?? 2600;
       camera.position.set(...pose.eye);
       camera.up.set(...pose.up);
       camera.lookAt(...pose.look);

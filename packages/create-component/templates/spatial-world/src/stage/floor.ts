@@ -3,7 +3,7 @@
  * wet 是反光多少，rough 是倒影多糊。想画格线、道路、水渍，传 surface 改 albedo、wet、rough、glow。
  */
 import type * as THREE from 'three';
-import {AIR_GLSL} from './air';
+import {AIR_GLSL, DETAIL_GLSL} from './air';
 import {createMirror} from './mirror';
 import {SHADOW_GLSL} from './solids';
 import type {Stage, V3} from './types';
@@ -34,6 +34,7 @@ export function createFloor({three, air, noise}: Stage, input: {
     fragmentShader: /* glsl */ `
       ${AIR_GLSL}
       ${SHADOW_GLSL}
+      ${DETAIL_GLSL}
       uniform sampler2D uMirrorMap; uniform sampler2D uNoise; uniform vec3 uColor; uniform float uWet; uniform float uRough;
       varying vec3 vWorld; varying vec4 vMirror;
       ${input.declare ?? ''}

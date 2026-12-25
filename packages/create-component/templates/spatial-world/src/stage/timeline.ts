@@ -30,7 +30,7 @@ export function createTimeline(story: Story, changes: Record<string, number> = {
   return {story, start, seconds, total, when};
 }
 
-const times = (timeline: Timeline, keys: {beat: string; at: number}[], name: string) => {
+export const keyTimes = (timeline: Timeline, keys: {beat: string; at: number}[], name: string) => {
   const list = keys.map(key => timeline.when(key.beat, key.at));
   list.forEach((time, i) => {
     if (i && time <= list[i - 1]!) throw new Error(`${name} 第 ${i + 1} 行没有排在上一行后面`);
@@ -40,16 +40,26 @@ const times = (timeline: Timeline, keys: {beat: string; at: number}[], name: str
 
 /** 连续镜头：过每个机位，速度不断 */
 export function createRig(timeline: Timeline, keys: CameraKey[]) {
-  const at = times(timeline, keys, '机位表');
+  const at = keyTimes(timeline, keys, '机位表');
   const eye = curve3(at, keys.map(key => key.eye));
   const look = curve3(at, keys.map(key => key.look));
   const fov = curve(at, keys.map(key => key.fov));
-  return (t: number): Framing => ({eye: eye(t), look: look(t), fov: fov(t)});
+  if (!keys.some(key => key.roll)) return (t: number): Framing => ({eye: eye(t), look: look(t), fov: fov(t)});
+  const roll = curve(at, keys.map(key => key.roll ?? 0));
+  return (t: number): Framing => ({eye: eye(t), look: look(t), fov: fov(t), up: tilted(eye(t), look(t), roll(t))});
+}
+
+/** 机身往右压 degrees 度时，画面的上方朝哪 */
+export function tilted(eye: V3, look: V3, degrees: number): V3 {
+  const a = (degrees * Math.PI) / 180;
+  const [x, z] = [look[0] - eye[0], look[2] - eye[2]];
+  const side = Math.sin(a) / (Math.hypot(x, z) || 1);
+  return [-z * side, Math.cos(a), x * side];
 }
 
 /** 硬切镜头：到点就换，中间没有过渡。帧号先取整，切点才不会差一帧 */
 export function createShots(timeline: Timeline, shots: Shot[], fps = 30) {
-  const at = times(timeline, shots, '镜头表').map(time => Math.round(time * fps) / fps);
+  const at = keyTimes(timeline, shots, '镜头表').map(time => Math.round(time * fps) / fps);
   return (t: number): CameraPose => {
     let shot = 0;
     while (shot < shots.length - 1 && t + 1e-4 >= at[shot + 1]!) shot += 1;
@@ -61,7 +71,7 @@ export function createShots(timeline: Timeline, shots: Shot[], fps = 30) {
 
 /** 天光：几个时刻之间平滑过渡。azimuth 是主光从正前方（-z）往右偏多少度，整片不变，方向感才稳 */
 export function createDaylight(timeline: Timeline, keys: LightKey[], azimuth: number) {
-  const at = times(timeline, keys, '天光表');
+  const at = keyTimes(timeline, keys, '天光表');
   const height = curve(at, keys.map(key => key.sun));
   const fog = curve(at, keys.map(key => key.fog));
   const color = (pick: 'sunColor' | 'zenith' | 'horizon' | 'glow') => curve3(at, keys.map(key => key[pick]));
@@ -98,7 +108,7 @@ export function follow(timeline: Timeline, rig: (t: number) => Framing, subjectA
   return (t: number): CameraPose => {
     const at = subject(t);
     const frame = rig(t);
-    return {eye: add(at, frame.eye), look: add(at, frame.look), up: [0, 1, 0], fov: frame.fov};
+    return {eye: add(at, frame.eye), look: add(at, frame.look), up: frame.up ?? [0, 1, 0], fov: frame.fov};
   };
 }
 

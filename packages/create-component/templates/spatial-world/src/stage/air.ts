@@ -88,6 +88,19 @@ vec3 throughAir(vec3 color, vec3 eye, vec3 p){
 }
 `;
 
+/** 自己写的花纹远看会闪、会爬。这两个函数让它细过一个像素时自己化成平均的颜色，solids 和 floor 的 surface 里直接用 */
+export const DETAIL_GLSL = /* glsl */ `
+/** 这处花纹还看不看得清：1 看得清，0 已经细过像素。p 的单位是「一格」，要传取小数之前的。albedo = mix(平均色, 花纹, fadeDetail(p)) */
+float fadeDetail(vec3 p){ vec3 dx = dFdx(p), dy = dFdy(p); return 1. - smoothstep(.25, .7, sqrt(max(dot(dx, dx), dot(dy, dy)))); }
+float fadeDetail(vec2 p){ return fadeDetail(vec3(p, 0.)); }
+float fadeDetail(float p){ return fadeDetail(vec3(p, 0., 0.)); }
+/** 一条条的花纹：每格开头 width 那么宽是 1，其余是 0。边缘不起锯齿，太远时就是 width */
+float stripe(float x, float width){
+  float f = max(fwidth(x), 1e-5), a = fract(x) - f*.5, b = a + f;
+  return (floor(b)*width + min(fract(b), width) - floor(a)*width - min(fract(a), width))/f;
+}
+`;
+
 /** 四个通道各是一种无缝噪声。r 大块、g 中块、b 细碎、a 用于水波高度 */
 export function createNoiseTexture(three: Three, seed: number) {
   const size = 256;

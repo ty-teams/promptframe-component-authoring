@@ -16,6 +16,7 @@ import type {CreateHdrPass} from '@promptframe/component-kit/spatial-program';
 import type {ComponentProps} from '../schema';
 import {AIR_GLSL, createAir, createNoiseTexture, createSlopeTexture} from './air';
 import {pathFor} from './timeline';
+import {mix, mix3, type V3} from './maths';
 import type {AirSettings, Grade, Lens, Light, Look, Path, Stage, Volume} from './types';
 
 /** 光点所在的图层。主画面不画它，倒影和本文件会画。 */
@@ -23,6 +24,18 @@ export const FRONT_LAYER = 1;
 export const FRONT_NAME = 'front';
 /** 克制的底子：高光收得住，东西落得稳，颜色几乎不偏。用法 cinema({grade: {...studio, exposure: 1.2}, air}) */
 export const studio: Grade = {exposure: 1, bloom: 0.07, vignette: 0.16, grain: 0.008, saturation: 1, shutter: 0.4, contact: 0.8, rays: 0, tone: 0.3};
+
+/** 两种调色之间取一个，让调色跟着剧情走：grade: t => mixGrade(night, day, ease(4, 6, t)) */
+export function mixGrade(a: Grade, b: Grade, u: number): Grade {
+  const out = {...a, ...b};
+  for (const key of Object.keys(out) as (keyof Grade)[]) {
+    const one = a[key] ?? NEUTRAL[key] ?? b[key];
+    const two = b[key] ?? NEUTRAL[key] ?? a[key];
+    Object.assign(out, {[key]: Array.isArray(one) ? mix3(one, two as V3, u) : mix(one as number, two as number, u)});
+  }
+  return out;
+}
+const NEUTRAL: Partial<Grade> = {tone: 1, contrast: 1, shadows: [1, 1, 1], highlights: [1, 1, 1]};
 
 /** 片子没写 lightAt 时用的光：侧上方一盏白灯，四周是中性灰 */
 const PLAIN_LIGHT: Light = {sun: [0.4, 0.8, 0.45], sunColor: [1, 1, 1], zenith: [0.3, 0.32, 0.35], horizon: [0.5, 0.5, 0.5], glow: [0, 0, 0], fog: 0};
@@ -45,12 +58,16 @@ float hash_(vec2 p){ return fract(52.9829189*fract(dot(p, vec2(.06711056, .00583
 `;
 
 export const cinema = <P extends Path>(settings: {
-  grade: Grade;
+  /** 整片一种，或者写成时间的函数 */
+  grade: Grade | ((t: number, path: P) => Grade);
   /** 不写就用片子 world 里的 air；两边都没写，就是干净的空气 */
   air?: AirSettings;
   extras?(stage: Stage): {volume?: Volume<P>; lens?: Lens<P>};
 }): Look<P> => world => (({three, root}, initial) => {
-  const GRADE = settings.grade;
+  const gradeAt = typeof settings.grade === 'function' ? settings.grade : () => settings.grade as Grade;
+  /** 用到了随时间变、亮处泛光、反差或偏色。没用到时着色器一个字都不变，旧片子的画面才会一模一样 */
+  const rich = typeof settings.grade === 'function' || (['bloomFrom', 'contrast', 'shadows', 'highlights'] as const).some(key => key in settings.grade);
+  const taps = rich ? 16 : 8; // 运动模糊沿路取几个点
   const air = createAir(three, settings.air ?? world.air);
   const noise = createNoiseTexture(three, initial.seed);
   const slope = createSlopeTexture(three, noise);
@@ -166,8 +183,8 @@ export const cinema = <P extends Path>(settings: {
       vec3 color = vec3(0.);
       float shift = hash_(gl_FragCoord.xy) - .5;
       if (size > .0006) {
-        for (int i = 0; i < 8; i++) color += texture2D(uScene, vUv - move*((float(i) + .5 + shift)/8. - .5)).rgb;
-        color /= 8.;
+        for (int i = 0; i < ${taps}; i++) color += texture2D(uScene, vUv - move*((float(i) + .5 + shift)/${taps}. - .5)).rgb;
+        color /= ${taps}.;
       } else color = texture2D(uScene, vUv).rgb;
 
       // 透镜：一颗真的水珠或玻璃珠。光进去折一次，出来再折一次，所以里面的世界是倒的。
@@ -206,9 +223,10 @@ export const cinema = <P extends Path>(settings: {
       gl_FragColor = vec4(color, 1.);
     }`);
 
-  const downPass = stage({uSource: {value: null}, uTexel: {value: new three.Vector2()}, uFirst: {value: 0}}, /* glsl */ `
-    uniform sampler2D uSource; uniform vec2 uTexel; uniform float uFirst; varying vec2 vUv;
-    vec3 take(vec2 o){ vec3 c = texture2D(uSource, vUv + o*uTexel).rgb; return uFirst > .5 ? min(c, vec3(12.)) : c; }
+  const downPass = stage({uSource: {value: null}, uTexel: {value: new three.Vector2()}, uFirst: {value: 0}, uFrom: {value: 0}}, /* glsl */ `
+    uniform sampler2D uSource; uniform vec2 uTexel; uniform float uFirst; uniform float uFrom; varying vec2 vUv;
+    vec3 bright(vec3 c){ return ${rich ? 'uFrom > 0. ? c*smoothstep(uFrom*.6, uFrom*1.6, max(c.r, max(c.g, c.b))) : ' : ''}c; }   // 只留亮处
+    vec3 take(vec2 o){ vec3 c = texture2D(uSource, vUv + o*uTexel).rgb; return uFirst > .5 ? bright(min(c, vec3(12.))) : c; }
     void main(){ gl_FragColor = vec4((take(vec2(-1., -1.)) + take(vec2(1., -1.)) + take(vec2(-1., 1.)) + take(vec2(1., 1.)))*.25, 1.); }`);
   const upPass = stage({uSource: {value: null}, uSmall: {value: null}, uTexel: {value: new three.Vector2()}}, /* glsl */ `
     uniform sampler2D uSource; uniform sampler2D uSmall; uniform vec2 uTexel; varying vec2 vUv;
@@ -237,9 +255,11 @@ export const cinema = <P extends Path>(settings: {
     }`);
   const gradePass = stage({
     uScene: {value: null}, uBloom: {value: null}, uRays: {value: null}, uFrame: {value: 0},
-    uGrade: {value: new three.Vector4(GRADE.exposure, GRADE.bloom, GRADE.vignette, GRADE.grain)}, uSaturation: {value: GRADE.saturation}, uTone: {value: GRADE.tone ?? 1}, uAspect: {value: 16 / 9},
+    uGrade: {value: new three.Vector4()}, uSaturation: {value: 1}, uTone: {value: 1}, uAspect: {value: 16 / 9},
+    uFrom: {value: 0}, uContrast: {value: 1}, uShadows: {value: new three.Vector3()}, uHighlights: {value: new three.Vector3()},
   }, /* glsl */ `
     uniform sampler2D uScene; uniform sampler2D uBloom; uniform sampler2D uRays; uniform float uFrame; uniform vec4 uGrade; uniform float uSaturation; uniform float uTone; uniform float uAspect;
+    uniform float uFrom; uniform float uContrast; uniform vec3 uShadows; uniform vec3 uHighlights;
     varying vec2 vUv;
     // 胶片响应曲线（ACES 的常用拟合）：高光柔和地收住，不会一片死白
     vec3 filmCurve(vec3 v){
@@ -252,15 +272,16 @@ export const cinema = <P extends Path>(settings: {
     float noise_(uint salt){ return float(mixBits(uvec3(uvec2(gl_FragCoord.xy), uint(uFrame)*7u + salt)) >> 8u)/16777216.; }
     void main(){
       vec3 c = texture2D(uScene, vUv).rgb;
-      c = mix(c, texture2D(uBloom, vUv).rgb, uGrade.y) + texture2D(uRays, vUv).rgb;
+      c = ${rich ? 'uFrom > 0. ? c + texture2D(uBloom, vUv).rgb*uGrade.y + texture2D(uRays, vUv).rgb : ' : ''}mix(c, texture2D(uBloom, vUv).rgb, uGrade.y) + texture2D(uRays, vUv).rgb;
       vec2 off = (vUv - .5)*vec2(uAspect/1.5, 1.);
       c *= 1. - uGrade.z*smoothstep(.12, .95, dot(off, off)*2.2);
-      c = filmCurve(c*uGrade.x*1.55);
+      c = filmCurve(${rich ? '.18*pow(max(c*uGrade.x, 0.)/.18, vec3(uContrast))' : 'c*uGrade.x'}*1.55);   // 反差以中灰为轴拉开
       float grey = dot(c, vec3(.2126, .7152, .0722));
       c = mix(vec3(grey), c, uSaturation);
       // 暗部推一点蓝绿，亮部推一点暖，整片的色调靠这一步统一
       c += vec3(-.006, .002, .010)*uTone*(1. - smoothstep(0., .35, grey));
       c = mix(c, c*vec3(1.02, 1., .965), uTone*smoothstep(.45, 1., grey));
+      ${rich ? 'c *= mix(uShadows, uHighlights, smoothstep(.02, .6, grey));' : ''}
       c = clamp(c, 0., 1.);
       c = mix(c*12.92, 1.055*pow(c, vec3(1./2.4)) - .055, step(vec3(.0031308), c));
       float grain = (noise_(1u) + noise_(2u) - 1.)*uGrade.w*(1. - .6*grey);
@@ -292,6 +313,7 @@ export const cinema = <P extends Path>(settings: {
       const lens = camera as THREE.PerspectiveCamera;
       const t = clock.worldFrame / clock.fps;
       const path = pathFor(world, clock.props.beats);
+      const GRADE = gradeAt(t, path);
       const light = path.lightAt?.(t) ?? PLAIN_LIGHT;
       air.update(light, t);
       const draw = (material: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget) => {
@@ -341,7 +363,7 @@ export const cinema = <P extends Path>(settings: {
       resize(lensed, width, height);
       const shutter = GRADE.shutter / clock.fps;
       const now = path.cameraAt(t);
-      const earlier = path.cameraAt(Math.max(0, t - shutter));
+      const earlier = path.cameraAt(Math.max(0, t - shutter), t);
       const pose = earlier.shot === now.shot ? earlier : now; // 刚切过来的一帧，上一瞬间是别的镜头，不能拿来糊
       before.fov = pose.fov;
       before.aspect = lens.aspect;
@@ -380,6 +402,7 @@ export const cinema = <P extends Path>(settings: {
         downPass.uniforms.uSource!.value = source;
         downPass.uniforms.uTexel!.value.set(0.5 / sourceWidth, 0.5 / sourceHeight);
         downPass.uniforms.uFirst!.value = i === 0 ? 1 : 0;
+        downPass.uniforms.uFrom!.value = GRADE.bloomFrom ?? 0;
         draw(downPass, level);
         source = level.texture;
         sourceWidth = level.width;
@@ -411,6 +434,13 @@ export const cinema = <P extends Path>(settings: {
       gradePass.uniforms.uBloom!.value = ups[0]!.texture;
       gradePass.uniforms.uRays!.value = rays.texture;
       gradePass.uniforms.uFrame!.value = clock.worldFrame;
+      gradePass.uniforms.uGrade!.value.set(GRADE.exposure, GRADE.bloom, GRADE.vignette, GRADE.grain);
+      gradePass.uniforms.uSaturation!.value = GRADE.saturation;
+      gradePass.uniforms.uTone!.value = GRADE.tone ?? 1;
+      gradePass.uniforms.uFrom!.value = GRADE.bloomFrom ?? 0;
+      gradePass.uniforms.uContrast!.value = GRADE.contrast ?? 1;
+      gradePass.uniforms.uShadows!.value.set(...(GRADE.shadows ?? [1, 1, 1]));
+      gradePass.uniforms.uHighlights!.value.set(...(GRADE.highlights ?? [1, 1, 1]));
       gradePass.uniforms.uAspect!.value = width / height;
       draw(gradePass, target);
       renderer.autoClear = autoClear;

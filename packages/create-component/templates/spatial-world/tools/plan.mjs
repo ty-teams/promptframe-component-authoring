@@ -31,28 +31,27 @@ const total = Math.round(timeline.total * FPS);
 const frame = seconds => Math.round(seconds * FPS);
 const problems = [];
 
-// ---------------------------------------------------------------- 场景：每句旁白一个。画面是同一个世界连着演，分在哪里都看不出来
+// ---------------------------------------------------------------- 场景：每句旁白开口的那一帧切一刀，录音都从场景第 0 帧放起；没有旁白的地方自成一个场景。画面是同一个世界连着演，分在哪里都看不出来
+const GAP = 2 / FPS; // 只防取整差一两帧。录音自己带一点句尾静音，不用另外留空
+const MOST = 10; // 平台允许的最长留白，秒
 const lines = story.narration.map(line => ({...line, start: timeline.when(line.beat) + line.offset}));
 const starts = [0];
 lines.forEach((line, i) => {
   const next = lines[i + 1];
-  if (!next) {
-    if (line.start + line.seconds + 1 > timeline.total) problems.push(`最后一句旁白说完离片尾不到 1 秒，绑定会被拒。早一点说，或把最后一段加长。`);
-    return;
-  }
   const spoken = line.start + line.seconds;
-  if (spoken + 1.05 > next.start) problems.push(`「${line.text}」说完离下一句不到 1 秒，绑定旁白会被拒。改 offset，或给那一段加时间。`);
-  starts.push(Math.min(next.start, Math.max(spoken + 1.05, next.start - 0.35)));
+  if (!next && spoken + GAP > timeline.total) problems.push('最后一句旁白的录音超出片尾，绑定会被拒。早一点说，或把最后一段加长。');
+  if (next && spoken + GAP > next.start) problems.push(`「${line.text}」的录音还没放完，下一句就开始了，绑定旁白会被拒。改 offset，或给那一段加时间。`);
+  starts.push(line.start);
+  if ((next?.start ?? timeline.total) - spoken > MOST) starts.push(spoken + 1); // 后面空得太久，另起一个没有旁白的场景
 });
-const cuts = [...new Set(starts.map(frame))];
+const cuts = [...new Set(starts.map(frame))].sort((a, b) => a - b);
 const beatAt = seconds => story.beats.findLast(beat => timeline.when(beat.id) <= seconds + 1e-6) ?? story.beats[0];
 const scenes = cuts.map((start, i) => {
-  const end = cuts[i + 1] ?? total;
-  const line = lines[i];
-  return {
-    id: `s${i + 1}`, start, frames: end - start, label: beatAt((line?.start ?? start / FPS) + 0.6).label,
-    narration: line && {text: line.text, startOffsetFrames: Math.max(0, frame(line.start) - start)},
-  };
+  const frames = (cuts[i + 1] ?? total) - start;
+  const line = lines.find(one => frame(one.start) === start);
+  // 照这个留白绑定，场景长度一帧不变。向下取到毫秒，换回帧数才不会多出一帧
+  const tail = line && Math.max(0, Math.floor(((frames - Math.ceil(line.seconds * FPS)) / FPS) * 1000) / 1000);
+  return {id: `s${i + 1}`, start, frames, label: beatAt(start / FPS + 0.6).label, narration: line && {text: line.text, tailPaddingSeconds: tail}};
 });
 
 // ---------------------------------------------------------------- 作品
@@ -95,10 +94,11 @@ const spec = {
 };
 
 // ---------------------------------------------------------------- 声音用的时间表：风声跟着镜头的真实速度走，硬切的那一下不算速度
-const poseAt = t => path.cameraAt(Math.min(timeline.total, Math.max(0, t)));
+const within = t => Math.min(timeline.total, Math.max(0, t));
+const poseAt = (t, seenFrom) => path.cameraAt(within(t), within(seenFrom)); // 世界自己在缩放时，两刻的机位要换成同一套坐标才能比
 const speed = Array.from({length: total + 1}, (_, f) => {
-  const before = poseAt(f / FPS - 1 / 60);
-  const after = poseAt(f / FPS + 1 / 60);
+  const before = poseAt(f / FPS - 1 / 60, f / FPS);
+  const after = poseAt(f / FPS + 1 / 60, f / FPS);
   if (before.shot !== after.shot) return 0;
   const [a, b] = [before.eye, after.eye];
   return Number((Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * FPS).toFixed(4));
@@ -119,14 +119,14 @@ if (preview.durationFrames !== shown) writeFileSync(previewFile, `${JSON.stringi
 // ---------------------------------------------------------------- 清单
 console.log(`《${story.title}》 ${timeline.total.toFixed(1)} 秒，${total} 帧，${spec.meta.width}x${spec.meta.height}\n`);
 for (const beat of story.beats) console.log(`  第 ${String(frame(timeline.when(beat.id))).padStart(4)} 帧起  ${timeline.seconds[beat.id].toFixed(1)} 秒  ${beat.id}  ${beat.label}`);
-if (lines.length) console.log('\n旁白（bind_narration 用）');
-for (const scene of scenes) if (scene.narration) console.log(`  ${scene.id}  startOffsetFrames ${scene.narration.startOffsetFrames}  ${scene.narration.text}`);
+if (lines.length) console.log('\n旁白，每句都从场景第 0 帧放起。用 bind_timed_voiceover 时照抄 tailPaddingSeconds，场景长度才不变');
+for (const scene of scenes) if (scene.narration) console.log(`  ${scene.id}  tailPaddingSeconds ${scene.narration.tailPaddingSeconds}  ${scene.narration.text}`);
 
 // 突跳：同一个镜头里，加速度比前后一小段的平均大很多，而且本身不小
 const poses = Array.from({length: total + 1}, (_, f) => path.cameraAt(f / FPS));
 const bend = poses.map((pose, f) => {
-  const a = poses[f - 1];
-  const b = poses[f + 1];
+  const a = poses[f - 1] && poseAt((f - 1) / FPS, f / FPS);
+  const b = poses[f + 1] && poseAt((f + 1) / FPS, f / FPS);
   if (!a || !b || a.shot !== b.shot) return 0; // 换了镜头就是有意的硬切
   const far = Math.max(0.5, Math.hypot(...pose.eye.map((v, k) => v - pose.look[k])));
   return Math.hypot(...pose.eye.map((v, k) => a.eye[k] + b.eye[k] - 2 * v), ...pose.look.map((v, k) => a.look[k] + b.look[k] - 2 * v)) / far;

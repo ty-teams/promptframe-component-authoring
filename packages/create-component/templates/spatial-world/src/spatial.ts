@@ -4,6 +4,7 @@ import type {ComponentProps} from './schema';
 import {createAir, createNoiseTexture, createSlopeTexture} from './stage/air';
 import {FRONT_LAYER, FRONT_NAME} from './stage/cinema';
 import {pathFor} from './stage/timeline';
+import type {Path} from './stage/types';
 import {world} from './world';
 
 export const createHdrPass = world.look(world);
@@ -23,26 +24,27 @@ export const createSpatial = (({three, root}, initial) => {
   const objects = [...built.objects, front];
   root.add(...objects);
 
-  let height = 1080;
+  let [width, height] = [0, 1080];
   let subject: [number, number, number] = [0, 0, 0];
   return {
     sample(clock) {
       const t = clock.worldFrame / clock.fps;
       const path = pathFor(world, clock.props.beats);
-      const light = path.lightAt?.(t);
+      const {lightAt, subjectAt}: Path = path; // 有的片子不写这两样
+      const light = lightAt?.(t);
       if (light) air.update(light, t);
       built.update(path, t, height);
-      subject = path.subjectAt?.(t) ?? subject;
+      subject = subjectAt?.(t) ?? subject;
     },
     cameraPose(clock) {
       const pose = pathFor(world, clock.props.beats).cameraAt(clock.worldFrame / clock.fps);
-      return {eye: pose.eye, target: pose.look, up: pose.up, verticalFovDegrees: pose.fov, near: 0.05, far: 2600};
+      return {eye: pose.eye, target: pose.look, up: pose.up, verticalFovDegrees: pose.fov, near: pose.near ?? 0.05, far: pose.far ?? 2600};
     },
     beforeView(clock, view) {
       air.follow(view.camera.position);
       built.resize?.(view.width, view.height);
-      if (height !== view.height) {
-        height = view.height;
+      if (width !== view.width || height !== view.height) {
+        [width, height] = [view.width, view.height];
         built.update(pathFor(world, clock.props.beats), clock.worldFrame / clock.fps, height);
       }
     },
