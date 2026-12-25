@@ -2738,18 +2738,20 @@ async function reindexEvidence(argv: string[]): Promise<void> {
     },
     body: JSON.stringify(body),
   }, 'reindex.http.failed');
+  const incomplete = payload.status === 'degraded';
   const output = {
     ...payload,
     command: 'reindex',
     endpoint,
-    diagnostic: diagnostic('reindex.completed', 'info', 'Component evidence reindex requested.'),
+    diagnostic: incomplete
+      ? diagnostic('reindex.incomplete', 'warning', 'Some evidence could not be refreshed. The platform may be busy; run it again later.')
+      : diagnostic('reindex.completed', 'info', 'Component evidence refreshed.'),
   };
   if (hasFlag(argv, '--json')) {
     printJson(output);
     return;
   }
-  console.log('Evidence reindex completed.');
-  console.log(`Evidence items: ${arrayValue(payload.evidence).length}`);
+  console.log(incomplete ? output.diagnostic.message : 'Evidence reindex completed.');
   console.log(`Providers: ${arrayValue(payload.providers).length}`);
 }
 
