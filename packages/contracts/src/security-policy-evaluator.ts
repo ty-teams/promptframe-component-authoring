@@ -141,7 +141,7 @@ function usesName(node: ts.Node, name: string): boolean {
   return (ts.isIdentifier(node) && node.text === name) || (ts.forEachChild(node, child => usesName(child, name) || undefined) ?? false);
 }
 
-const LOAD_RULE_IDS =new Set(['network.raw_fetch', 'code.dynamic_import']);
+const LOAD_RULE_IDS = new Set(['network.raw_fetch', 'code.dynamic_import']);
 
 /** `fetch('./data.json')`, `fetch(staticFile('a.json'))` and `import('./scene')` only read files that ship with the component. */
 function loadsPackageFile(node: ts.Node): boolean {

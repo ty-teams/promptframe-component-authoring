@@ -145,6 +145,15 @@ createSolids(stage, {geometry: new three.BoxGeometry(1, 1, 1), color: hex('#ffff
 
 **材质和打光**：纸、陶、木、漆、金属、石、绒、冰八种现成材质在 `../stage/surfaces`，写法 `createSolids(stage, {geometry, ...clay()})`。选哪种、影子软硬、怎么透光，动手前看 `samples/surfaces.md`；`samples/surfaces.ts` 是把它们摆在一起的 8 秒静物。
 
+**对焦**：主角实、前后虚，画面立刻有镜头感。给 `cinema` 加一项，`distance` 是镜头到主角多远，`blur` 是虚多少（1 约等于微距，0 全清楚）；拉到全景时收小。字要从 `objects` 挪到 `front`（`front: [page.group]`），不然会跟着虚掉。会换焦点的做法看 `samples/dew/path.ts` 的 `focusAt`。
+
+```ts
+look: cinema({grade, air, extras: () => ({focus: (path, t) => {
+  const {eye} = path.cameraAt(t);                                    // HERO 是主角的位置，会动就换成当时的位置
+  return {distance: Math.hypot(eye[0] - HERO[0], eye[1] - HERO[1], eye[2] - HERO[2]), blur: 0.6};
+}})}),
+```
+
 换场在 `samples/transitions/`，按题目挑：
 
 - `screen.ts` 旧画面变成新场景里的一块屏：从一件事讲到它所在的世界。
