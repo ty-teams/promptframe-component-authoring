@@ -120,6 +120,8 @@ export const world: World = {
 
 想看一部整片从头到尾怎么想、怎么做，看 `samples/tale/README.md`：68 秒一镜到底，钻进三层世界再倒带回来。
 
+**材质和打光**：纸、陶、木、漆、金属、石、绒、冰八种现成材质在 `../stage/surfaces`，写法 `createSolids(stage, {geometry, ...clay()})`。选哪种、影子软硬、怎么透光，动手前看 `samples/surfaces.md`；`samples/surfaces.ts` 是把它们摆在一起的 8 秒静物。
+
 换场在 `samples/transitions/`，按题目挑：
 
 - `screen.ts` 旧画面变成新场景里的一块屏：从一件事讲到它所在的世界。

@@ -124,7 +124,7 @@ export const world: World = {
         albedo = mix(uColor*(.6 + .5*sand.r + .5*fine.b), vec3(.15, .075, .038)*(.55 + wood.r + .3*fine.b), desk);
         wet = .35*desk; rough = .8;`,
     });
-    const shadow = createShadow(stage, [shelf, board, rocks], {center: [0.5, 1, -7], reach: 13, size: 2560});
+    const shadow = createShadow(stage, [shelf, board, rocks], {center: [0.5, 1, -7], reach: 13, size: 2560, soft: 0.02});
     shadow.cover(shelf, board, rocks, floor);
     const parts = [sky, shelf, board, rocks, floor, shadow];
 

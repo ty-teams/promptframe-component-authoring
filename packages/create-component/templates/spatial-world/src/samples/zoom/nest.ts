@@ -266,7 +266,7 @@ export const world: World<NestPath> = {
       return {...made, air, group};
     });
     const parts = small.flatMap(one => one.parts);
-    const shadow = createShadow(stage, parts.filter(part => !part.mesh.geometry.type.startsWith('Sphere')), {center: [0, 0, 0], reach: 1.3, size: 2560});
+    const shadow = createShadow(stage, parts.filter(part => !part.mesh.geometry.type.startsWith('Sphere')), {center: [0, 0, 0], reach: 1.3, size: 2560, soft: 0.02});
     shadow.cover(...parts);
     return {
       objects: [shadow.mesh, ...small.map(one => one.group)],

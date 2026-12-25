@@ -4,7 +4,7 @@
  * samples/water 是浓的一头。想要完全不同的样子，照这个文件的接口自己写一个，例如 samples/cannae/look.ts。
  *
  * 平台把场景的线性颜色和深度交给这里（manifest 里 spatialEntry.lookPass 声明），顺序是：
- *   1. 接触处的暗：物体挨着的缝隙、墙脚压暗，实体才不像浮着（grade.contact）
+ *   1. 接触处的暗：物体挨着的缝隙、墙脚压暗，带着两边东西自己的颜色，实体才不像浮着（grade.contact）
  *   2. 体积：云、烟在低分辨率里算，再叠到场景上（extras 里的 volume，可以没有）
  *   3. 透镜和运动模糊：透镜要折射它背后的真实画面，所以排在云后面（extras 里的 lens，可以没有）
  *   4. 光点：叠在云的前面
@@ -93,9 +93,9 @@ export const cinema = <P extends Path>(settings: {
     return material;
   };
 
-  const contactPass = stage({...view, uTexel: {value: new three.Vector2()}, uLens: {value: new three.Vector2()}}, /* glsl */ `
+  const contactPass = stage({...view, uScene: {value: null}, uTexel: {value: new three.Vector2()}, uLens: {value: new three.Vector2()}}, /* glsl */ `
     ${VIEW_GLSL}
-    uniform vec2 uTexel; uniform vec2 uLens;
+    uniform sampler2D uScene; uniform vec2 uTexel; uniform vec2 uLens;
     float away(vec2 uv){ float z = texture2D(uDepth, uv).x; return uClip.x*uClip.y/mix(uClip.y, uClip.x, z); }
     vec3 at(vec2 uv){ uv = (floor(uv/uTexel) + .5)*uTexel; return vec3((uv*2. - 1.)*uLens, 1.)*away(uv); }   // 位置和深度取自同一个像素
     void main(){
@@ -108,14 +108,19 @@ export const cinema = <P extends Path>(settings: {
       float reach = p.z*.075;                              // 看得越远，影响的范围越大，屏幕上的宽度不变
       vec2 cell = mod(floor(gl_FragCoord.xy), 3.);         // 每 3x3 格转满一圈，后面按 3x3 平均才不留条纹
       float turn = (cell.x + cell.y*3.)/9.*6.2832, sum = 0.;
+      vec3 near = vec3(0.);                                // 挡在旁边的东西是什么颜色
       for (int i = 0; i < 12; i++) {
         float r = (float(i) + .5)/12.;
         float a = turn + float(i)*2.4;
-        vec3 q = at(here + vec2(cos(a), sin(a))*r*.075/uLens) - p;
+        vec2 uv = here + vec2(cos(a), sin(a))*r*.075/uLens;
+        vec3 q = at(uv) - p;
         float far = length(q);
-        sum += max(dot(q/max(far, 1e-5), n) - .08, 0.)*(1. - smoothstep(reach*.5, reach*1.6, far));
+        float w = max(dot(q/max(far, 1e-5), n) - .08, 0.)*(1. - smoothstep(reach*.5, reach*1.6, far));
+        sum += w;
+        if (i%3 == 1 && w > 0.) near += min(texture2D(uScene, uv).rgb, vec3(3.))*w;   // 颜色只取四个点，够了
       }
-      gl_FragColor = vec4(vec3(clamp(1. - sum/12.*2.6, 0., 1.)), 1.);
+      near *= 2.6/4.;
+      gl_FragColor = vec4(sqrt(near/(1. + near)), clamp(1. - sum/12.*2.6, 0., 1.));   // 压进 0 到 1，画布用 8 位的就行
     }`);
 
   const volumePass = extras.volume ? stage({...air.uniforms, ...view, ...extras.volume.uniforms}, /* glsl */ `
@@ -137,14 +142,18 @@ export const cinema = <P extends Path>(settings: {
     void main(){
       vec3 color = texture2D(uScene, vUv).rgb;
       if (uUse.x > 0.) {
-        float here = away(vUv), sum = 0., weight = 0.;
+        float here = away(vUv), weight = 0.; vec4 sum = vec4(0.);
         for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
           vec2 uv = vUv + uContactTexel*vec2(x, y);
           float w = exp(-abs(away(uv) - here)/here*40.) + 1e-3;
-          sum += texture2D(uContact, uv).r*w; weight += w;
+          sum += texture2D(uContact, uv)*w; weight += w;
         }
-        // 发光的面不压暗
-        color *= mix(1., mix(sum/weight, 1., smoothstep(.8, 2.5, max(color.r, max(color.g, color.b)))), uUse.x);
+        sum /= weight;
+        sum.rgb = sum.rgb*sum.rgb/max(1. - sum.rgb*sum.rgb, .1);
+        // 压暗的地方不是死黑：旁边的东西把自己的颜色映过来，再乘上这里自己的颜色。发光的面不压暗
+        float top = max(color.r, max(color.g, color.b));
+        vec3 dim = min(color*sum.a + sum.rgb*color/(top + .02)*.45, color + sum.rgb*.05);
+        color = mix(color, dim, uUse.x*(1. - smoothstep(.8, 2.5, top)));
       }
       // 低分辨率的云用九点平均放大。这种抖动图案每 3x3 格正好均匀，所以九点要等权，颗粒才会完全抹平
       vec4 c = vec4(0.);
@@ -338,6 +347,7 @@ export const cinema = <P extends Path>(settings: {
       const foggy = Boolean(volumePass && extras.volume!.update(path, t));
       if (contact > 0) {
         resize(contactTarget, width / 2, height / 2);
+        contactPass.uniforms.uScene!.value = color;
         contactPass.uniforms.uTexel!.value.set(1 / width, 1 / height);
         const tall = Math.tan((lens.fov * Math.PI) / 360);
         contactPass.uniforms.uLens!.value.set(tall * lens.aspect, tall);

@@ -281,7 +281,7 @@ export const world: World<PullPath> = {
     }
 
     const things = [wood, lampParts, shade, bulb, books, mug, pier, posts, lanterns, houses, trees, planet, boats, stars];
-    const shadow = createShadow(stage, [wood, lampParts, shade, books, mug, posts, houses, trees], {center: [0, 0, 0], reach: 1.1, size: 2048});
+    const shadow = createShadow(stage, [wood, lampParts, shade, books, mug, posts, houses, trees], {center: [0, 0, 0], reach: 1.1, size: 2048, soft: 0.015});
     shadow.cover(...things);
     const everything = new three.Group().add(...things.map(one => one.mesh));
     return {

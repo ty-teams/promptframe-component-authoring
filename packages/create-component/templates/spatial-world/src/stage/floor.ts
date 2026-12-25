@@ -22,7 +22,7 @@ export function createFloor({three, air, noise}: Stage, input: {
   const uniforms: Record<string, {value: unknown}> = {
     ...air.uniforms, ...mirror.uniforms, uNoise: {value: noise},
     uColor: {value: new three.Vector3(...input.color)}, uWet: {value: input.wet ?? 0.5}, uRough: {value: input.rough ?? 0.4},
-    uShadowMap: {value: null as THREE.Texture | null}, uShadowMatrix: {value: new three.Matrix4()}, uShadowOn: {value: new three.Vector2()},
+    uShadowMap: {value: null as THREE.Texture | null}, uShadowMatrix: {value: new three.Matrix4()}, uShadowOn: {value: new three.Vector3()},
     ...input.uniforms,
   };
   const material = new three.ShaderMaterial({
@@ -49,6 +49,7 @@ export function createFloor({three, air, noise}: Stage, input: {
         ${input.surface ?? ''}
         { // 单独一层作用域，surface 里的变量名可以随便起
         float lit = sunlight(vWorld, vec3(0., 1., 0.));
+        if (uShadowOn.z > 0.) lit = calm(lit);
         vec3 color = albedo*(uSunColor*max(uSun.y, 0.)*lit*1.7 + uZenith*4.2 + uHorizon*.9);
         // 倒影上下拉长：粗糙的地面就是这样把灯光拖成一条的
         vec2 uv = vMirror.xy/vMirror.w + (vec2(grain.g, fine.g) - .5)*rough*.03;

@@ -19,6 +19,8 @@
  * 装在会缩放、会转的 Group 里（见 zoom.ts），vWorld 会一直变，花纹要改用 Group 自己的坐标才贴得住：
  *   vHome、nHome 是这套坐标里的位置和朝向；homeNoise(4.) 和 homeBump(n, 4., .02) 就是上面两个函数，坐标取 vHome*4.
  *   vSize 也会跟着缩放，除以 vUnit 才是 Group 里的大小
+ * 东西自己会转、会动，花纹要粘在它身上：用 ownNoise(4.) 和 ownBump(n, 4., .02)，坐标是 vOwn。现成材质见 surfaces.ts
+ * 传了 through，surface 里还能改 through（透出来的颜色）和 deep（多厚就透不过来）
  */
 import type * as THREE from 'three';
 import {AIR_GLSL, DETAIL_GLSL, SLOPE_RANGE} from './air';
@@ -26,18 +28,43 @@ import {seededRandom} from './maths';
 import type {Stage, V3} from './types';
 
 export const SHADOW_GLSL = /* glsl */ `
-uniform sampler2D uShadowMap; uniform mat4 uShadowMatrix; uniform vec2 uShadowOn;
-/** 主光照得到多少。uShadowOn.x 是有没有影子，.y 是贴图一格多大 */
+uniform sampler2D uShadowMap; uniform mat4 uShadowMatrix; uniform vec3 uShadowOn;
+vec2 spread_(int i, float n, float turn){ float a = turn + float(i)*2.4; return vec2(cos(a), sin(a))*sqrt((float(i) + .5)/n); }
+float turn_(){ return fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))))*6.2832; }
+/** 主光照得到多少。uShadowOn：x 有没有影子，y 贴图一格多大，z 影子随距离散开多快 */
 float sunlight(vec3 p, vec3 n){
   if (uShadowOn.x < .5) return 1.;
   vec4 q = uShadowMatrix*vec4(p + n*uShadowOn.y*2.2, 1.);
   if (any(lessThan(q.xyz, vec3(.002))) || any(greaterThan(q.xyz, vec3(.998)))) return 1.;
-  float turn = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))))*6.2832, sum = 0.;
-  for (int i = 0; i < 10; i++) {
-    float a = turn + float(i)*2.4, r = sqrt((float(i) + .5)/10.)*.0022;
-    sum += step(q.z - .0012, texture2D(uShadowMap, q.xy + vec2(cos(a), sin(a))*r).x);
+  float turn = turn_(), sum = 0., r = .0022;
+  vec2 lean = vec2(0.);
+  if (uShadowOn.z > 0.) {
+    // 先看周围有没有东西挡着、挡在多远的地方，再决定影子边缘多宽。全亮和全暗的地方到这里就结束，不多花时间
+    vec3 m = mat3(uShadowMatrix)*n;
+    lean = clamp(-.25*m.xy/min(m.z, -1e-5), -3., 3.);      // 顺着受光面的斜度比较，取得再宽也不会自己挡自己
+    float wide = min(uShadowOn.z*.4, .03), found = 0.;
+    for (int i = 0; i < 8; i++) {
+      float a = turn + float(i)*2.4;
+      vec2 o = vec2(cos(a), sin(a))*wide*float(i)/7.;       // 正中间一定看一眼，越往里越密，小东西才不会漏掉
+      float gap = q.z + dot(lean, o) - texture2D(uShadowMap, q.xy + o).x;
+      if (gap > .0006) { sum += gap; found += 1.; }
+    }
+    if (found < .5) return 1.;
+    if (found > 7.5) return 0.;
+    r = clamp(sum/found*uShadowOn.z*2., .001, wide);
+    sum = 0.;
   }
-  return sum/10.;
+  for (int i = 0; i < 12; i++) {
+    vec2 o = spread_(i, 12., turn)*r;
+    sum += 1. - clamp((q.z + dot(lean, o) - texture2D(uShadowMap, q.xy + o).x)*1250. - .75, 0., 1.);   // 刚贴上的地方慢慢变暗，不出黑点
+  }
+  return sum/12.;
+}
+/** 相邻四个像素取的点各不相同，互相平均一下，散开的影子才没有颗粒 */
+float calm(float lit){
+  vec2 side = .5 - step(.5, fract(gl_FragCoord.xy*.5));
+  lit += dFdx(lit)*side.x;
+  return clamp(lit + dFdy(lit)*side.y, 0., 1.);
 }
 `;
 
@@ -50,7 +77,7 @@ varying vec3 vWorld; varying vec3 vLocal; varying vec3 vNormalW; varying vec3 vS
 attribute vec4 aTint; varying vec4 vTint;
 #endif
 #ifdef USE_HOME
-varying vec3 vHome; varying vec3 vHomeN; varying float vUnit;
+varying vec3 vHome; varying vec3 vHomeN; varying float vUnit; varying vec3 vOwn; varying vec3 vOwnN;
 #endif
 void main(){
 #ifdef USE_TINT
@@ -77,6 +104,7 @@ void main(){
   vec3 own = vec3(length(home[0].xyz), length(home[1].xyz), length(home[2].xyz));
   vHomeN = mat3(home)*(normal/max(own*own, vec3(1e-12)));
   vUnit = length(modelMatrix[0].xyz);
+  vOwn = position*own; vOwnN = normal/max(own, vec3(1e-6));
 #endif
 }`;
 
@@ -91,6 +119,10 @@ export function createSolids({three, air, noise, slope, seed}: Stage, input: {
   uniforms?: Record<string, {value: unknown}>;
   /** 薄片（叶子、纸、开口的壳）要传 true，否则背面看不见 */
   thin?: boolean;
+  /** 背光时透出来的颜色：纸、叶子、布配 thin，冰、蜡、玉不配。不写就是不透光。要进影子的 casters 和 cover 才对 */
+  through?: V3;
+  /** 实心的东西多厚就透不过来了，和物体同一个单位 */
+  deep?: number;
   /** 每个实例固定的四个数，GLSL 里读 vPick。不传就是随机 */
   pick?: (i: number) => number[];
 }) {
@@ -102,7 +134,8 @@ export function createSolids({three, air, noise, slope, seed}: Stage, input: {
   const uniforms: Record<string, {value: unknown}> = {
     ...air.uniforms, uNoise: {value: noise}, uSlope: {value: slope}, uColor: {value: new three.Vector3(...input.color)},
     uRough: {value: input.roughness ?? 0.6}, uMetal: {value: input.metal ?? 0},
-    uShadowMap: {value: null as THREE.Texture | null}, uShadowMatrix: {value: new three.Matrix4()}, uShadowOn: {value: new three.Vector2()},
+    uShadowMap: {value: null as THREE.Texture | null}, uShadowMatrix: {value: new three.Matrix4()}, uShadowOn: {value: new three.Vector3()},
+    ...(input.through ? {uThrough: {value: new three.Vector3(...input.through)}, uDeep: {value: input.deep ?? 0.3}} : {}),
     ...input.uniforms,
   };
   const shared = /* glsl */ `
@@ -141,11 +174,18 @@ export function createSolids({three, air, noise, slope, seed}: Stage, input: {
     #define nHome normalize(gl_FrontFacing ? vHomeN : -vHomeN)
     vec4 homeNoise(float s){ return noiseOn(vHome*s, nHome); }
     vec3 homeBump(vec3 n, float s, float height){ return bumped(n, vHome*s, height*vUnit, nHome); }
+    varying vec3 vOwn; varying vec3 vOwnN;
+    vec4 ownNoise(float s){ return noiseOn(vOwn*s + vPick.xyz*7., normalize(vOwnN)); }
+    vec3 ownBump(vec3 n, float s, float height){ return bumped(n, vOwn*s + vPick.xyz*7., height*vUnit, normalize(vOwnN)); }
+    #endif
+    #ifdef USE_THROUGH
+    uniform vec3 uThrough; uniform float uDeep;
     #endif
     ${input.declare ?? ''}`;
   const defines: Record<string, string> = {
-    ...(/vHome|nHome|vUnit|homeNoise|homeBump/.test(`${input.surface}${input.declare}`) ? {USE_HOME: ''} : {}),
+    ...(/vHome|nHome|vUnit|homeNoise|homeBump|vOwn|ownNoise|ownBump/.test(`${input.surface}${input.declare}`) ? {USE_HOME: ''} : {}),
     ...(geometry.getAttribute('aTint') ? {USE_TINT: ''} : {}),
+    ...(input.through ? {USE_THROUGH: ''} : {}),
   };
   const start = /* glsl */ `
       vec3 n = normalize(gl_FrontFacing ? vNormalW : -vNormalW);
@@ -153,6 +193,9 @@ export function createSolids({three, air, noise, slope, seed}: Stage, input: {
       float rough = uRough, metal = uMetal;
       #ifdef USE_TINT
       albedo = vTint.rgb; rough = fract(vTint.a); metal = step(1., vTint.a)*step(vTint.a, 2.); glow = albedo*step(2., vTint.a);
+      #endif
+      #ifdef USE_THROUGH
+      vec3 through = uThrough; float deep = uDeep;
       #endif
       ${input.surface ?? ''}`;
   const cut = input.surface?.includes('discard') ? start : '';
@@ -163,6 +206,14 @@ export function createSolids({three, air, noise, slope, seed}: Stage, input: {
     fragmentShader: /* glsl */ `
       ${shared}
       ${SHADOW_GLSL}
+      /** 主光进来以后，在物体里走了多远才到这里 */
+      float buried(vec3 p){
+        if (uShadowOn.x < .5) return 0.;
+        vec3 q = (uShadowMatrix*vec4(p, 1.)).xyz;
+        float turn = turn_(), sum = 0.;
+        for (int i = 0; i < 6; i++) sum += max(q.z - texture2D(uShadowMap, q.xy + spread_(i, 6., turn)*.006).x, 0.);
+        return sum/6./length(vec3(uShadowMatrix[0].z, uShadowMatrix[1].z, uShadowMatrix[2].z));
+      }
       void main(){
         if (uMirror.x > .5 && vWorld.y < uMirror.y) discard;   // 倒影里不该看到镜面以下的东西
         ${start}
@@ -177,11 +228,17 @@ export function createSolids({three, air, noise, slope, seed}: Stage, input: {
         float d = a2/(3.1416*pow(nh*nh*(a2 - 1.) + 1., 2.));
         float v = .5/(nl*sqrt(nv*nv*(1. - a2) + a2) + nv*sqrt(nl*nl*(1. - a2) + a2) + 1e-4);
         vec3 f = base + (1. - base)*pow(1. - max(dot(h, view), 0.), 5.);
-        float lit = nl > 0. ? sunlight(vWorld, n) : 0.;
+        vec3 face = normalize(gl_FrontFacing ? vNormalW : -vNormalW);   // 影子只看真实的朝向，不看花纹的起伏
+        float lit = nl > 0. ? sunlight(vWorld, face) : 0.;
+        if (uShadowOn.z > 0.) lit = calm(lit);
         vec3 color = uSunColor*nl*lit*(matte*1.7 + min(d*v, 40.)*f*1.7);
+        #ifdef USE_THROUGH
+        ${input.thin ? 'float leak = max(-dot(n, uSun), 0.)*calm(dot(face, uSun) < 0. ? sunlight(vWorld, -face) : 0.);' : 'float leak = smoothstep(.3, -.7, dot(n, uSun))*calm(exp(-buried(vWorld)/deep));'}
+        color += uSunColor*through*leak*(1. + 1.5*pow(max(-dot(view, uSun), 0.), 4.));   // 正对着光看过去最亮
+        #endif
         // 天光从上方来，周围的暖光从侧面擦过
         vec3 sunSide = normalize(vec3(uSun.x, .12, uSun.z));
-        color += matte*((uZenith*4.2 + uHorizon*.9)*(.42 + .58*n.y) + (uHorizon*.55 + uGlow*.3)*max(dot(n, sunSide)*.7 + .3, 0.));
+        color += matte*((uZenith*4.2 + uHorizon*.9)*max(.42 + .58*n.y, .03) + (uHorizon*.55 + uGlow*.3)*max(dot(n, sunSide)*.7 + .3, 0.));
         // 反射：越粗糙越糊，朝下的方向反射地面
         vec3 bounce = reflect(-view, n);
         vec3 above = mix(skyColor(normalize(vec3(bounce.x, max(bounce.y, 0.), bounce.z))), uHorizon*.7 + uZenith*.9, rough*.8);
@@ -228,8 +285,9 @@ export type Solids = ReturnType<typeof createSolids>;
 /**
  * 主光的影子。center 和 reach 框住要有影子的范围，框得越小影子越细。
  * 返回的 mesh 要一起放进 objects，它不显示，只负责在画面之前先画影子。
+ * soft 是光源有多大：影子贴着物体的地方清楚，离得越远越散。晴天的太阳 .02，棚里的灯 .06（默认），大柔光箱或阴天 .2；0 是处处一样清楚。
  */
-export function createShadow({three, air}: Stage, casters: Solids[], input: {center: V3; reach: number; size?: number}) {
+export function createShadow({three, air}: Stage, casters: Solids[], input: {center: V3; reach: number; size?: number; soft?: number}) {
   const pixels = input.size ?? 1536;
   const target = new three.WebGLRenderTarget(pixels, pixels, {depthTexture: new three.DepthTexture(pixels, pixels)});
   const camera = new three.OrthographicCamera(-input.reach, input.reach, input.reach, -input.reach, 0.1, input.reach * 4);
@@ -273,7 +331,7 @@ export function createShadow({three, air}: Stage, casters: Solids[], input: {cen
   const share = (uniforms: Record<string, {value: unknown}>) => {
     uniforms.uShadowMap!.value = target.depthTexture;
     uniforms.uShadowMatrix!.value = matrix;
-    (uniforms.uShadowOn!.value as THREE.Vector2).set(1, (input.reach * 2) / pixels);
+    (uniforms.uShadowOn!.value as THREE.Vector3).set(1, (input.reach * 2) / pixels, input.soft ?? 0.06);
   };
   return {
     mesh,
