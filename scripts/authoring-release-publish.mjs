@@ -44,7 +44,7 @@ export async function executeAuthoringPackagePublish(input) {
   const packageEntry = candidate.packages.find(entry => entry.name === definition.name);
   if (!packageEntry) return {schemaVersion: 'promptframe-authoring-package-publish-result/v1', status: 'not_requested', packageKey, sanitized: true};
   const transport = input.registry ?? createNpmRegistryClient();
-  const deadline = Date.now() + (input.observationTimeoutMs ?? 300000);
+  let deadline = Date.now() + (input.observationTimeoutMs ?? 600000);
   const registry = {readPackage(name) {
     const remaining = deadline - Date.now();
     if (remaining <= 0) throw new Error('authoring_release.observation_timeout');
@@ -59,7 +59,7 @@ export async function executeAuthoringPackagePublish(input) {
     packageKey,
     candidate,
     registry,
-    maxAttempts: input.maxDependencyAttempts ?? 60,
+    maxAttempts: input.maxDependencyAttempts ?? 120,
     sleep: input.sleep ?? ((milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds))),
     delayMs: input.dependencyDelayMs ?? 5000,
   });
@@ -80,11 +80,13 @@ export async function executeAuthoringPackagePublish(input) {
     if (error instanceof AuthoringPublicationError && error.publicationStatus === 'not_started') throw error;
     writeError = error;
   }
+  // npm takes 3 to 6 minutes to list a new version, and waiting for dependencies has already used part of the first limit.
+  deadline = Date.now() + (input.observationTimeoutMs ?? 600000);
   let readbackComplete;
   try {
     readbackComplete = await waitForPackageComplete({
       packageEntry, registry,
-      maxAttempts: input.maxReadbackAttempts ?? 60,
+      maxAttempts: input.maxReadbackAttempts ?? 120,
       sleep: input.sleep ?? ((milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds))),
       delayMs: input.readbackDelayMs ?? 5000,
     });
