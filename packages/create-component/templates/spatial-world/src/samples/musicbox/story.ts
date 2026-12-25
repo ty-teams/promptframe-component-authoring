@@ -23,12 +23,12 @@ export const story: Story = {
   ],
   words: {title: '没有电，没有喇叭\n曲子藏在哪？'},
   narration: [
-    {beat: 'hook', offset: 0.1, seconds: 5.5, text: '八音盒里没有电，也没有喇叭。这首曲子，藏在哪儿？'},
-    {beat: 'drum', offset: 0.6, seconds: 5.1, text: '就藏在这个铜滚筒上。每一根小钉子，都是一个音。'},
-    {beat: 'pluck', offset: 0.3, seconds: 5.4, text: '钉子转过来，压住一根钢片。一松手，它就唱一声。'},
-    {beat: 'comb', offset: 0.4, seconds: 7.5, text: '钢片长的，声音低；短的，声音高。一共十八根，就是它全部的嗓子。'},
-    {beat: 'fan', offset: 0.5, seconds: 5.5, text: '它能转得不紧不慢，靠的是这片小风扇，一直在跟空气较劲。'},
-    {beat: 'out', offset: 0.5, seconds: 6.9, text: '所以你听见的，不是录音。是有人把一首歌，一根一根，钉在了铜上。'},
+    {beat: 'hook', offset: 0.1, seconds: 5.448, text: '八音盒里没有电，也没有喇叭。这首曲子，藏在哪儿？'},
+    {beat: 'drum', offset: 0.6, seconds: 5.064, text: '就藏在这个铜滚筒上。每一根小钉子，都是一个音。'},
+    {beat: 'pluck', offset: 0.3, seconds: 5.352, text: '钉子转过来，压住一根钢片。一松手，它就唱一声。'},
+    {beat: 'comb', offset: 0.4, seconds: 7.512, text: '钢片长的，声音低；短的，声音高。一共十八根，就是它全部的嗓子。'},
+    {beat: 'fan', offset: 0.5, seconds: 5.472, text: '它能转得不紧不慢，靠的是这片小风扇，一直在跟空气较劲。'},
+    {beat: 'out', offset: 0.5, seconds: 6.864, text: '所以你听见的，不是录音。是有人把一首歌，一根一根，钉在了铜上。'},
   ],
   sound: {
     layers: [

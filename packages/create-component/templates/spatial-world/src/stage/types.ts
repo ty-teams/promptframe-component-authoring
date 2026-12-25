@@ -88,7 +88,7 @@ export type Story = {
   beats: Beat[];
   /** 画面里的字。键名随意，在作品 props 的 words 里可以改 */
   words: Record<string, string>;
-  /** seconds 是预估长度，拿到真实旁白后按实际改 */
+  /** seconds 先写预估；配好音后照抄返回的 durationSeconds，别四舍五入，差一两帧画面就跟旁白错开 */
   narration: {beat: string; offset: number; seconds: number; text: string}[];
   sound: Sound;
 };
