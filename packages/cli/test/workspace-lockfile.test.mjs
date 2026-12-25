@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {mkdtemp,mkdir,readFile,writeFile,rm,unlink,symlink} from 'node:fs/promises';
+import {mkdtemp,mkdir,open,readFile,writeFile,rm,unlink,symlink} from 'node:fs/promises';
+import {setTimeout as setTimeoutAsync} from 'node:timers/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {capturePnpmWorkspaceLock} from '../dist/workspace-lockfile.js';
@@ -74,7 +75,9 @@ test('real dev checks only the selected work and observes the exact parent lock;
   };
   const ready=await wait(value=>value.modules.length===1&&value.modules[0].status==='checked');
   assert.equal(ready.modules[0].moduleId,item.module.id);
-  await writeFile(join(f.root,'pnpm-lock.yaml'),JSON.stringify({...f.lock,settings:{autoInstallPeers:true}}));
+  // Saved the way editors do: emptied first, written a moment later.
+  const saving=await open(join(f.root,'pnpm-lock.yaml'),'w');await setTimeoutAsync(20);
+  await saving.writeFile(JSON.stringify({...f.lock,settings:{autoInstallPeers:true}}));await saving.close();
   const updated=await wait(value=>value.modules[0].status==='checked'&&value.modules[0].sourceRevision!==ready.modules[0].sourceRevision);
   assert.equal(updated.modules.length,1);
   await unlink(join(f.root,'pnpm-lock.yaml'));

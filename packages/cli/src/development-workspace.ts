@@ -292,7 +292,11 @@ export async function startDevelopmentWorkspace(options: {
     } catch { /* The ordinary checker reports the exact ownership/lock error. */ }
   }
   if (inheritedControls.size) vite?.watcher.add([...inheritedControls.keys()]);
+  // The watcher drops further changes to a file within 50 ms. A save that empties the file first may be
+  // read half-written, so look at the sources once more after changes stop arriving.
+  let settling: NodeJS.Timeout | undefined;
   const changed = (_event: string, path: string) => {
+    clearTimeout(settling); settling = setTimeout(() => { if (!closed) observe(); }, 150);
     if(localResources.observe())notify();
     const affected = inheritedControls.get(resolve(path));
     if (affected) {for (const id of affected) enqueue(id); return;}
@@ -337,7 +341,7 @@ export async function startDevelopmentWorkspace(options: {
   const closedResult=new Promise<{reason:string;failed:boolean}>(resolve=>{resolveClosed=resolve;});
   function close(reason='manual'){
     return closePromise??=(async()=>{
-      closed=true;clearInterval(heartbeat);clearInterval(idle);clearInterval(resourceObserver);
+      closed=true;clearTimeout(settling);clearInterval(heartbeat);clearInterval(idle);clearInterval(resourceObserver);
       controller.abort(new Error('development.workspace.closed'));pending.clear();
       localResources.close();
       for (const response of listeners.keys()) {
