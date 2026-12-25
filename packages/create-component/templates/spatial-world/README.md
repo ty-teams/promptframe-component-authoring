@@ -41,7 +41,7 @@ promptframe validate . && promptframe check .
 
 ## 文件在哪里
 
-- `src/film/`：你的片子。文件怎么分都行，只要 `index.ts` 导出一个 `world`。
+- `src/film/`：你的片子。文件怎么分都行，只要 `index.ts` 导出一个 `world`。刚建好时只有 `index.ts` 和 `story.ts`，下面的 `createPath`、`build`、`look` 都在 `index.ts` 里。
   - `story`：分段和秒数、画面里的字、旁白、声音。
   - `createPath(timeline)`：由时间算出镜头 `cameraAt(t)`，和每样东西演到哪一步。
   - `build(stage)`：把东西摆出来，每帧在 `update(path, t)` 里更新。
