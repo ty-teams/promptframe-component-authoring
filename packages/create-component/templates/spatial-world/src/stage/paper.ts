@@ -56,10 +56,10 @@ const FACE = (count: number, letter: boolean, torn: boolean, input: {declare?: s
   /** 撕口两边各留哪些像素。右半张没撕开时，正好盖住左半张多出来的纸芯 */
   float kept(vec2 p, out float over, out float core){
     over = p.x - ragged(p.y) - uRip.y + (textureLod(uNoise, p*vec2(2.1, 5.3), 0.).b - .5)*.005;   // 离撕口多远，往右是正
-    core = breadth(p.y) + (textureLod(uNoise, p*vec2(5., 11.), 0.).b - .5)*.003;
+    core = (breadth(p.y) + (textureLod(uNoise, p*vec2(5., 11.), 0.).b - .5)*.003)*smoothstep(0., .15, p.y - uRip.x);   // 往撕口尖上收窄
     if (vHalf > 0. || p.y < uRip.x) return vHalf > 0. ? .5 + over/uRip.z : 1.;
     float inside = .5 + (core - over)/(uRip.z*2. + .0025*pulpy(p));
-    return inside > 0. || over - core > .02 ? inside : hairs(p)*smoothstep(.06, .14, p.y - uRip.x);   // 刚撕开的那一段两半还贴着，细毛会穿过去
+    return inside > 0. || over - core > .02 ? inside : hairs(p)*smoothstep(.15, .2, p.y - uRip.x);   // 刚撕开的那一段两半还贴着，细毛会穿过去
   }
   #define KEPT float over, core, alpha = clamp(kept(p, over, core), 0., 1.);` : '#define KEPT const float alpha = 1.;'}
   #ifndef DEPTH
@@ -98,7 +98,7 @@ const FACE = (count: number, letter: boolean, torn: boolean, input: {declare?: s
     seen = mix(seen*(1. + .22*groove), white*.8, max(sharp*(.25 + .5*pulp.r), rim*.9));
     ${torn ? /* glsl */ `
     if (vHalf < 0. && front) {   // 撕口露出来的纸芯
-      float out_ = clamp(over/core, 0., 1.2), torn = textureLod(uNoise, p*vec2(9., 3.), 0.).b;
+      float out_ = clamp(over/max(core, 1e-4), 0., 1.2), torn = textureLod(uNoise, p*vec2(9., 3.), 0.).b;
       white *= (1. + .3*grit + .16*(torn - .5))*(1. - .5*exp(-max(over, 0.)/.0016))*mix(1., .86, smoothstep(-.04, .04, out_ - .35 - .5*pulp.r))*(1. - .3*smoothstep(.55, 1.15, out_));
       seen = mix(seen, white, step(uRip.x, p.y)*smoothstep(-uRip.z, uRip.z, over));
     }` : ''}

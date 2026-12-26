@@ -115,7 +115,7 @@ export const world: World = {
   - 地面写在 `createFloor` 的 `surface` 里，能改 `vec3 albedo glow`、`float wet rough`，能读 `vec2 p`（即 `vWorld.xz`）和噪声 `vec4 grain fine`，没有 `noiseOn`。`uTime` 是第几秒。
 - 没有 three 的灯，`MeshStandardMaterial` 会全黑；`.glb` 模型用 `createModel` 放进来就正常。颜色是线性值。
 
-声音默认要有：先铺底噪或长音，再给关键动作配短声；用户要静音才不交。layers：wind stream waves rumble hum rain air；hits：splash drop thud chime click whoosh knock slide drum paper fold crease rip pluck tine（fold 是纸翻过来，crease 是压出折痕，rip 是撕开，都是真纸录的；最后两个是弦和八音盒钢片，用 `note` 写音高）；sprinkles（多一项 `perSecond`）：sparkle bubbles ticks rip（撕纸的小粒，要跟着画面一段快一段慢地撕才用它，平时用上面那个完整的一声）。
+声音默认要有：先铺底噪或长音，再给关键动作配短声；用户要静音才不交。layers：wind stream waves rumble hum rain air；hits：splash drop thud chime click whoosh knock slide drum paper fold crease rip pluck tine（fold 是纸翻过来，crease 是压出折痕，rip 是撕开，都是真纸录的；最后两个是弦和八音盒钢片，用 `note` 写音高）；sprinkles（多一项 `perSecond`）：sparkle bubbles ticks rip（撕纸的小粒，要跟着画面一段快一段慢地撕才用它，平时用上面那个完整的一声）。脚步、关门、动物这类一听就知道真假的，现成录音多半更像，另外放进作品的声音里。
 
 ## 照片和视频
 
@@ -188,6 +188,7 @@ look: cinema({grade, air, extras: () => ({focus: (path, t) => {
 - `line.ts` 压成一线再打开：结束和重来、吵闹和安静。
 - `gap.ts` 从缝隙穿过：从小看到大，从外面走进里面。
 - `fold.ts` 旧画面折成一只纸船，落进新场景的水里：带着它离开、出发，或者把一大段收成一件小东西。
+- `tear.ts` 旧画面从中间撕开，露出另一个时间：同一个地方的从前和现在，两半能并排停住对着看。
 
 **纸**：想让一幅画面、一封信、一张地图像真的纸那样折起来、卷着揭走、撕成两半，用 `../stage/paper.ts`，厚度、折痕、毛边、透光都自带，换场用它，片子里的纸也用它。写法在文件开头。
 
