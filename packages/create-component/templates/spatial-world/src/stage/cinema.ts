@@ -160,7 +160,9 @@ export const cinema = <P extends Path>(settings: {
         // 压暗的地方不是死黑：旁边的东西把自己的颜色映过来，再乘上这里自己的颜色。发光的面不压暗
         float top = max(color.r, max(color.g, color.b));
         vec3 dim = min(color*sum.a + sum.rgb*color/(top + .02)*.45, color + sum.rgb*.05);
-        color = mix(color, dim, uUse.x*(1. - smoothstep(.8, 2.5, top)));
+        // 快到镜头尽头的，或者远到深度只剩一格一格台阶的，都当背景不压暗。否则自己做的天空球上会浮出一圈圈暗纹
+        float backdrop = max(smoothstep(.35, .5, here/uClip.y), smoothstep(16000., 24000., here/uClip.x));
+        color = mix(color, dim, uUse.x*(1. - smoothstep(.8, 2.5, top))*(1. - backdrop));
       }
       // 低分辨率的云用九点平均放大。这种抖动图案每 3x3 格正好均匀，所以九点要等权，颗粒才会完全抹平
       vec4 c = vec4(0.);
