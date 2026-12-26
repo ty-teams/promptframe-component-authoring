@@ -210,7 +210,7 @@ promptframe dev . --studio-origin https://studio.example
 
 `assets.model(槽名)` 只给模型本身，不带动画。要播模型自带的动画，用 `assets.bytes(槽名)` 取原文件，自己交给 `GLTFLoader.parseAsync`；起步工程的 `stage/model.ts` 已经写好，还会把模型的材质换成世界的光、雾和影子。Draco、Meshopt、KTX2 压缩过的模型在构建时会被拒收，导出时关掉压缩，体积靠缩贴图来省。
 
-画面里有人做的动作（拿、递、换、修、开、晃、按），要看得见是一只手在做，东西自己飞、自己开会很怪；本来就没有人的过程不用加。起步工程的 `stage/hand.ts` 有一只现成的手，写法在文件开头，成片看 `samples/handover.ts`。
+画面里有人做的动作（拿、递、换、修、开、晃、按），要看得见是一只手在做，东西自己飞、自己开会很怪；本来就没有人的过程不用加。起步工程的 `stage/hand.ts` 有一只现成的手，写法在文件开头，成片看 `samples/handover.ts`。片里有人物要走动、做事、变表情，可以用 `stage/actor.ts` 的黏土小人，写一张动作表就会演，成片看 `samples/waiting.ts`；想要别的样子就自己做。
 
 ## 布局、预览时长与运行依赖
 

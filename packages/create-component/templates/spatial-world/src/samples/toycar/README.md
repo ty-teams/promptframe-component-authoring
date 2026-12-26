@@ -5,7 +5,7 @@
 想看：先取模型（1.1 MB，没跟着工程一起带），再把 `src/world.ts` 的路径换成 `'./samples/toycar'`，跑 `plan.mjs`。
 
 ```bash
-curl -L -o public/toycar.glb https://raw.githubusercontent.com/ty-teams/promptframe-component-authoring/main/examples/models/toycar.glb
+curl -L -o public/toycar.glb raw.githubusercontent.com/ty-teams/promptframe-component-authoring/main/examples/models/toycar.glb
 ```
 
 - **漆和电镀照见什么，就是什么颜色**。空房间里它们是一块死黑。这里在车周围想象了一间灯房：头顶和侧墙各一条长柔光箱，车前立一块，再加一道会走的门形灯管。`index.ts` 的 `LAMPS` 只算“这个反光方向照见哪盏灯”，不真的摆灯。

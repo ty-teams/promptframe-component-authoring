@@ -22,8 +22,9 @@
  * 手指不能一根一根单独动，弹琴、打字这类别用它。
  */
 import type * as THREE from 'three';
-import {along, bonesOf, cross, DIGITS, finger, mixBend, REST, sculptHand, unit, type Bend} from './handskin';
+import {bonesOf, DIGITS, finger, mixBend, REST, sculptHand, type Bend} from './handskin';
 import {clamp01, curve3, ease, hex, mix3, scale, type V3} from './maths';
+import {along, cross, unit} from './sculpt';
 import {createMatter, createSolids, type Matter} from './solids';
 import {clay} from './surfaces';
 import {keyTimes, type Timeline} from './timeline';
@@ -50,14 +51,15 @@ export function createReach(timeline: Timeline, keys: HandKey[], wrist = 0.7) {
 }
 
 /** 手里那一点的坐标系：y 是手指方向，z 是掌心方向 */
-function frameOf(three: typeof THREE, {to, fingers, palm}: Grasp, matrix: THREE.Matrix4) {
+type Palm = Pick<Grasp, 'to' | 'fingers' | 'palm'>;
+function frameOf(three: typeof THREE, {to, fingers, palm}: Palm, matrix: THREE.Matrix4) {
   const y = unit(fingers);
   const x = unit(cross(y, palm));
   return matrix.makeBasis(new three.Vector3(...x), new three.Vector3(...y), new three.Vector3(...cross(x, y))).setPosition(...to);
 }
 
 /** 东西被谁从几秒拿到几秒。握着就跟手走，松开就停在松开的地方。只由时间决定，从哪一帧开始画都一样 */
-export function createCarry(three: typeof THREE, rest: V3, holds: {by: (t: number) => Grasp; from: number; to: number}[]) {
+export function createCarry(three: typeof THREE, rest: V3, holds: {by: (t: number) => Palm; from: number; to: number}[]) {
   const [start, end] = [new three.Matrix4(), new three.Matrix4()];
   return (t: number, matrix: THREE.Matrix4) => {
     matrix.makeTranslation(...rest);
@@ -186,7 +188,7 @@ export function createHand(stage: Stage, input: {
     /** 每帧调用，传 createReach 给的那一刻。胳膊肘也要动，就传第二项 */
     update({from, into, u, ...grasp}: Grasp, at: V3 = input.elbow) {
       const [a, b] = [shapes[from.shape], shapes[into.shape]];
-      frameOf(three, {from, into, u, ...grasp}, group.matrix)
+      frameOf(three, grasp, group.matrix)
         .multiply(spare.makeScale(flip * size, size, size)).multiply(spare.makeTranslation(...scale(mix3(a.hold, b.hold, ease(0, 1, u)), -1)));
       // 食指先动，小指最后，手才不像夹子
       DIGITS.forEach((digit, f) => {
