@@ -2,7 +2,11 @@
 
 10 秒。贴着车灯起，绕到侧面，一道灯管从车头扫到车尾，退开看全，车灯亮起来。
 
-想看：把同目录的 `toycar.glb` 复制到 `public/`，`src/world.ts` 的路径换成 `'./samples/toycar'`，再跑 `plan.mjs`。不看它就把 `toycar.glb` 删掉，省 1.1 MB。
+想看：先取模型（1.1 MB，没跟着工程一起带），再把 `src/world.ts` 的路径换成 `'./samples/toycar'`，跑 `plan.mjs`。
+
+```bash
+curl -L -o public/toycar.glb https://raw.githubusercontent.com/ty-teams/promptframe-component-authoring/main/examples/models/toycar.glb
+```
 
 - **漆和电镀照见什么，就是什么颜色**。空房间里它们是一块死黑。这里在车周围想象了一间灯房：头顶和侧墙各一条长柔光箱，车前立一块，再加一道会走的门形灯管。`index.ts` 的 `LAMPS` 只算“这个反光方向照见哪盏灯”，不真的摆灯。
 - **灯条顺着车身走**，照出来的亮线才会沿着腰线拉长，把形状勾出来。
