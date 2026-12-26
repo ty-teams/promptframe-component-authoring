@@ -91,7 +91,7 @@ export const world: World = {
 };
 ```
 
-引用在 `../stage/` 下：cinema（`cinema studio`）、eyes（`createEyes`）、floor、flow（`createFlow trace`）、hand（`createHand createReach createCarry`）、maths（`ease hex mix mix3 V3`）、page、sky、solids（`createSolids createShadow`）、text、timeline（`createRig follow sunAt createShots createDaylight`）、types（`Story World Light CameraKey`，用 `import type`）。
+引用在 `../stage/` 下：billow（`createBillow`）、cinema（`cinema studio`）、eyes（`createEyes`）、floor、flow（`createFlow trace`）、hand（`createHand createReach createCarry`）、maths（`ease hex mix mix3 V3`）、page、sky、solids（`createSolids createShadow`）、text、timeline（`createRig follow sunAt createShots createDaylight`）、types（`Story World Light CameraKey`，用 `import type`）。
 
 换别的做法：
 
@@ -106,6 +106,7 @@ export const world: World = {
 - **跨很多倍的镜头**：一口气从桌面拉到星球，或者一层套一层往里钻。普通机位走不了，近处一闪而过，远处拖不动。用 `zoom.ts`，三步：机位表交给 `createLogRig(timeline, camera)`，往里钻用 `createNest`；`createPath` 里写 `cameraAt: rig.cameraAt`；东西装进一个 Group，`update` 里 `rig.place(t, 组)`。动手前看 `samples/zoom/README.md`，不用读样例全文。
 - **倒影**只有地面和水面有，`wet` 越大越清楚。要桌面有倒影，就拿地面当桌面，用 `discard` 裁边。
 - **水面**：`createWater` 代替 floor，照 `samples/water` 写。
+- **云、烟、火**：能钻过去的云层、被风吹弯的烟柱、亮一下再变黑的火球，用 `createBillow` 一个零件管三样，光跟着 `lightAt` 走。它接在 `cinema` 的 `extras` 里，写法和不合适的地方都在 `../stage/billow.ts` 开头，样子看 `samples/summit.ts`。
 - **光点**：`createPoints(stage, {count, color, size, place: (i, random) => ({from, to})})`，`.points` 放进返回值的 `front`，每帧 `.update({travel, alpha, height})`，height 是 update 的第三个参数。
 - **沿着一条路走的东西**：光线、电流、气流、水流。讲“什么从哪儿到哪儿”就用它，别自己拼管子。`createFlow(stage, {kind: 'beads', paths: [[起点, 中间点, 终点]], color, width: .02})`，`kind` 有三种：`light` 一整条亮线，`beads` 一粒粒往前跑，`wisp` 一束断断续续的细丝。`.mesh` 放进 `objects`，每帧 `.update({reach, height})`，`reach` 从 0 到 1 就是从头长到尾。亮的背景上加 `solid: 1`。镜头跟着它走最好看，看 `samples/flow.ts`。
 - **字印在东西上**：不进 page，直接摆 `title.mesh`，用 `title.mesh.scale.setScalar(.01)` 缩小。
@@ -168,6 +169,7 @@ createSolids(stage, {geometry: new three.BoxGeometry(1, 1, 1), color: hex('#ffff
 - `handover` 10 秒，一只手拿起杯子，递到另一只小手里。画面里有人在做事时看它。
 - `waiting` 12 秒，男孩守着一杯热饮等妈妈，听见门响，起身递过去。片里有人物、要演戏时看它。
 - `hallway` 13 秒，第一视角：凑近看桌上的皮球，听见门响转头，追着球跑过走廊，被门撞歪，屏住气看它停在楼梯口。要让观众身在其中时看它。
+- `summit` 13 秒，热气球从云里升出来，远处山顶的白汽断了，然后炸开，先看见光，后听见响。要大场面、要云烟火时看它。
 - `water` 连续长镜头，有云和透镜；`cannae` 锁死镜头加硬切；`average` 有意做平面的例外；`zoom/nest` 穿过六个小世界，`zoom/pull` 从一盏灯拉到一百万倍以外。
 
 **材质和打光**：纸、陶、木、漆、金属、石、绒、冰八种现成材质在 `../stage/surfaces`，写法 `createSolids(stage, {geometry, ...clay()})`。选哪种、影子软硬、怎么透光，动手前看 `samples/surfaces.md`；`samples/surfaces.ts` 是把它们摆在一起的 8 秒静物。
