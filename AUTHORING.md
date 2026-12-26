@@ -220,7 +220,7 @@ CLI 按真实样式上下文检查布局：0、无单位行高和 SVG 坐标不�
 
 ## 自包含 GLB 模型槽
 
-模型使用 `model` 槽和 `model/gltf-binary`。包内 `public/*.glb` 沿原资源限制：单文件10MiB、总计50MiB、最多64项。作品模型复用现有素材的上传、权限、保留期与清理流程，模型二进制读取上限16MiB；槽的 `maxFileBytes` 可进一步收窄。无需修改素材引用为公开URL。
+模型使用 `model` 槽和 `model/gltf-binary`。包内 `public/*.glb` 沿原资源限制：单文件50MiB、总计150MiB、最多500个文件。作品模型复用现有素材的上传、权限、保留期与清理流程，模型二进制读取上限50MiB；槽的 `maxFileBytes` 可进一步收窄。无需修改素材引用为公开URL。
 
 ```ts
 import { promptFrameResourceSchema } from '@promptframe/contracts';

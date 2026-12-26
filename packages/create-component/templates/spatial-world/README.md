@@ -89,7 +89,7 @@ export const world: World = {
 };
 ```
 
-引用在 `../stage/` 下：cinema（`cinema studio`）、floor、maths（`ease hex mix mix3 V3`）、page、sky、solids（`createSolids createShadow`）、text、timeline（`createRig follow sunAt createShots createDaylight`）、types（`Story World Light CameraKey`，用 `import type`）。
+引用在 `../stage/` 下：cinema（`cinema studio`）、floor、flow（`createFlow trace`）、maths（`ease hex mix mix3 V3`）、page、sky、solids（`createSolids createShadow`）、text、timeline（`createRig follow sunAt createShots createDaylight`）、types（`Story World Light CameraKey`，用 `import type`）。
 
 换别的做法：
 
@@ -104,6 +104,7 @@ export const world: World = {
 - **倒影**只有地面和水面有，`wet` 越大越清楚。要桌面有倒影，就拿地面当桌面，用 `discard` 裁边。
 - **水面**：`createWater` 代替 floor，照 `samples/water` 写。
 - **光点**：`createPoints(stage, {count, color, size, place: (i, random) => ({from, to})})`，`.points` 放进返回值的 `front`，每帧 `.update({travel, alpha, height})`，height 是 update 的第三个参数。
+- **沿着一条路走的东西**：光线、电流、气流、水流。讲“什么从哪儿到哪儿”就用它，别自己拼管子。`createFlow(stage, {kind: 'beads', paths: [[起点, 中间点, 终点]], color, width: .02})`，`kind` 有三种：`light` 一整条亮线，`beads` 一粒粒往前跑，`wisp` 一束断断续续的细丝。`.mesh` 放进 `objects`，每帧 `.update({reach, height})`，`reach` 从 0 到 1 就是从头长到尾。亮的背景上加 `solid: 1`。镜头跟着它走最好看，看 `samples/flow.ts`。
 - **字印在东西上**：不进 page，直接摆 `title.mesh`，用 `title.mesh.scale.setScalar(.01)` 缩小。
 - **`surface`** 是 GLSL，小数写成 `1.`，`discard` 是裁掉；本地构建和校验不编译它，写错要到看图或正式构建才报。变量名别用 GLSL 保留字，常撞上的有 `cast filter input output sample half common active using template`。
   - 实体能改 `vec3 albedo glow n`、`float rough metal`，能读 `vWorld vLocal vSize vPick`。`noiseOn(坐标, n)` 返回四层 0~1 的噪声，r 最粗、b 最细；`bumped` 末项是起伏多高，光滑的金属给 .002。
@@ -143,6 +144,7 @@ createSolids(stage, {geometry: new three.BoxGeometry(1, 1, 1), color: hex('#ffff
 - **`dew` 拍竖屏先看它**：57 秒跟着一颗水汽，从冰箱门边到清晨的叶子。`tale` 68 秒钻进三层世界再倒带回来。
 - **`musicbox` 讲东西里面怎么工作先看它**：42 秒竖屏，掀开八音盒钻进去，骑在零件上看它怎么动，不拍剖面图。里面有咬合的齿轮和抛光金属可以直接拿走。
 - 这三部各有一页 `README.md`，讲整片怎么想、怎么做。
+- `flow` 13 秒，风吹动叶片，电顺着线跑进灯，光穿过三棱镜散成彩虹。讲因果、讲原理时看它怎么让镜头追着一样东西走，走到哪儿哪儿才亮。
 - `water` 连续长镜头，有云和透镜；`cannae` 锁死镜头加硬切；`average` 有意做平面的例外；`zoom/nest` 穿过六个小世界，`zoom/pull` 从一盏灯拉到一百万倍以外。
 
 **材质和打光**：纸、陶、木、漆、金属、石、绒、冰八种现成材质在 `../stage/surfaces`，写法 `createSolids(stage, {geometry, ...clay()})`。选哪种、影子软硬、怎么透光，动手前看 `samples/surfaces.md`；`samples/surfaces.ts` 是把它们摆在一起的 8 秒静物。
