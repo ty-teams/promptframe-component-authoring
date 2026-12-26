@@ -79,6 +79,10 @@ if (isWorkspaceMode) {
   });
   console.log(`Created PromptFrame component at ${targetDir}`);
   console.log(spatialEntry === 'world' ? 'Next: read README.md, then run node --import ./tools/ts.mjs tools/plan.mjs' : 'Next steps: npm install && npm run validate');
+  const [major = 0, minor = 0] = process.versions.node.split('.').map(Number);
+  if (spatialEntry === 'world' && (major < 22 || (major === 22 && minor < 18))) {
+    console.log(`Note: tools/plan.mjs needs Node 22.18 or newer, this is Node ${process.versions.node}. Switch Node before running it.`);
+  }
 }
 
 function createWorkspace(root: string, argv: string[]): void {
