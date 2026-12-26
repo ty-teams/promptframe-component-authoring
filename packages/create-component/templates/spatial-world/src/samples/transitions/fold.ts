@@ -8,16 +8,19 @@
  *   折成别的东西改 boat.ts，再对着 WHEN 改每一折的时刻。
  */
 import {cinema, studio} from '../../stage/cinema';
+import {press} from '../../stage/crease';
 import {createSky} from '../../stage/sky';
 import {curve, curve3, ease, hex, mix, seededRandom, softEase, type V3} from '../../stage/maths';
+import {createPaper} from '../../stage/paper';
 import {createPicture} from '../../stage/picture';
 import {createShadow, createSolids} from '../../stage/solids';
+import {createText} from '../../stage/text';
 import {createRig, follow, sunAt, type Timeline} from '../../stage/timeline';
 import type {AirSettings, CameraKey, CameraPose, Light, Path, World} from '../../stage/types';
 import {createWater} from '../../stage/water';
-import {createBoat, STEPS, TALL} from './boat';
+import {createBoat, LINES, STEPS, TALL} from './boat';
 
-type FoldPath = Path & {lightAt(t: number): Light; /** 每一折到几成 */ foldAt(t: number): number[]; /** 纸在哪、怎么转 */ paperAt(t: number): {at: V3; turn: V3}; /** 落水的那一刻 */ landing: number};
+type FoldPath = Path & {lightAt(t: number): Light; /** 每一折到几成 */ foldAt(t: number): number[]; /** 画面有几成变成了纸 */ paperness(t: number): number; /** 纸在哪、怎么转 */ paperAt(t: number): {at: V3; turn: V3}; /** 落水的那一刻 */ landing: number};
 
 const FOV = 36;
 /** 开头画面有多高（世界单位），和镜头站多远才正好看满 */
@@ -25,16 +28,17 @@ const FRAME = 1.125;
 const FULL = FRAME / 2 / Math.tan((FOV * Math.PI) / 360);
 const HOVER = 1.75;
 
-/** 每一折从 fold 这段的几分之几开始，到几分之几做完，顺序见 boat.ts 的 STEPS。最后一下拉开，留到落下的时候 */
-const WHEN: [number, number][] = [[0.02, 0.27], [0.24, 0.37], [0.3, 0.43], [0.42, 0.55], [0.53, 0.62], [0.62, 0.76], [0.75, 0.85], [0.84, 0.95], [0.97, 1.13]];
+/** 每一折从 fold 这段的几分之几开始，到几分之几做完，顺序见 boat.ts 的 STEPS。前几折互相交叠，手才不停；最后一下拉开，留到落下的时候 */
+const WHEN: [number, number][] = [[0.02, 0.34], [0.28, 0.45], [0.34, 0.52], [0.48, 0.62], [0.57, 0.67], [0.67, 0.77], [0.755, 0.835], [0.815, 0.9], [0.915, 1.09]];
 
-/** 机位跟着纸走。头两行一样，先让人看清旧画面 */
+/** 机位跟着纸走。头两行一样，先让人看清旧画面；折的时候站得近，纸一直占着大半个画面 */
 const camera: CameraKey[] = [
   {beat: 'home', at: 0, eye: [0, 0, FULL], look: [0, 0, 0], fov: FOV},
-  {beat: 'home', at: 0.94, eye: [0, 0, FULL], look: [0, 0, 0], fov: FOV},
-  {beat: 'fold', at: 0.2, eye: [0, 0.1, 4.2], look: [0, 0, 0], fov: FOV},
-  {beat: 'fold', at: 0.55, eye: [0.35, 0.35, 3.3], look: [0, 0, 0], fov: FOV},
-  {beat: 'fold', at: 1, eye: [0.1, 0.75, 2.5], look: [0, 0, 0], fov: FOV},
+  {beat: 'home', at: 0.75, eye: [0, 0, FULL], look: [0, 0, 0], fov: FOV},
+  {beat: 'fold', at: 0.14, eye: [0.1, 0, 2.05], look: [0, -0.04, 0], fov: FOV},
+  {beat: 'fold', at: 0.42, eye: [0.25, 0.05, 2.15], look: [0, -0.09, 0], fov: FOV},
+  {beat: 'fold', at: 0.72, eye: [0.2, 0.4, 1.9], look: [0, 0, 0], fov: FOV},
+  {beat: 'fold', at: 1, eye: [0.1, 0.75, 2.3], look: [0, 0, 0], fov: FOV},
   {beat: 'drop', at: 1, eye: [-0.2, 1.05, 2.9], look: [0, 0.12, 0], fov: FOV},
   {beat: 'water', at: 1, eye: [-0.7, 0.95, 4], look: [0.1, 0.36, 0], fov: FOV},
 ];
@@ -59,8 +63,8 @@ const createPath = (timeline: Timeline): FoldPath => {
   const leave = when('drop', 0.05);
   // 前后左右各转多少。中间转过去，是为了让人看见纸撑开成了立体的
   const turn = curve3(
-    [when('fold', 0), when('fold', 0.22), when('fold', 0.5), when('fold', 0.74), when('fold', 0.84), when('drop', 0.1), landing],
-    [[0, 0, 0], [-0.06, 0.12, 0.01], [-0.04, -0.22, -0.02], [0.05, 0.95, 0.03], [0.06, 1, 0.02], [0.1, -0.1, 0], [0, -0.42, 0]],
+    [when('home', 0.75), when('fold', 0.17), when('fold', 0.36), when('fold', 0.55), when('fold', 0.76), when('fold', 0.84), when('drop', 0.1), landing],
+    [[0, 0, 0], [0.34, 0.2, 0.03], [-0.02, -0.12, -0.02], [-0.04, -0.2, -0.02], [0.05, 0.95, 0.03], [0.06, 1, 0.02], [0.1, -0.1, 0], [0, -0.42, 0]],
   );
   const drop = curve([leave, mix(leave, landing, 0.55), landing], [HOVER, HOVER * 0.5, 0]);
   const paperAt = (t: number) => {
@@ -78,7 +82,9 @@ const createPath = (timeline: Timeline): FoldPath => {
     return {at, turn: [x + 0.09 * rock * Math.sin(after * 6.1) + settled * 0.02 * Math.sin(t * 1.6), y + 0.05 * settled * after, z + 0.06 * rock * Math.cos(after * 5.2) + settled * 0.03 * Math.sin(t * 1.25 + 1)] as V3};
   };
   return {
-    timeline, landing, paperAt, foldAt: t => steps.map(([from, to]) => softEase(from, to, t)),
+    timeline, landing, paperAt, paperness: t => ease(when('home', 0.55), when('fold', 0.14), t),
+    // 正式折之前，先出现一道极轻的折痕
+    foldAt: t => steps.map(([from, to], i) => i ? press(from, to, t) : mix(0.03 * ease(when('home', 0.6), when('home', 1), t), 1, press(from, to, t))),
     cameraAt: follow(timeline, createRig(timeline, camera), t => paperAt(t).at),
     lightAt: () => dawn, subjectAt: t => paperAt(t).at,
   };
@@ -89,16 +95,20 @@ export const world: World<FoldPath> = {
     title: '折成纸船', description: '雪夜的小屋折成一只纸船，落进天快亮的水面，窗还亮着。',
     beats: [
       {id: 'home', seconds: 1.4, label: '雪夜，阁楼的窗亮着'},
-      {id: 'fold', seconds: 4.6, label: '整个画面折起来'},
+      {id: 'fold', seconds: 5, label: '整个画面折起来'},
       {id: 'drop', seconds: 0.9, label: '成了船，落下去'},
-      {id: 'water', seconds: 3, label: '漂在水上，窗还亮着'},
+      {id: 'water', seconds: 2.7, label: '漂在水上，窗还亮着'},
     ],
-    words: {}, narration: [],
+    words: {
+      letter: '见信如面：\n　　山里下雪了，一连下了三天，\n屋后的松树都白了头。阁楼的灯\n我每晚都点着，你从山口回来，\n远远就能看见。\n　　你走的那年，门口的小松树\n才到我的腰，如今已经高过屋檐。\n邻居家的狗还记得你，听见脚步\n声就跑到路口张望。\n　　天亮以后，我就把这封信折成\n一只船，放进河里。水往你那边\n流，你看见窗还亮着，就是我在\n家里等你。\n　　　　　　　　　雪夜，于阁楼',
+    },
+    narration: [],
     sound: {
-      layers: [{kind: 'wind', from: ['home', 0], to: ['fold', 0.5], gain: 0.7}, {kind: 'waves', from: ['fold', 0.4], to: ['water', 1], gain: 1.2}],
+      layers: [{kind: 'wind', from: ['home', 0], to: ['fold', 0.5], gain: 0.7}, {kind: 'waves', from: ['fold', 0.75], to: ['water', 1], gain: 1.1}],
       hits: [
-        ...WHEN.slice(0, 8).map(([from]) => ({kind: 'paper' as const, at: ['fold', from + 0.02] as const, gain: 0.6})),
-        {kind: 'paper', at: ['drop', 0], gain: 0.5}, {kind: 'whoosh', at: ['drop', 0.45], gain: 0.35},
+        // 每一折两下：翻过去沙的一声，压到底闷的一下。越小的折越轻
+        ...WHEN.flatMap(([from, to], i) => ([['fold', 0.3, 1], ['crease', 0.68, 0.8]] as const).map(([kind, at, gain]) => ({kind, at: ['fold', mix(from, to, at)] as const, gain: gain * [1, 0.75, 0.75, 0.5, 0.3, 0.6, 0.55, 0.5, 0.7][i]!}))),
+        {kind: 'whoosh', at: ['drop', 0.45], gain: 0.35},
         {kind: 'splash', at: ['water', 0], gain: 0.6}, {kind: 'drop', at: ['water', 0.03], gain: 1},
       ],
       sprinkles: [{kind: 'bubbles', from: ['water', 0.05], to: ['water', 0.5], perSecond: 5, gain: 0.4}],
@@ -165,32 +175,23 @@ export const world: World<FoldPath> = {
     old.add(moonlight.mesh, oldSky.mesh, ground.mesh, house.mesh, roof.mesh, pane.mesh, door.mesh, pines.mesh, flakes.mesh);
 
     // ------------------------------------------------------------ 纸：正面是那张画，背面是一封信
-    const letter = {
-      color: hex('#e9dcc2'), thin: true, through: [0.42, 0.3, 0.18] as V3,
-      declare: /* glsl */ `uniform sampler2D uPicture; uniform float uPaper; uniform vec4 uLamp; uniform float uGleam;
-        float writing(vec2 p){
-          float row = floor(p.y/.05), y = fract(p.y/.05), word = texture2D(uNoise, vec2(p.x*1.1, row*.37)).g;
-          vec4 hand = texture2D(uNoise, vec2(p.x*.9, row*.173));
-          float pen = p.x*330. + hand.r*22., line = abs(y - .5 - sin(pen)*(.06 + .24*hand.g*hand.g) - .06*sin(pen*.37));   // 连笔的字，一行一行
-          return (1. - smoothstep(.05, .16, line))*smoothstep(.4, .43, word)*step(.08, p.x)*step(p.x, .92)*fadeDetail(pen*.25);
-        }`,
-      surface: /* glsl */ `
-        vec2 at = vTint.xy; vec3 fibre = vec3(at.x, at.y*1.2, 0.);
-        n = bumped(n, fibre*2.4, .0024*vSize.x*uPaper, vec3(0., 0., 1.));
-        if (gl_FrontFacing) {
-          vec3 seen = texture2D(uPicture, at).rgb;
-          vec2 window = (at - vec2(.5, .413))*vec2(1., 1.2);
-          albedo = seen/(.3 + seen)*uPaper; glow = seen*mix(1., .75, uPaper) + vec3(1.6, .75, .24)*uGleam*exp(-dot(window, window)*500.); through *= .12*uPaper;
-        } else {
-          albedo = uColor*(.88 + .2*texture2D(uNoise, fibre.xy*3.).b)*mix(vec3(1.), vec3(.2, .24, .4), .42*writing(fibre.xy));
-          glow = textureLod(uPicture, at, 5.).rgb*.25;                                 // 画里亮的地方，从纸背透出来
-        }
-        glow += vec3(1., .42, .13)*uLamp.w*(gl_FrontFacing ? .2 : 1.)*exp(-dot(vWorld - uLamp.xyz, vWorld - uLamp.xyz)/(.018*vSize.x*vSize.x));   // 折在里面的窗，隔着纸也看得见光
-      `,
-    };
-    const uniforms = {uPicture: {value: old.texture}, uPaper: {value: 0}, uLamp: {value: new three.Vector4()}, uGleam: {value: 0}};
+    const letter = createPicture(stage);
+    const sheet = new three.Mesh(new three.PlaneGeometry(1.2, 1.4), new three.MeshBasicMaterial({color: new three.Color(...hex('#e9dcc2'))}));
+    const writing = createText(three, {text: stage.words.letter!, size: 50, lineHeight: 1.6, family: 'serif', weight: 500, color: hex('#2c3a5a'), fit: 800, sharp: 1.4});
+    writing.mesh.scale.setScalar(0.001);
+    writing.mesh.position.set(-0.38, 0.527, 0.001);
+    letter.add(sheet, writing.mesh);
+    letter.resize(1100, 1100 * TALL);
+    const inside = {uInside: {value: new three.Vector4()}, uGleam: {value: new three.Vector2()}};
     const boat = createBoat(three);
-    const paper = createSolids(stage, {...letter, geometry: boat.geometry, uniforms});
+    const paper = createPaper(stage, old.texture, {
+      geometry: boat.geometry, size: [1, TALL], folds: LINES, back: letter.texture, through: 0.1, reach: 1.7, lamp: [-0.45, 0.2, 0.87], uniforms: inside,
+      declare: 'uniform vec4 uInside; uniform vec2 uGleam;',
+      surface: /* glsl */ `
+        vec2 window = (at - vec2(.5, .413))*vec2(1., 1.2); if (front) glow += vec3(1.6, .75, .24)*uGleam.x*exp(-dot(window, window)*500.);
+        float near = distance(vWorld, uInside.xyz)/uGleam.y;   // 小屋折进里面的那一会儿，窗里的灯隔着纸透出来
+        glow += vec3(1., .42, .13)*uInside.w*(front ? .2 : 1.)*(.7*exp(-near*near*45.) + 1.5*exp(-near*near*260.));`,
+    });
 
     // ------------------------------------------------------------ 新场景：天快亮的水面。远处那些灯火，也是别人折的船
     const sky = createSky(three, stage.noise, stage.air);
@@ -214,18 +215,19 @@ export const world: World<FoldPath> = {
     same.fold(STEPS.map(() => 1));
     same.geometry.translate(0, 0.25, 0);
     const COUNT = 14;
-    const others = createSolids(stage, {...letter, color: hex('#8d8596'), geometry: same.geometry, count: COUNT, uniforms: {...uniforms, uPaper: {value: 1}, uLamp: {value: new three.Vector4()}, uGleam: {value: 7}}});
+    const others = createSolids(stage, {
+      geometry: same.geometry, count: COUNT, color: hex('#8d8596'), thin: true, through: [0.42, 0.3, 0.18], uniforms: {uPicture: {value: old.texture}}, declare: 'uniform sampler2D uPicture;', roughness: 0.9,
+      surface: `vec3 seen = textureLod(uPicture, vSheet, gl_FrontFacing ? 2. : 5.).rgb; vec2 window = (vSheet - vec2(.5, .413))*vec2(1., 1.2);
+        if (gl_FrontFacing) { albedo = seen/(.3 + seen); glow = seen*.75 + vec3(11., 5.2, 1.7)*exp(-dot(window, window)*500.); through *= .12; } else glow = seen*.25;`,
+    });
     const spots = Array.from({length: COUNT}, (_, i): V3 => [(i % 2 ? 1 : -1) * (1.5 + random() * (2 + i * 0.7)), 0, -5 - i * 0.9 - random() * 1.5]);
 
-    const shadow = createShadow(stage, [paper], {center: [0, HOVER, 0], reach: 1.7, size: 2048, soft: 0.05});
-    shadow.cover(paper);
-    const place = new three.Matrix4();
     const lamp = new three.Vector3();
-    let size = 2;
-    const parts = [old, oldSky, ground, house, roof, pane, door, pines, flakes, moonlight, paper, sky, water, shore, others, shadow];
+    let [full, near] = [2, 2]; // 盖满画面时纸有多宽；折的时候缩到多宽，左右才都看得见
+    const parts = [old, oldSky, ground, house, roof, pane, door, pines, flakes, moonlight, letter, writing, paper, sky, water, shore, others];
 
     return {
-      objects: [old.mesh, shadow.mesh, sky.mesh, water.mesh, shore.mesh, others.mesh, paper.mesh],
+      objects: [old.mesh, letter.mesh, ...paper.objects, sky.mesh, water.mesh, shore.mesh, others.mesh],
       update(path, t) {
         // 旧场景一直在演，折成船以后也不停
         drift.forEach(([x, y, z, speed, phase], i) => flakes.place(i, [x + 0.25 * Math.sin(t * 0.9 + phase), (((y - t * speed) % 13) + 13) % 13 - 3, z]));
@@ -233,25 +235,28 @@ export const world: World<FoldPath> = {
         moonlight.refresh();
         old.shoot(homePose(t), night, t);
 
+        letter.shoot({eye: [0, 0, 0.6 * TALL], look: [0, 0, 0], up: [0, 1, 0], fov: (360 / Math.PI) * Math.atan(1 / 1.2)}, night, t); // 从这么远看，信纸正好占满
+
+        const {when} = path.timeline;
         const steps = path.foldAt(t);
         const {at, turn} = path.paperAt(t);
-        uniforms.uPaper.value = ease(path.timeline.when('home', 0.95), path.timeline.when('fold', 0.12), t);
-        boat.fold(steps);
+        const size = mix(full, near, ease(when('home', 0.6), when('fold', 0.14), t) * (1 - ease(when('fold', 0.7), when('drop', 0.5), t)));
+        boat.fold(steps, 0.32 * path.paperness(t) * (1 - ease(when('fold', 0.2), when('fold', 0.45), t)));
         boat.geometry.translate(0, mix(0.04, 0.25, steps[0]!), 0); // 对折以后重心下移，抬上来，画面里才不会往下掉
-        paper.place(0, [at[0], at[1] - 0.035 * size * softEase(path.landing - 0.3, path.landing, t), at[2]], [size, size, size], turn);
-        paper.commit();
-        paper.mesh.getMatrixAt(0, place);
-        lamp.set(...boat.spot([0, -0.1])).applyMatrix4(place);
-        uniforms.uGleam.value = 0.5 * steps[8]!;
-        uniforms.uLamp.value.set(lamp.x, lamp.y, lamp.z, 1.3 * steps[5]!);
-        shadow.refresh(at);
+        const spot: V3 = [at[0], at[1] - 0.035 * size * softEase(path.landing - 0.3, path.landing, t), at[2]];
+        paper.put(spot, size, turn);
+        paper.shape({folds: [...steps.slice(0, 5), steps[4]!], paper: path.paperness(t)});
+        lamp.set(...boat.spot([0, -0.1])).applyMatrix4(paper.matrix);
+        inside.uGleam.value.set(0.5 * steps[8]!, size);
+        inside.uInside.value.set(lamp.x, lamp.y, lamp.z, 1.3 * steps[5]!);
         ring.uBoat.value.set(at[0], at[2], t - path.landing, size);
-        spots.forEach(([x, , z], i) => others.place(i, [x * size + t * 0.03, -0.025 * size + 0.012 * Math.sin(t * 1.7 + i), z * size], [size * 0.7, size * 0.7, size * 0.7], [0.02 * Math.sin(t * 1.5 + i), (i * 0.7) % 1.2 - 0.6, 0.035 * Math.sin(t * 1.2 + i * 2)]));
+        spots.forEach(([x, , z], i) => others.place(i, [x * full + t * 0.03, -0.025 * full + 0.012 * Math.sin(t * 1.7 + i), z * full], [full * 0.7, full * 0.7, full * 0.7], [0.02 * Math.sin(t * 1.5 + i), (i * 0.7) % 1.2 - 0.6, 0.035 * Math.sin(t * 1.2 + i * 2)]));
         others.commit();
       },
       resize(width, height) {
-        size = Math.max((FRAME * width) / height, FRAME / 1.1) * 1.015; // 纸正好盖满开头的画面：横屏按宽，竖屏按高
-        const pixels = Math.min((height * size) / FRAME, 2200); // 开头和画面一样清楚；出 4K 时不再往上加，省显存
+        full = Math.max((FRAME * width) / height, FRAME / 1.1) * 1.015; // 纸正好盖满开头的画面：横屏按宽，竖屏按高
+        near = Math.min(full, (1.28 * width) / height);
+        const pixels = Math.min((height * full) / FRAME, 2200); // 开头和画面一样清楚；出 4K 时不再往上加，省显存
         old.resize(Math.round(pixels), Math.round(pixels * TALL));
         water.setSize(width, height);
       },

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""照片子的 sound 表合成一条环境与音效轨：48kHz 立体声，只用 Python 自带的库。
+"""照片子的 sound 表合成一条环境与音效轨：48kHz 立体声，只用 Python 自带的库。大多是现算的，折纸和撕纸用 paper/ 里的真录音。
 
   node --import ./tools/ts.mjs tools/plan.mjs                                  # 先算出 dist/cues.json
   python3 sound/make_sound.py dist/cues.json dist/sound.wav
@@ -14,6 +14,7 @@ import random
 import sys
 import wave
 from array import array
+from pathlib import Path
 
 RATE = 48000
 cues = json.load(open(sys.argv[1], encoding='utf-8'))
@@ -184,6 +185,59 @@ def paper(t, g):
         burst(t + rng.random() ** 1.6 * 0.6, rng.uniform(0.02, 0.07), rng.uniform(0.1, 0.4) * g, 0.8, attack=0.002, decay=50, send=0.12)
 
 
+TAPES = {}
+
+
+def tape(name, start, gain, speed=1.0, pan=0.5, send=0.08, skip=0.0, length=9.0, edge=0.004):
+    """放一段 paper/ 里的录音。speed 小于 1 又慢又低，skip 是从录音的第几秒起，edge 是两头各用多久淡入淡出"""
+    if name not in TAPES:
+        with wave.open(str(Path(__file__).parent / 'paper' / f'{name}.wav')) as source:
+            TAPES[name] = source.getframerate(), array('h', source.readframes(source.getnframes()))
+    rate, data = TAPES[name]
+    step = speed * rate / RATE
+    first, count = int(start * RATE), int(min(length, (len(data) / rate - skip) / speed) * RATE) - 2
+    left, right = math.cos(pan * math.pi / 2), math.sin(pan * math.pi / 2)
+    for k in range(max(0, -first), min(count, N - first)):
+        p = skip * rate + k * step
+        i = min(int(p), len(data) - 2)
+        v = (data[i] + (data[i + 1] - data[i]) * (p - i)) / 32768 * gain * min(1, k / RATE / edge, (count - k) / RATE / edge)
+        dry[0][first + k] += v * left
+        dry[1][first + k] += v * right
+        wet[0][first + k] += v * left * send
+        wet[1][first + k] += v * right * send
+
+
+def fold(t, g):
+    """厚纸翻过去：纸弓起来，低低地沙一声。薄纸的脆响用 paper"""
+    name, speed, pan = f'fold-{rng.randint(1, 3)}', rng.uniform(0.88, 1.08), rng.uniform(0.38, 0.62)
+    tape(name, t, 0.34 * g, speed, pan, edge=0.06)
+    tape(name, t, 0.11 * g, speed * 0.55, 1 - pan, length=0.5, edge=0.12)  # 同一段再放慢，轻轻垫在底下，纸就厚了
+
+
+def crease(t, g):
+    """压实一道折痕：闷而有弹性的一下"""
+    tape(f'crease-{rng.randint(1, 3)}', t, 0.62 * g, rng.uniform(0.9, 1.08), rng.uniform(0.42, 0.58))
+    tone(t, 0.16, 150, 0.09 * g, attack=0.012, bend=-0.3, send=0.08, shape=8)
+
+
+def shred(t, u, g):
+    """撕开一粒。u 是这一撕走到几成：两头慢，一粒一粒分得开；中间快，每粒更短，调子也往上走"""
+    quick, pan = math.sin(math.pi * min(1.0, u)), rng.uniform(0.35, 0.65)
+    speed = 0.74 + quick * 0.28 + rng.uniform(-0.06, 0.06)
+    tape('rip', t + rng.uniform(0, 0.008), g * rng.uniform(0.5, 1.3), speed, pan, skip=rng.uniform(0.1, 1.3), length=rng.uniform(0.8, 1.2) * (0.06 - 0.03 * quick), edge=0.009)
+    tape('rip', t, g * 0.18, speed * 0.55, 1 - pan, skip=rng.uniform(0.1, 1.2), length=0.12, edge=0.05)  # 很轻的一层垫底，粒与粒之间不至于全空
+
+
+def rip(t, g):
+    """完整的一声撕，约 1.4 秒：起手慢，中间快，末尾收住。要跟着画面自己定快慢，用 sprinkles 里的 rip 一段一段排"""
+    length, k = rng.uniform(1.25, 1.5), 0.0
+    while k < length:
+        u = k / length
+        pull = math.sin(math.pi * min(1.0, 0.04 + u ** 1.25))
+        shred(t + k, u, g * (0.35 + 0.65 * pull))
+        k += rng.uniform(0.6, 1.4) / (9 + 46 * pull)
+
+
 HITS = {
     'splash': splash,
     'drop': lambda t, g: tone(t, 0.9, 720, 0.24 * g, bend=0.5, pan=0.47, send=0.8),
@@ -194,6 +248,9 @@ HITS = {
     'slide': slide,
     'drum': lambda t, g: (tone(t, 1.3, 58, 0.62 * g, attack=0.006, bend=-0.22, send=0.35, shape=6), tone(t, 0.5, 101, 0.16 * g, attack=0.004, bend=-0.2, send=0.3, shape=7), burst(t, 0.12, 0.2 * g, 0.12, decay=26, send=0.3)),
     'paper': paper,
+    'rip': rip,
+    'fold': fold,
+    'crease': crease,
     'pluck': lambda t, g, note=220.0: (tone(t, 1.5, note, 0.26 * g, attack=0.003, send=0.22, shape=6.5), tone(t, 0.3, note * 3.93, 0.07 * g, attack=0.001, send=0.2, shape=7), burst(t, 0.03, 0.1 * g, 0.5, attack=0.0005, decay=120, send=0.1)),
     'tine': lambda t, g, note=880.0: (tone(t, 2.4, note, 0.22 * g, attack=0.002, send=0.35, shape=5.5), tone(t, 0.45, note * 6.27, 0.05 * g, attack=0.001, send=0.3, shape=6), burst(t, 0.012, 0.05 * g, 0.6, attack=0.0005, decay=260, send=0.05)),  # 一头固定的钢片：八音盒、拇指琴
     'whoosh': lambda t, g: burst(t - 0.35, 1.3, 0.5 * g, 0.16, attack=0.4, decay=2.6),
@@ -216,7 +273,7 @@ def ticks(t, u, g):
     tone(t, 0.05, rng.uniform(1500, 3200), 0.09 * g * rng.uniform(0.4, 1), attack=0.001, pan=rng.random(), send=0.45, shape=7)
 
 
-SPRINKLES = {'sparkle': sparkle, 'bubbles': bubbles, 'ticks': ticks}
+SPRINKLES = {'sparkle': sparkle, 'bubbles': bubbles, 'ticks': ticks, 'rip': shred}
 for one in SOUND['sprinkles']:
     a, b = at(one['from']), at(one['to'])
     t = a

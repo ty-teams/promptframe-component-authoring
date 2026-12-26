@@ -1,0 +1,7 @@
+折纸、撕纸的录音，都切自 Freesound 上以 CC0 1.0（公有领域）发布的原件，可以随片子和工程自由分发。切短、降调、把高低频调匀以后存成 32 kHz 单声道。
+
+fold-1 fold-2 fold-3 crease-3   paper bag movement.wav     hopflog     https://freesound.org/s/40953/
+crease-1 crease-2               newspaper_open_point.wav   rambler52   https://freesound.org/s/332112/
+rip                             Paper Tear.wav             lmbubec     https://freesound.org/s/119785/
+
+CC0 1.0：https://creativecommons.org/publicdomain/zero/1.0/

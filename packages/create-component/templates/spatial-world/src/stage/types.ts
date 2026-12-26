@@ -73,9 +73,9 @@ export type Sound = {
   /** 持续的底噪。follow 大于 0 时，镜头越快声音越大 */
   layers: {kind: 'wind' | 'stream' | 'waves' | 'rumble' | 'hum' | 'rain' | 'air'; from: Moment; to: Moment; gain: number; follow?: number}[];
   /** 落在某个动作上的短声 */
-  hits: {kind: 'splash' | 'drop' | 'thud' | 'chime' | 'click' | 'whoosh' | 'knock' | 'slide' | 'drum' | 'paper' | 'pluck' | 'tine'; at: Moment; gain: number; /** 只有 pluck（弦）、tine（钢片）用：音高，Hz */ note?: number}[];
+  hits: {kind: 'splash' | 'drop' | 'thud' | 'chime' | 'click' | 'whoosh' | 'knock' | 'slide' | 'drum' | 'paper' | 'rip' | 'fold' | 'crease' | 'pluck' | 'tine'; at: Moment; gain: number; /** 只有 pluck（弦）、tine（钢片）用：音高，Hz */ note?: number}[];
   /** 一段时间里细碎的声音 */
-  sprinkles: {kind: 'sparkle' | 'bubbles' | 'ticks'; from: Moment; to: Moment; perSecond: number; gain: number}[];
+  sprinkles: {kind: 'sparkle' | 'bubbles' | 'ticks' | /** 撕纸的一粒一粒，要自己定快慢时用，perSecond 二三十到七十；只要一声撕，hits 里排一个 rip */ 'rip'; from: Moment; to: Moment; perSecond: number; gain: number}[];
   /** 很淡的长音，把各段连成一口气。notes 是音高，单位 Hz */
   pads: {from: Moment; to: Moment; notes: number[]; gain: number}[];
 };

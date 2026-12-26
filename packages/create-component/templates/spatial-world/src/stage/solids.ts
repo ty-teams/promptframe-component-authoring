@@ -21,6 +21,7 @@
  *   vSize 也会跟着缩放，除以 vUnit 才是 Group 里的大小
  * 东西自己会转、会动，花纹要粘在它身上：用 ownNoise(4.) 和 ownBump(n, 4., .0015)，坐标是 vOwn。现成材质见 surfaces.ts
  * 传了 through，surface 里还能改 through（透出来的颜色）和 deep（多厚就透不过来）
+ * 几何体上可以带自己的顶点数据：geometry.setAttribute('aBark', …)，名字用 a 加大写开头，surface 和 declare 里读 vBark。别和上面这些 v 开头的重名
  */
 import type * as THREE from 'three';
 import {AIR_GLSL, DETAIL_GLSL, SLOPE_RANGE} from './air';
@@ -206,7 +207,12 @@ export function createMatter({three, air, noise, slope}: Stage, input: Matter & 
     ...(input.through ? {uThrough: {value: new three.Vector3(...input.through)}, uDeep: {value: input.deep ?? 0.3}} : {}),
     ...input.uniforms,
   };
-  const shared = /* glsl */ `
+  /** 几何体自带的顶点数据，aBark 到了着色器里就是 vBark。没有就一个字都不加 */
+  const carried = Object.entries(geometry.attributes).filter(([name]) => /^a[A-Z]/.test(name) && name !== 'aPick' && name !== 'aTint')
+    .map(([name, {itemSize}]) => ({name, own: `v${name.slice(1)}`, type: itemSize > 1 ? `vec${itemSize}` : 'float'}));
+  const vertexShader = carried.length ? carried.map(({name, own, type}) => `attribute ${type} ${name}; varying ${type} ${own};\n`).join('')
+    + VERTEX.replace('void main(){', `void main(){ ${carried.map(({name, own}) => `${own} = ${name};`).join(' ')}`) : VERTEX;
+  const shared = /* glsl */ `${carried.map(({own, type}) => `varying ${type} ${own};`).join(' ')}
     ${AIR_GLSL}
     #define SLOPE_RANGE ${SLOPE_RANGE.toFixed(1)}
     uniform sampler2D uNoise; uniform sampler2D uSlope; uniform vec3 uColor; uniform float uRough; uniform float uMetal;
@@ -281,7 +287,7 @@ export function createMatter({three, air, noise, slope}: Stage, input: Matter & 
   // 封闭的东西只画朝外的一面，省一半时间；剖开的和薄片要两面都画
   const side = cut || input.thin ? three.DoubleSide : three.FrontSide;
   const material = new three.ShaderMaterial({
-    uniforms, defines, side, vertexShader: VERTEX,
+    uniforms, defines, side, vertexShader,
     ...(input.glass ? {transparent: true, depthWrite: false, premultipliedAlpha: true} : {}),
     fragmentShader: /* glsl */ `
       ${shared}
@@ -340,7 +346,7 @@ export function createMatter({three, air, noise, slope}: Stage, input: Matter & 
   // 画影子时换用的材质，只留深度。表面花纹和影子无关，只有剖开的才要照样剖一遍
   const depth = new three.ShaderMaterial({
     uniforms: Object.fromEntries(Object.entries(uniforms).filter(([name]) => name !== 'uShadowMap')),
-    defines, side, vertexShader: VERTEX,
+    defines, side, vertexShader,
     fragmentShader: `${shared} void main(){ ${cut} gl_FragColor = vec4(1.); }`,
   });
   return {material, depth, uniforms};
