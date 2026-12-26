@@ -72,6 +72,32 @@ dry = [silence(), silence()]
 wet = [silence(), silence()]  # 送进混响的部分
 
 
+# ---------------------------------------------------------------- 声音响在哪里。没写 spaces 就全在 hall，下面这些都用不上
+# 每个空间：回声拖几秒、高频留多少（越小越闷）、多响、晚到几秒、回声隔多少个采样、打散、自己会哼的音（Hz、几秒、多响）
+SPACES = {
+    'cabin': (0.55, 0.85, 1.8, 0.0, (431, 557, 691, 823), (149, 53), ((94, 0.5, 0.3), (139, 0.4, 0.2), (322, 0.3, 0.1))),
+    'tube': (5.6, 0.5, 1.8, 0.0, (1427, 1877, 2411, 3011), (401, 131), ((47, 5.0, 0.7), (71, 4.4, 0.6), (118, 3.4, 0.4), (163, 2.6, 0.28), (241, 2.0, 0.16))),
+    'field': (2.2, 0.2, 1.2, 0.05, (1993, 2339, 2741, 3163), (523, 179), ()),
+}
+EVEN = 0.35  # 同一间屋子里，每种短声送进回声的一样多；只有 hall 里每种声音自带多少
+moves = sorted((at(one['from']), one['kind']) for one in SOUND.get('spaces', []))
+used = {kind for _, kind in moves} | {hit.get('space', 'hall') for hit in SOUND['hits']}
+rooms = {kind: [silence(), silence()] for kind in SPACES if kind in used}
+rooms['hall'] = wet
+bed = [silence(), silence()] if moves else wet  # 底噪一直在响，先放在一起，再按时间分给各个空间
+here = None  # 正在排的这个短声自己写了 space
+
+
+def place(t):
+    return next((kind for start, kind in reversed(moves) if t >= start), 'hall')
+
+
+def room(start, send):
+    """从 start 响起的一声：回声进哪一路，送多少。整声都算在它响起时的地方，换了地方，尾巴照旧拖完"""
+    kind = here or place(start)
+    return (rooms[kind], EVEN) if kind in SPACES else (wet, send if kind == 'hall' else 0.0)
+
+
 # ---------------------------------------------------------------- 底噪：滤过的噪声
 def noise_layer(begin, end, gain, cutoff, resonance, seed, send=0.0):
     """gain 和 cutoff 是时间的函数。左右声道用不同的噪声，听起来才开阔。"""
@@ -81,7 +107,7 @@ def noise_layer(begin, end, gain, cutoff, resonance, seed, send=0.0):
     for side in (0, 1):
         draw = random.Random(seed + side).random
         low = band = 0.0
-        out, tail = dry[side], wet[side]
+        out, tail = dry[side], bed[side]
         for i in range(first, last):
             f = pitch[i]
             low += f * band
@@ -120,12 +146,21 @@ for number, layer in enumerate(SOUND['layers']):
         return pace(t) * follow if follow else 0.35
 
     noise_layer(a, b, lambda t: level(t, moving(t)) * layer['gain'] * window(a, b, t), lambda t: color(t, moving(t)), resonance, 11 + number * 10, send)
+for number, (start, kind) in enumerate([(-1.0, 'hall'), *moves] if moves else []):
+    if kind != 'ear':  # 换地方那一刻，用 0.06 秒从上一路挪到这一路，听不出接缝
+        end = [*moves, (TOTAL + 1, None)][number][0]
+        share = controls(lambda t: smooth(start, start + 0.06, t) * (1 - smooth(end, end + 0.06, t)))
+        for side in (0, 1):
+            source, target = bed[side], rooms[kind][side]
+            for i in range(max(0, int(start * RATE)), min(N, int((end + 0.07) * RATE))):
+                target[i] += source[i] * share[i]
 
 
 # ---------------------------------------------------------------- 短声
 def tone(start, length, pitch, gain, attack=0.004, bend=0.0, pan=0.5, send=0.4, shape=5.0, overtone=0.0):
     """bend 大于 0 时音高往上翘，水滴的「叮咚」感来自这里"""
     first = int(start * RATE)
+    wet, send = room(start, send)
     left, right = math.cos(pan * math.pi / 2), math.sin(pan * math.pi / 2)
     phase = 0.0
     for k in range(max(0, -first), min(int(length * RATE), N - first)):
@@ -143,6 +178,7 @@ def tone(start, length, pitch, gain, attack=0.004, bend=0.0, pan=0.5, send=0.4, 
 def burst(start, length, gain, bright, attack=0.003, decay=9.0, send=0.5):
     """一下噪声：水花、敲击、掠过"""
     first = int(start * RATE)
+    wet, send = room(start, send)
     for side in (0, 1):
         hold = 0.0
         for k in range(max(0, -first), min(int(length * RATE), N - first)):
@@ -194,6 +230,7 @@ def tape(name, start, gain, speed=1.0, pan=0.5, send=0.08, skip=0.0, length=9.0,
         with wave.open(str(Path(__file__).parent / 'paper' / f'{name}.wav')) as source:
             TAPES[name] = source.getframerate(), array('h', source.readframes(source.getnframes()))
     rate, data = TAPES[name]
+    wet, send = room(start, send)
     step = speed * rate / RATE
     first, count = int(start * RATE), int(min(length, (len(data) / rate - skip) / speed) * RATE) - 2
     left, right = math.cos(pan * math.pi / 2), math.sin(pan * math.pi / 2)
@@ -256,7 +293,9 @@ HITS = {
     'whoosh': lambda t, g: burst(t - 0.35, 1.3, 0.5 * g, 0.16, attack=0.4, decay=2.6),
 }
 for hit in SOUND['hits']:
+    here = hit.get('space')
     HITS[hit['kind']](at(hit['at']), hit['gain'], *([hit['note']] if 'note' in hit else []))
+here = None
 
 
 # ---------------------------------------------------------------- 细碎的声音：先疏后密再疏
@@ -284,7 +323,7 @@ for one in SOUND['sprinkles']:
         t += rng.expovariate(one['perSecond'] * strength + 0.8)
 
 
-# ---------------------------------------------------------------- 很淡的长音，把各段连成一口气
+# ---------------------------------------------------------------- 很淡的长音，把各段连成一口气。它是配乐，不跟着空间变，一直在 hall
 for pad in SOUND['pads']:
     a, b = at(pad['from']), at(pad['to'])
     level = controls(lambda t: 0.036 * pad['gain'] * window(a, b, t, 2.0, 1.8))
@@ -300,22 +339,22 @@ for pad in SOUND['pads']:
 
 
 # ---------------------------------------------------------------- 混响：几条不同长度的回声叠在一起
-def reverb(source, combs, passes):
-    out = silence()
+def reverb(source, combs, passes, keep=0.62, late=0, first=0, last=N):
+    out, lose = silence(), 1 - keep
     for delay, back in combs:
         line = array('f', bytes(4 * delay))
         soft = 0.0
         p = 0
-        for i in range(N):
+        for i in range(first, last):
             v = line[p]
-            soft = v * 0.62 + soft * 0.38  # 每绕一圈高频少一点，像真的空间
-            line[p] = source[i] + soft * back
+            soft = v * keep + soft * lose  # 每绕一圈高频少一点，像真的空间
+            line[p] = source[i - late] + soft * back
             out[i] += v * 0.25
             p = p + 1 if p + 1 < delay else 0
     for delay in passes:
         line = array('f', bytes(4 * delay))
         p = 0
-        for i in range(N):
+        for i in range(first, last):
             v = line[p]
             x = out[i]
             y = v - 0.5 * x
@@ -329,6 +368,25 @@ echo = [
     reverb(wet[0], [(1687, 0.86), (1951, 0.85), (2269, 0.84), (2503, 0.83)], [347, 113]),
     reverb(wet[1], [(1733, 0.86), (1997, 0.85), (2221, 0.84), (2557, 0.83)], [359, 127]),
 ]
+for kind, (seconds, keep, level, late, combs, passes, hums) in SPACES.items():
+    source = rooms.get(kind, [[], []])
+    heard = lambda order: next((i for i in order if source[0][i] or source[1][i]), None)
+    if heard(range(len(source[0]))) is None:
+        continue
+    late = int(late * RATE)
+    first, last = heard(range(N)) + late, min(N, heard(reversed(range(N))) + late + int(seconds * 1.1 * RATE))  # 只算有回声的那一段，省时间
+    for side in (0, 1):
+        wider = 1 + side * 0.023  # 右耳的回声隔得宽一点，两边才不一样
+        lines = [(int(d * wider), 10 ** (-3 * d * wider / RATE / seconds)) for d in combs]
+        tail = reverb(source[side], lines, [int(d * wider) for d in passes], keep, late, first, last)
+        for pitch, life, loud in hums:
+            w, r = 2 * math.pi * pitch / RATE, 10 ** (-3 / life / RATE)
+            a, b, c, y1, y2 = 2 * r * math.cos(w), r * r, loud * math.sin(w) * 0.0012, 0.0, 0.0
+            for i in range(first, last):
+                y1, y2 = source[side][i - late] * c + a * y1 - b * y2, y1
+                tail[i] += y1
+        for i in range(first, last):
+            echo[side][i] += tail[i] * level
 
 
 # ---------------------------------------------------------------- 给旁白让位、首尾淡入淡出、留峰值余量

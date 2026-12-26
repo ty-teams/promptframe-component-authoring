@@ -60,12 +60,13 @@ export const world: World<Hallway> = {
     beats: [{id: 'look', seconds: 3.4, label: '凑近看桌上的球'}, {id: 'hear', seconds: 1.7, label: '门响，转头'}, {id: 'chase', seconds: 2.9, label: '球滚下去，追'}, {id: 'hold', seconds: 5.4, label: '停住，屏息'}],
     words: {}, narration: [],
     sound: {
+      spaces: [{from: ['look', 0], kind: 'ear'}, {from: ['hear', 0], kind: 'hall'}, {from: ['hold', 0.2], kind: 'tube'}],   // 凑近看球，耳边很静；门一响，走廊才有了大小；到楼梯口，底下是空的
       layers: [
         {kind: 'hum', from: ['look', 0], to: ['chase', 0.9], gain: 0.5}, {kind: 'air', from: ['look', 0], to: ['chase', 0.95], gain: 0.9},
         {kind: 'rumble', from: ['chase', 0.2], to: ['hold', 0.24], gain: 0.22}, {kind: 'air', from: ['hold', 0.82], to: ['hold', 1], gain: 0.9},
       ],
       hits: [
-        {kind: 'knock', at: ['hear', 0], gain: 0.9}, {kind: 'thud', at: ['hear', 0], gain: 0.8}, {kind: 'click', at: ['hear', 0.09], gain: 0.3},
+        {kind: 'knock', at: ['hear', 0], gain: 0.9, space: 'tube'}, {kind: 'thud', at: ['hear', 0], gain: 0.8}, {kind: 'click', at: ['hear', 0.09], gain: 0.3},   // 门板那一声从楼那头传来，拖得长；闷响留在走廊，放进长筒会轰
         {kind: 'slide', at: ['hear', 0.4], gain: 0.3},
         {kind: 'knock', at: ['chase', 0.047], gain: 0.5}, {kind: 'knock', at: ['chase', 0.198], gain: 0.3}, {kind: 'knock', at: ['chase', 0.281], gain: 0.16},   // 球弹的三下
         ...Array.from({length: STEPS.count}, (_, k) => ({kind: 'thud' as const, at: ['chase', STEPS.at + ((STEPS.to - STEPS.at) * k) / STEPS.count] as const, gain: 0.3 + 0.06 * (k % 2)})),

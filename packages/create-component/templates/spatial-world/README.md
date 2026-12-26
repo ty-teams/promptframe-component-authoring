@@ -116,7 +116,7 @@ export const world: World = {
   - 地面写在 `createFloor` 的 `surface` 里，能改 `vec3 albedo glow`、`float wet rough`，能读 `vec2 p`（即 `vWorld.xz`）和噪声 `vec4 grain fine`，没有 `noiseOn`。`uTime` 是第几秒。
 - 没有 three 的灯，`MeshStandardMaterial` 会全黑；`.glb` 模型用 `createModel` 放进来就正常。颜色是线性值。
 
-声音默认要有：先铺底噪或长音，再给关键动作配短声；用户要静音才不交。layers：wind stream waves rumble hum rain air；hits：splash drop thud chime click whoosh knock slide drum paper fold crease rip pluck tine（fold 是纸翻过来，crease 是压出折痕，rip 是撕开，都是真纸录的；最后两个是弦和八音盒钢片，用 `note` 写音高）；sprinkles（多一项 `perSecond`）：sparkle bubbles ticks rip（撕纸的小粒，要跟着画面一段快一段慢地撕才用它，平时用上面那个完整的一声）。脚步、关门、动物这类一听就知道真假的，现成录音多半更像，另外放进作品的声音里。
+声音默认要有：先铺底噪或长音，再给关键动作配短声；用户要静音才不交。layers：wind stream waves rumble hum rain air；hits：splash drop thud chime click whoosh knock slide drum paper fold crease rip pluck tine（fold 是纸翻过来，crease 是压出折痕，rip 是撕开，都是真纸录的；最后两个是弦和八音盒钢片，用 `note` 写音高）；sprinkles（多一项 `perSecond`）：sparkle bubbles ticks rip（撕纸的小粒，要跟着画面一段快一段慢地撕才用它，平时用上面那个完整的一声）。`spaces` 写从哪一刻起人在哪里：贴耳、小屋、长筒、旷野还是大屋子，回声跟着变；单个短声响在别处，另写 `space`，各种什么脾气见 `types.ts`。脚步、关门、动物这类一听就知道真假的，现成录音多半更像，另外放进作品的声音里。
 
 ## 照片和视频
 
