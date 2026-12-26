@@ -16,8 +16,8 @@
     "upgrade": "promptframe upgrade ."
   },
   "dependencies": {
-    "@promptframe/component-kit": "0.1.55",
-    "@promptframe/contracts": "0.1.63",
+    "@promptframe/component-kit": "0.1.56",
+    "@promptframe/contracts": "0.1.64",
     "react": "19.2.5",
     "react-dom": "19.2.5",
     "remotion": "4.0.487",

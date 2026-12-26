@@ -51,7 +51,7 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@promptframe/contracts": "0.1.63",
+    "@promptframe/contracts": "0.1.64",
     "ignore": "7.0.14",
     "picomatch": "4.0.7",
     "playwright-core": "1.61.1",
