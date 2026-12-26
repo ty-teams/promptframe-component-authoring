@@ -15,6 +15,11 @@
  * to 写手里那一点，不是手腕：握着的东西的中心、捏住的那一点、食指尖、摊开时的掌心。手自己摆过去。
  * fingers 是手指朝哪，palm 是掌心朝哪，弯起来的手指按没弯时算。握圆柱时，圆柱的轴和这两个方向都垂直。
  * 捏的时候两指往掌心那面伸，一前一后夹住：从上面捏起一张立着的卡片，掌心朝下，fingers 正对卡片的面。
+ * 手势五种：open 摊开、loose 放松、pinch 捏、grip 握、point 指。左手加 side: 'left'；size 是手腕到中指尖多长，默认 1，成年人的手大约是马克杯的两倍高。
+ * objects 里放 hand.group，影子和 cover 里放 ...hand.parts，dispose 里 hand.dispose()。
+ *
+ * 像人，不像机械臂：先张开再握；握紧停一下才提；放下时往下沉一点再托稳；先松开、停一停，再抽手。
+ * 手指不能一根一根单独动，弹琴、打字这类别用它。
  */
 import type * as THREE from 'three';
 import {along, bonesOf, cross, DIGITS, finger, mixBend, REST, sculptHand, unit, type Bend} from './handskin';

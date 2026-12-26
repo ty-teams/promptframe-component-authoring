@@ -139,62 +139,13 @@ createSolids(stage, {geometry: new three.BoxGeometry(1, 1, 1), color: hex('#ffff
 
 观众一眼认得、曲面又复杂的东西，用现成的 `.glb`：车、家具、乐器、动物、雕像。形状简单的（盒子、瓶罐、书、楼、图表），以及要变形、要剖开、要成百上千个的，还是用代码捏，更小也更好改。
 
-文件放 `public/`，名字规矩和图片一样，编译后直接能用：
-
-```ts
-export const world: World = {story, models: ['car.glb'], /* … */};
-// build(stage) 里，引用在 ../stage/model
-const car = createModel(stage, {model: stage.models.car, height: 1.4});   // 或写 length: 4。自己量大小、居中、脚底落在 y = 0
-car.group.position.set(2, 0, 0);                                          // 移动、转动都用它。正面朝 +z
-const shadow = createShadow(stage, [box, ...car.parts], {center: [0, 0, 0], reach: 6});
-shadow.cover(floor, box, ...car.parts);
-// objects 里放 car.group，dispose 里 car.dispose()。模型自带动画的，update 里每帧 car.play(t, 'Run')
-```
-
-它用自己的贴图，吃这个世界的光、雾、影子和倒影。想换质感就整个盖掉：`createModel(stage, {model, height, ...clay()})`。漆面和电镀要照见东西才好看，灯怎么摆看 `samples/toycar`。
-
-- **去哪找**：Poly Haven 全站 CC0；Quaternius 是 CC0 或它自己的 QAL，都能商用、不用署名；Khronos 的 glTF-Sample-Assets 每个模型许可不同，看它目录里的 `LICENSE.md`。下载时就把网址、作者、许可记进工程的说明里，CC BY 的要在片尾或简介署名。没写许可的，别用。
-- **多大合适**：一个 1 到 3 MB、十万个三角面以内，贴到跟前拍也够。整个工程连 `public/` 超过 16 MB，实时预览和 `promptframe shot` 就用不了。
-- **太大就瘦身**，贴图缩到 1024 最见效：
-
-  ```bash
-  npx @gltf-transform/cli optimize in.glb public/car.glb --compress false --simplify false --texture-compress webp --texture-size 1024
-  ```
-
-  `--compress false` 不能省，平台不收 Draco、Meshopt、KTX2 压缩过的模型。要单独转车轮之类的零件，再加 `--join false --flatten false`，不然零件会并成一块。发亮的东西别随便减面，表面朝向一乱，倒影就碎成折线。
+`.glb` 放 `public/`，`world` 里写 `models: ['car.glb']`，`build` 里 `createModel(stage, {model: stage.models.car, height: 1.4})`，自动量大小、居中、落地，吃这个世界的光、影子和倒影。去哪找、多大合适、太大怎么瘦身，都写在 `../stage/model.ts` 开头；漆面和电镀怎么打光看 `samples/toycar`。
 
 ## 手
 
 拿、递、换、修、开、晃、按，这些事是人做的，就让一只手来做，别让盒盖自己掀、杯子自己飞。手做完就退出画面，不用一直在。水自己流、齿轮自己转，这类本来就没有人的，不用加手。
 
-`createHand` 是一只黏土捏的手，带一截袖子，从画外伸进来。写一张动作表，和机位表一个写法：
-
-```ts
-// 引用在 ../stage/hand：createCarry createHand createReach，类型 Grasp。片子写成 World<Path & {reach(t: number): Grasp}>
-const way = {fingers: [-0.93, 0, -0.36] as V3, palm: [-0.36, 0, 0.93] as V3};   // 手指朝哪、掌心朝哪。这是从右边伸来，虎口朝上
-// createPath 里，做好的 reach 一起放进返回值
-const reach = createReach(timeline, [
-  {beat: 'in', at: 0, to: [3.5, 1, 0.9], ...way, shape: 'loose'},
-  {beat: 'in', at: 0.6, to: [0.8, 0.4, 0.15], ...way, shape: 'grip', curl: -60},    // 先张开：curl 是每个关节再弯几度，负数是松开
-  {beat: 'in', at: 0.9, to: [0.05, 0.3, -0.1], ...way, shape: 'grip', curl: -60},   // 往手背那边让开一点，套上去才不穿过杯子
-  {beat: 'stay', at: 0, to: [0, 0.3, 0], ...way, shape: 'grip'},
-  {beat: 'stay', at: 0.15, to: [0, 0.3, 0], ...way, shape: 'grip'},                 // 握紧，停一下再提
-  {beat: 'stay', at: 0.5, to: [0, 0.9, 0], ...way, shape: 'grip'},
-]);
-// build 里。elbow 是胳膊从哪伸来，写到画外；grip 是要握的东西的半径
-const hand = createHand(stage, {elbow: [5.6, 1.1, 2.4], grip: 0.2, skin: hex('#c98f68'), sleeve: hex('#2f4358')});
-cup.mesh.matrixAutoUpdate = false;                                                  // 杯子交给 createCarry 摆，不用 place
-// update 里。杯子原来放在 [0, 0, 0]，从这一秒起跟着手走。to 写成某一秒，就在那时松手，留在原地
-hand.update(path.reach(t));
-createCarry(three, [0, 0, 0], [{by: path.reach, from: path.timeline.when('stay', 0.15), to: Infinity}])(t, cup.mesh.matrix);
-// objects 里放 hand.group，影子和 cover 里放 ...hand.parts，dispose 里 hand.dispose()
-```
-
-- **手势**五种：`open` 摊开、`loose` 放松、`pinch` 捏、`grip` 握、`point` 指。`to` 写手里那一点在哪：握着的东西的中心、捏住的那一点、食指尖、摊开时的掌心，手自己摆过去。
-- **握**：杯子的轴要和 `fingers`、`palm` 都垂直。**捏**：两指往掌心那面伸，一前一后夹住；捏一张立着的卡片，就掌心朝下，`fingers` 正对卡片的面，`pinch` 写卡片多厚。
-- 左手加 `side: 'left'`；`size` 是手腕到中指尖多长，默认 1，按旁边的东西定，成年人的手大约是马克杯的两倍高；指尖此刻在哪用 `hand.tips()`。
-- **像人，不像机械臂**：先张开再握；握紧停一下才提；放下时往下沉一点再托稳；先松开、停一停，再抽手。照 `samples/handover.ts` 的两张表改最快。
-- 手指不能一根一根单独动，弹琴、打字这类别用它。
+`createHand` 是一只黏土捏的手，带一截袖子，从画外伸进来。动作写成一张表，和机位表一个写法：什么时候、手里那一点在哪、手指朝哪、掌心朝哪、什么手势。东西握住就跟着走，松开就留下。写法在 `../stage/hand.ts` 开头，照 `samples/handover.ts` 的两张表改最快。
 
 ## 竖屏
 

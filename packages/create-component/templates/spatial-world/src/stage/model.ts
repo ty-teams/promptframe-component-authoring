@@ -11,6 +11,14 @@
  * 想在原来的贴图上加几笔，传 surface，能改的和 solids 一样，另外多两个：open（缝里能见到多少天光）、alpha（只对玻璃有用）。
  * surface 里 vLocal 是模型没动时的位置，单位和世界一样，原点在脚底正中，花纹会粘在它身上。
  * 单独动一个零件：car.group.getObjectByName('Wheel')，每帧按 t 算出角度直接赋值，别累加。
+ *
+ * 去哪找：Poly Haven 全站 CC0；Quaternius 是 CC0 或它自己的 QAL，都能商用、不用署名；Khronos 的 glTF-Sample-Assets 每个模型许可不同，看它目录里的 LICENSE.md。
+ * 下载时就把网址、作者、许可记进工程的说明里，CC BY 的要在片尾或简介署名。没写许可的，别用。
+ * 多大合适：一个 1 到 3 MB、十万个三角面以内，贴到跟前拍也够。整个工程连 public/ 超过 16 MB，实时预览和 promptframe shot 就用不了。
+ * 太大就瘦身，贴图缩到 1024 最见效：
+ *   npx @gltf-transform/cli optimize in.glb public/car.glb --compress false --simplify false --texture-compress webp --texture-size 1024
+ * --compress false 不能省，平台不收 Draco、Meshopt、KTX2 压缩过的模型。要单独转车轮之类的零件，再加 --join false --flatten false，不然零件会并成一块。
+ * 发亮的东西别随便减面，表面朝向一乱，倒影就碎成折线。
  */
 import type * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
