@@ -26,11 +26,11 @@
     },
     "cli": {
       "name": "@promptframe/cli",
-      "version": "0.1.129"
+      "version": "0.1.130"
     },
     "createComponent": {
       "name": "create-promptframe-component",
-      "version": "0.1.101"
+      "version": "0.1.102"
     }
   },
   "minPackageVersions": {
@@ -42,33 +42,33 @@
   "recommendedAuthoringPackages": {
     "contracts": "0.1.64",
     "componentKit": "0.1.56",
-    "cli": "0.1.129",
-    "createComponent": "0.1.101"
+    "cli": "0.1.130",
+    "createComponent": "0.1.102"
   },
   "scaffoldTemplates": [
     {
       "name": "react-remotion",
-      "digest": "sha256:51f9b0702eaa83efb68b801877e3dfce956f2f46f6f566f5153c3b6bdbda5ef0"
+      "digest": "sha256:dae1f092474c82fdadebd23f51e24e902636a0c35b06c25ae3815a82a77f9798"
     },
     {
       "name": "spatial-object",
-      "digest": "sha256:4f4497a2ffe39740b89b4ef7fe1d295d1d673d335f30c6a8b7e4aebaab7d72bf"
+      "digest": "sha256:4844fea236198d735f89d82e51d85e4b3a0bd43c56a1384f4f9d02069d56d235"
     },
     {
       "name": "spatial-effect",
-      "digest": "sha256:33a3f4ff5ac468b896b35efdf05014a6509fc7526a7795920d80ee80c65a7b7c"
+      "digest": "sha256:e9c6567035ff6b9e8884c612ff204c59cd1e70eae1ec87e2ea063492f915c71f"
     },
     {
       "name": "spatial-motion",
-      "digest": "sha256:55aa3814d480e0d4399d75f35b0f05dc4cb8e92a65aba1fc5faa31e2ecc82d81"
+      "digest": "sha256:28bd80cffa695d72056c096f612f212790041ef7bd08a98b6f9f28e2c72a6433"
     },
     {
       "name": "audio",
-      "digest": "sha256:4a2b49b9f16c4c62b39b24f6e94965025762aadacb7b0f0097b91b679aab3d14"
+      "digest": "sha256:2b72befcef35f0a761a9d5efc37313c66b5fd5d0261d8971334de8ede1cc2ad9"
     },
     {
       "name": "spatial-world",
-      "digest": "sha256:d46ec8bdbaa3494aaf99e4968acf415ec55bfff9c0aad68f71da0116121f6c00"
+      "digest": "sha256:1a30af7f768bb57a4c167517f0c47228b659247e70b8d8c850d7e2956178fb54"
     }
   ],
   "uploadTargets": [
@@ -95,5 +95,5 @@
       "deterministicGateMode": "fail_closed"
     }
   ],
-  "releaseDigest": "sha256:145913636f8e5190f461f0848b2b18a39b4ddbbdca6515905caa1b06e1b58ef2"
+  "releaseDigest": "sha256:355a6ed6cd6c2ae9c33a8eddfeee7798c8bbd375280f11b967316c9f33d7196a"
 }
