@@ -1,36 +1,21 @@
 {
   "schemaVersion": "promptframe-authoring-release-authorization/v2",
   "state": "publish_ready",
-  "releaseId": "authoring-release-2026-12-26.9",
-  "releaseTag": "authoring-release-2026-12-26.9",
-  "artifactTag": "authoring-candidate-2026-12-26.9",
-  "sourceCommit": "8f45b5b38d848b1c15ebfdd462f777a525242e63",
-  "candidateManifestDigest": "sha256:281b25722a427be721b722682deab2ef1bee68228a3ca11f2971a752d6df4fda",
-  "platformGateDigest": "sha256:4a7ab64e307fb34c133039f130f1800ce3c0fb5747b374fd34856251e40ad0dd",
-  "releaseDigest": "sha256:24b71019d2a4d9db38545219cce6edc8f0b441b7fdd08a87f5037ecbf850b3c8",
-  "createdAt": "2026-12-26T08:54:06.222Z",
-  "expiresAt": "2026-12-30T08:21:13.877Z",
+  "releaseId": "authoring-release-2026-12-26.10",
+  "releaseTag": "authoring-release-2026-12-26.10",
+  "artifactTag": "authoring-candidate-2026-12-26.10",
+  "sourceCommit": "039379738f98c2301b58f1dcc4ae62f82ff8ea19",
+  "candidateManifestDigest": "sha256:3cc373271ec4749c7ae3fab1e0051098d6b819b7c2682677cd0e8f72ffae07b3",
+  "platformGateDigest": "sha256:7aeb08468d92375f823e1c34bd3ebc698971c044330b51d552048a090b5738a1",
+  "releaseDigest": "sha256:110c7357aa97d112c7106e6db0ca53f776af422dd4825546a299f9e08536ca1b",
+  "createdAt": "2026-12-26T13:13:45.901Z",
+  "expiresAt": "2026-12-30T13:02:06.802Z",
   "packages": [
     {
-      "name": "@promptframe/contracts",
-      "version": "0.1.64",
-      "integrity": "sha512-0VCdVTpY/HaY7yiwe+Px4o9r2Dpl+6kU7sWF2fSsxKwdKT7BNrj/hrGBduME1LM7zieKv5y3r/maKfx1rYh0fg=="
-    },
-    {
-      "name": "@promptframe/component-kit",
-      "version": "0.1.56",
-      "integrity": "sha512-vvSbnrIEzvsX12jYjf8cG63nnBMN2sop056Jv3ttuZeG4IxAcyhWT3t5YK1xtbMo+oCToTgQu2O/3pJ4q0kjCA=="
-    },
-    {
-      "name": "@promptframe/cli",
-      "version": "0.1.130",
-      "integrity": "sha512-FAchcRpJ2hFjdiO5UVsXlRifC4I4ICjmg7ECpP1MuO0vGWw1u7CttuCUpl7nNYDZOz4bpELzcx47+K2NxJhaiA=="
-    },
-    {
       "name": "create-promptframe-component",
-      "version": "0.1.102",
-      "integrity": "sha512-sQZPNmdEXjt14rTAAiZyRT6VGIAyA7dgv4UPelwG7PyhjgnK9abI3M2GtX/qLcvrQFbG+wEvNnRkksai09OlBQ=="
+      "version": "0.1.103",
+      "integrity": "sha512-IajACmArjSg+mQZq81z9EpqmTUBuVhzzGsnRlEcMWX+sE3ILbX6+xalpquqE9Ar5voGlKZXWJv9lQDaqp7OyPQ=="
     }
   ],
-  "authorizationDigest": "sha256:870051207c8925c2475aa612bcd4b1aa2d8decae3554bb6e3165709db27a0ef1"
+  "authorizationDigest": "sha256:e40ed491153f4416961f137d9a8d4a33941af791513580f5edd79408f06abfb3"
 }
