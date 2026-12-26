@@ -81,6 +81,39 @@ export function createDaylight(timeline: Timeline, keys: LightKey[], azimuth: nu
     sunColor: colors.sunColor(t), zenith: colors.zenith(t), horizon: colors.horizon(t), glow: colors.glow(t),
   });
 }
+/**
+ * 室外的光，只写几点钟：5.8 日出、9 上午、12.5 正午、17 傍晚、18.4 日落、19.2 天黑透之前、21 月夜。
+ *   lightAt: t => hourLight(mix(16.5, 18.2, t / timeline.total), 60)
+ * azimuth 和上面一样，是太阳（夜里是月亮）从正前方往右偏多少度。height 是镜头离地几米，站得高头顶的天更深。
+ */
+export function hourLight(hour: number, azimuth: number, height = 0): Light {
+  const high = Math.min(1, Math.max(0, height) / 6000);
+  const [zenith, horizon] = [HOUR.zenith(hour), HOUR.horizon(hour)];
+  return {
+    sun: sunAt(HOUR.sun(hour), azimuth), sunColor: HOUR.sunColor(hour), glow: HOUR.glow(hour), horizon, fog: 0,
+    zenith: [zenith[0] * mix(1, 0.3, high), zenith[1] * mix(1, 0.4, high), zenith[2] * mix(1, 0.6, high)],
+  };
+}
+const HOURS: [hour: number, sun: number, sunColor: V3, zenith: V3, horizon: V3, glow: V3][] = [
+  [0, 38, [0.17, 0.25, 0.4], [0.006, 0.0105, 0.023], [0.02, 0.031, 0.056], [0.02, 0.03, 0.05]],
+  [4.6, 24, [0.1, 0.15, 0.24], [0.009, 0.016, 0.036], [0.03, 0.043, 0.072], [0.015, 0.02, 0.035]],
+  [5.3, 1, [0.12, 0.06, 0.04], [0.032, 0.05, 0.11], [0.34, 0.2, 0.17], [0.3, 0.13, 0.06]],
+  [5.8, 4, [1.7, 0.74, 0.3], [0.055, 0.088, 0.18], [0.72, 0.42, 0.28], [0.62, 0.27, 0.1]],
+  [7, 14, [2.2, 1.5, 0.95], [0.075, 0.145, 0.3], [0.62, 0.52, 0.46], [0.32, 0.2, 0.1]],
+  [9, 34, [2.2, 1.95, 1.62], [0.078, 0.175, 0.38], [0.48, 0.58, 0.7], [0.14, 0.12, 0.08]],
+  [12.5, 58, [2.25, 2.12, 1.92], [0.075, 0.18, 0.4], [0.44, 0.58, 0.74], [0.1, 0.09, 0.07]],
+  [15.5, 36, [2.25, 1.95, 1.55], [0.075, 0.165, 0.36], [0.5, 0.56, 0.62], [0.16, 0.13, 0.08]],
+  [17, 15, [2.35, 1.5, 0.85], [0.07, 0.125, 0.26], [0.68, 0.5, 0.38], [0.42, 0.24, 0.1]],
+  [18.4, 4, [2.1, 0.82, 0.28], [0.045, 0.066, 0.15], [0.74, 0.35, 0.19], [0.8, 0.3, 0.09]],
+  [18.9, 0.8, [0.14, 0.05, 0.03], [0.026, 0.038, 0.095], [0.34, 0.17, 0.14], [0.34, 0.12, 0.05]],
+  [19.6, 24, [0.1, 0.15, 0.24], [0.009, 0.016, 0.036], [0.03, 0.043, 0.072], [0.015, 0.02, 0.035]],
+  [24, 38, [0.17, 0.25, 0.4], [0.006, 0.0105, 0.023], [0.02, 0.031, 0.056], [0.02, 0.03, 0.05]],
+];
+const hours = HOURS.map(row => row[0]);
+const HOUR = {
+  sun: curve(hours, HOURS.map(row => row[1])), sunColor: curve3(hours, HOURS.map(row => row[2])),
+  zenith: curve3(hours, HOURS.map(row => row[3])), horizon: curve3(hours, HOURS.map(row => row[4])), glow: curve3(hours, HOURS.map(row => row[5])),
+};
 /** 主光的方向：高度角和方位角，单位度 */
 export function sunAt(height: number, azimuth: number): V3 {
   const h = (height * Math.PI) / 180;

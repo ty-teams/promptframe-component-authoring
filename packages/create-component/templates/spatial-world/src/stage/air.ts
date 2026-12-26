@@ -25,6 +25,7 @@ export function createAir(three: Three, settings: AirSettings = {haze: 0, veil: 
     /** x：正在画倒影；y：镜面高度 */
     uMirror: {value: new three.Vector2()},
     uAir: {value: new three.Vector4(settings.haze, settings.veil, settings.disc, settings.stars)},
+    uAirThick: {value: settings.thick ?? 0},
   };
   const backdrops: THREE.Object3D[] = [];
   return {
@@ -51,7 +52,7 @@ export function createAir(three: Three, settings: AirSettings = {haze: 0, veil: 
 
 export const AIR_GLSL = /* glsl */ `
 uniform vec3 uSun; uniform vec3 uSunColor; uniform vec3 uZenith; uniform vec3 uHorizon; uniform vec3 uGlow;
-uniform float uFog; uniform float uTime; uniform vec2 uMirror; uniform vec4 uAir; // uAir：能见度、薄云、日轮、星星
+uniform float uFog; uniform float uTime; uniform vec2 uMirror; uniform vec4 uAir; uniform float uAirThick; // uAir：能见度、薄云、日轮、星星
 /** 朝某个方向看到的天空底色（不含日轮和云） */
 vec3 skyColor(vec3 d){
   float up = max(d.y, 0.);
@@ -81,6 +82,10 @@ vec3 throughAir(vec3 color, vec3 eye, vec3 p){
   float climb = abs(d.y) < 1e-3 ? 1e-3 : d.y;
   float low = uFog*exp(-max(eye.y, 0.)*k)*(1. - exp(-climb*k*far))/(climb*k);
   float haze = uAir.x*far;
+  if (uAirThick > 0.) {
+    float a = max(eye.y, 0.)/uAirThick, b = max(p.y, 0.)/uAirThick, rise = b - a;
+    haze = haze*((abs(rise) < 1e-3 ? exp(-a) : (exp(-a) - exp(-b))/rise) + .02);   // .02 是高处也有的一点点霾
+  }
   float keep = exp(-max(low, 0.) - haze);
   // 望向天边时，远处要化进天空本身的颜色，海天之间才没有一条生硬的线
   vec3 air = mix(airColor(d)*vec3(.86,.93,1.), skyColor(normalize(vec3(d.x, max(d.y, .004), d.z))), exp(-max(abs(d.y) - .03, 0.)*13.)); // 留出 .03，是因为站得高时水面边缘会略低于天边

@@ -46,9 +46,10 @@ const VOLUME_SCALE = 1 / 3;
 const VERTEX = /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`;
 /** 由屏幕位置得到视线方向和场景距离 */
 const VIEW_GLSL = /* glsl */ `
-uniform sampler2D uDepth; uniform vec3 uEye; uniform vec3 uForward; uniform mat4 uInverse; uniform vec2 uClip;
+uniform sampler2D uDepth; uniform vec3 uEye; uniform vec3 uForward; uniform vec3 uViewAhead; uniform vec3 uViewAcross; uniform vec3 uViewAbove; uniform vec2 uClip;
 varying vec2 vUv;
-vec3 rayAt(vec2 uv){ vec4 p = uInverse*vec4(uv*2. - 1., 1., 1.); return normalize(p.xyz/p.w - uEye); }
+// 视线直接用镜头的三根轴拼。用逆矩阵反推是大数减大数，站到几千米高时视线会一格一格地跳
+vec3 rayAt(vec2 uv){ return normalize(uViewAhead + uViewAcross*(uv.x*2. - 1.) + uViewAbove*(uv.y*2. - 1.)); }
 float distanceAt(vec2 uv, vec3 ray){
   float z = texture2D(uDepth, uv).x;
   float away = uClip.x*uClip.y/mix(uClip.y, uClip.x, z);
@@ -88,7 +89,7 @@ export const cinema = <P extends Path>(settings: {
   const view = {
     uDepth: {value: null as THREE.Texture | null},
     uEye: {value: new three.Vector3()}, uForward: {value: new three.Vector3()},
-    uInverse: {value: new three.Matrix4()}, uClip: {value: new three.Vector2()},
+    uViewAhead: {value: new three.Vector3()}, uViewAcross: {value: new three.Vector3()}, uViewAbove: {value: new three.Vector3()}, uClip: {value: new three.Vector2()},
   };
   const materials: THREE.ShaderMaterial[] = [];
   const stage = (uniforms: Record<string, {value: unknown}>, fragmentShader: string) => {
@@ -225,9 +226,9 @@ export const cinema = <P extends Path>(settings: {
       vec3 ray = rayAt(vUv);
       float far = distanceAt(vUv, ray);
       // 运动模糊：这个点在上一瞬间落在屏幕哪里，就沿这段路取平均
-      ${extras.follow ? /* glsl */ `vec3 point = uEye + ray*min(far, 900.);
+      ${extras.follow ? /* glsl */ `vec3 point = uEye + ray*far;
       float mine = heroHere(point);
-      vec4 was = uBefore*vec4(point - uHeroMove*mine, 1.);` : 'vec4 was = uBefore*vec4(uEye + ray*min(far, 900.), 1.);'}
+      vec4 was = uBefore*vec4(point - uHeroMove*mine, 1.);` : 'vec4 was = uBefore*vec4(uEye + ray*far, 1.);'}
       vec2 move = was.w > 0. ? (vUv - (was.xy/was.w*.5 + .5)) : vec2(0.);
       float size = length(move);
       move *= min(1., .045/max(size, 1e-5));
@@ -238,7 +239,7 @@ export const cinema = <P extends Path>(settings: {
         for (int i = 0; i < ${taps}; i++) {
           vec2 uv = vUv - move*((float(i) + .5 + shift)/${taps}. - .5);
           vec3 toward = rayAt(uv);
-          float same = 1. - abs(heroHere(uEye + toward*min(distanceAt(uv, toward), 900.)) - mine); // 主角不拖进背景，背景也不糊到主角身上
+          float same = 1. - abs(heroHere(uEye + toward*distanceAt(uv, toward)) - mine); // 主角不拖进背景，背景也不糊到主角身上
           color += texture2D(uScene, uv).rgb*same; count += same;
         }
         color = count > .5 ? color/count : texture2D(uScene, vUv).rgb;` : /* glsl */ `for (int i = 0; i < ${taps}; i++) color += texture2D(uScene, vUv - move*((float(i) + .5 + shift)/${taps}. - .5)).rgb;
@@ -391,7 +392,10 @@ export const cinema = <P extends Path>(settings: {
       view.uClip.value.set(lens.near, lens.far);
       const viewProjection = lensPass.uniforms.uViewProjection!.value as THREE.Matrix4;
       viewProjection.multiplyMatrices(lens.projectionMatrix, lens.matrixWorldInverse);
-      view.uInverse.value.copy(viewProjection).invert();
+      const [wide, , , , , tall, , , offX, offY] = lens.projectionMatrix.elements as unknown as number[];
+      view.uViewAcross.value.setFromMatrixColumn(lens.matrixWorld, 0).divideScalar(wide!);
+      view.uViewAbove.value.setFromMatrixColumn(lens.matrixWorld, 1).divideScalar(tall!);
+      view.uViewAhead.value.copy(view.uForward.value).addScaledVector(view.uViewAcross.value, offX!).addScaledVector(view.uViewAbove.value, offY!);
 
       // 1、2 接触处的暗和体积
       let picture = color;

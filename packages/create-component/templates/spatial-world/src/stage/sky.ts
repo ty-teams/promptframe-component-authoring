@@ -12,7 +12,7 @@ export function createSky(three: typeof THREE, noise: THREE.Texture, air: Air) {
     uniforms: {...air.uniforms, uNoise: {value: noise}},
     vertexShader: /* glsl */ `
       varying vec3 vRay;
-      void main(){ vec3 p = (modelMatrix*vec4(position, 1.)).xyz; vRay = p - cameraPosition; gl_Position = projectionMatrix*viewMatrix*vec4(p, 1.); }`,
+      void main(){ vec3 p = (modelMatrix*vec4(position, 1.)).xyz; vRay = p - cameraPosition; gl_Position = projectionMatrix*viewMatrix*vec4(p, 1.); gl_Position.z = gl_Position.w; }`,
     fragmentShader: /* glsl */ `
       ${AIR_GLSL}
       uniform sampler2D uNoise; varying vec3 vRay;
@@ -43,6 +43,6 @@ export function createSky(three: typeof THREE, noise: THREE.Texture, air: Air) {
   const mesh = new three.Mesh(geometry, material);
   mesh.frustumCulled = false;
   air.backdrop(mesh);
-  mesh.renderOrder = 1.5; // 排在山和水之后画：被挡住的天空就不用算了
+  mesh.renderOrder = 1.5; // 排在山和水之后画：被挡住的天空就不用算了。球只有 1900 大，但深度一律写成最远（上面的 z = w），几十公里外的东西也不会被它盖住
   return {mesh, dispose() { geometry.dispose(); material.dispose(); }};
 }

@@ -16,6 +16,8 @@
  *   炸完一直冒烟       同一个地方放一个 burst、一个 plume，since 和 when 写成同一刻
  *   一头扎进云里       让机位穿过 layer。主角会被云吞掉，用 hole 在它周围留一块空
  *   冲击波、大东西掠过  layer 的 ring：一圈云被拱起来，圈里塌下去
+ *   几公里的天         按米写：{bottom: 700, top: 1500, cover: .55, puff: 200, patchy: 1}，站在海上抬头看、飞到云上往下看都行，配 sea.ts
+ *   云挡住了要看的东西   先换 shift 挪整片云，还不行再用 hole
  *
  * 云厚不厚、有没有亮面，先看光：主光放在侧面或者侧后方，高度角 10 到 35 度，亮面、暗面和透光的边才分得开；正顶光、正顺光都会平。
  * 云里没有东西就看不出远近，放一个大小熟悉的东西进去，或者让云缝露出底下。
@@ -36,6 +38,8 @@ export type Layer = {
   cover: number;
   /** 一团鼓包多大。云层厚度是它的两三倍最像 */
   puff: number;
+  /** 一片密一片疏，0 到 1。铺开几十公里从高处看的云写 1，不然看得出花纹在重复。不写处处一样匀 */
+  patchy?: number;
   hole?: {at: V3; radius: number};
   ring?: {at: V3; radius: number; height: number};
 };
@@ -43,11 +47,40 @@ export type Plume = {from: V3; since: number; until?: number; /** 出口多宽 *
 export type Burst = {at: V3; when: number; /** 最大时的半径 */ size: number; /** 从亮到黑几秒，越大的火球越久，不写是 1.5 */ burn?: number};
 export type Billow = {wind: V3; layer?: Layer; plumes?: Plume[]; bursts?: Burst[]};
 
-const GLSL = /* glsl */ `
+/** 云层在哪里有、堆多高。海面上的云影也用它，所以影子一定在云的正下方 */
+export const LAYER_GLSL = /* glsl */ `
 precision highp sampler3D;
+uniform sampler3D uPuff; uniform vec3 uWind; uniform vec4 uLayer; uniform vec2 uShift; uniform float uCover;
+vec2 overAt(vec2 p){ return (p - uShift - uWind.xz*uTime)/uLayer.z; }
+/** 花纹隔一段会重复，让远处换一层切面，就看不出来了 */
+float shuffle(vec2 w){ return uLayer.w*(sin(w.x*.043 + 1.7*sin(w.y*.029)) + sin(w.y*.037 - w.x*.017)); }
+/** 0 以下没有云，1 堆到最高 */
+float liftAt(vec2 w){
+  float heap = texture(uPuff, vec3(w*.071, .31 + shuffle(w)*.4)).r*.62 + texture(uPuff, vec3(w.y*.031 - w.x*.013, .77, w.x*.031 + w.y*.013)).r*.38;
+  if (uLayer.w > 0.) heap += uLayer.w*.8*(texture(uPuff, vec3(w.x*.0061 + w.y*.0023, .13, w.y*.0061 - w.x*.0023)).r - .5);
+  return clamp((heap - mix(.78, .2, uCover))/.3, -1., 1.);
+}
+`;
+export function layerUniforms({three, seed}: Pick<Stage, 'three' | 'seed'>) {
+  const uniforms = {
+    uPuff: {value: createCloudNoise(three, seed)}, uWind: {value: new three.Vector3()},
+    uLayer: {value: new three.Vector4()}, uShift: {value: new three.Vector2()}, uCover: {value: 0},
+  };
+  return {
+    uniforms,
+    set({wind, layer}: Pick<Billow, 'wind' | 'layer'>) {
+      uniforms.uWind.value.set(...wind);
+      uniforms.uLayer.value.set(layer?.bottom ?? 0, layer?.top ?? 0, layer?.puff ?? 0, layer?.patchy ?? 0);
+      uniforms.uShift.value.set(...(layer?.shift ?? [0, 0] as [number, number]));
+      uniforms.uCover.value = layer?.cover ?? 0;
+    },
+  };
+}
+
+const GLSL = /* glsl */ `
+${LAYER_GLSL}
 #define STEPS 120
-uniform sampler3D uPuff; uniform vec3 uWind;
-uniform vec4 uLayer; uniform vec2 uShift; uniform float uCover; uniform vec4 uHole; uniform vec4 uRing; uniform float uRingHeight;
+uniform vec4 uHole; uniform vec4 uRing; uniform float uRingHeight;
 uniform vec4 uFrom[PLUMES]; uniform vec4 uGo[PLUMES]; uniform vec4 uTint[PLUMES]; uniform float uFire[PLUMES];
 uniform vec4 uBall[BURSTS]; uniform vec4 uHeat[BURSTS];
 
@@ -63,17 +96,17 @@ float bitten(float d, vec3 q){ return d - ((1. - texture(uPuff, q).g)*.42 + (1. 
 
 /** 云层：先看这一片堆多高，再加上一团一团的鼓包。返回陷进云里几团深，room 是离云还有几团远 */
 float layerAt(vec3 p, bool fine, out float room, out float bump){
-  float size = uLayer.z; vec2 w = (p.xz - uShift - uWind.xz*uTime)/size;
-  float heap = puffs(vec3(w*.071, .31))*.62 + puffs(vec3(w.y*.031 - w.x*.013, .77, w.x*.031 + w.y*.013))*.38;
-  float whole = uLayer.y - uLayer.x, lift = clamp((heap - mix(.78, .2, uCover))/.3, -1., 1.), far = (length(p.xz - uRing.xz) - uRing.w)/size;
+  float size = uLayer.z; vec2 w = overAt(p.xz);
+  float whole = uLayer.y - uLayer.x, lift = liftAt(w), far = (length(p.xz - uRing.xz) - uRing.w)/size;
   float top = whole*lift + uRingHeight*cos(far*1.15 + .5)*exp(-far*far*.09) - .3*min(uRingHeight, whole)*smoothstep(1., 5., -far);   // 浪再高，圈里也只塌掉三成，不然云会碎光
   float high = p.y - uLayer.x, f = min((top - high)/size, high/size*2.);
   if (uHole.w > 0.) f = min(f, (length(p - uHole.xyz) - uHole.w)/size*2.);
   room = -f - 1.; bump = 0.;
   if (room > 0.) return -1.;
-  vec3 q = vec3(w.x, p.y/size - uTime*.02, w.y)*.36;
+  vec3 q = vec3(w.x, p.y/size - uTime*.02 + shuffle(w)*3., w.y)*.36;
   bump = puffs(q);
   float d = f + (bump - .56)*2.3*mix(.3, 1., smoothstep(-.9, 0., f));   // 离云身远的地方收住，天上才不会飘碎渣
+  if (uLayer.w > 0.) d -= .7*smoothstep(.14, -.04, lift);               // 大晴天里不留米粒大的碎云
   return fine && d > 0. ? bitten(d, q*3.1) : d;
 }
 
@@ -120,8 +153,10 @@ vec4 marchVolume(vec3 eye, vec3 ray, float stop, float jitter){
   // 逆着光看，云边会亮起来
   float phase = .62 + .5/pow(1.3 - 1.02*toSun, 1.5)*.42;
   vec3 light = vec3(0.), top = uZenith*1.5 + uHorizon*.35, low = uHorizon*.22 + uZenith*.42;
+  float reach = max(2400., uLayer.z*200.);                 // 云越大，看得越远
+  if (stop >= uClip.y*.98) stop = reach;                   // 背后只有天和海，不受镜头的 far 限制
   for (int n = 0; n < STEPS; n++) {
-    if (t >= stop || pass < .02 || t > REACH) break;
+    if (t >= stop || pass < .02 || t > reach) break;
     vec3 p = eye + ray*t, sum = vec3(0.); float thick = 0., next = 1e5, room, girth, age, bump;
     vec3 flash = vec3(0.);
     for (int i = 0; i < BURSTS; i++) if (uHeat[i].x > 0.) { vec3 o = p - uBall[i].xyz; float s = uBall[i].w*uBall[i].w; flash += burning(uHeat[i].x)*.5*s/(dot(o, o) + s); }
@@ -130,7 +165,7 @@ vec4 marchVolume(vec3 eye, vec3 ray, float stop, float jitter){
       next = min(next, room > 0. ? max(room*size*.7, size*.12) : size*clamp(abs(d)*.3, .025, .1) + t*.009);   // 越贴近云面步子越小，不然近处的云会出木纹
       if (d > 0.) {
         float r2, b2, a = max(layerAt(p + uSun*size*.35, true, r2, b2), 0.)*.5 + max(layerAt(p + uSun*size*1.1, false, r2, b2), 0.)*.9 + max(layerAt(p + uSun*size*2.6, false, r2, b2), 0.)*1.4;
-        float high = clamp((p.y - uLayer.x)/(uLayer.y - uLayer.x), 0., 1.1), k = smoothstep(0., .5, d)*7./size;
+        float high = clamp((p.y - uLayer.x)/(uLayer.y - uLayer.x), 0., 1.1), k = smoothstep(0., .5, d)*7./size*(1. - smoothstep(reach*.6, reach*.95, t));
         vec3 lit = uSunColor*(exp(-a*2.1)*.8 + exp(-a*.5)*.2)*phase*.3 + mix(low*.55, top, high*high)*(.5 + .5*exp(-d*1.4))*(.6 + .4*crease(bump)) + flash*.8;
         sum += lit*k; thick += k;
       }
@@ -172,23 +207,19 @@ vec4 marchVolume(vec3 eye, vec3 ray, float stop, float jitter){
 
 /** most 是同一刻最多几股烟、几个火球，写大了每帧都要多算 */
 export function createBillow<P extends Path>({three, seed}: Pick<Stage, 'three' | 'seed'>, at: (path: P, t: number) => Billow, most = {plumes: 1, bursts: 1}): Volume<P> {
-  const puff = createCloudNoise(three, seed);
+  const layers = layerUniforms({three, seed});
   const list = (n: number) => ({value: Array.from({length: n}, () => new three.Vector4())});
   const uniforms = {
-    uPuff: {value: puff}, uWind: {value: new three.Vector3()},
-    uLayer: {value: new three.Vector4()}, uShift: {value: new three.Vector2()}, uCover: {value: 0}, uHole: {value: new three.Vector4()}, uRing: {value: new three.Vector4()}, uRingHeight: {value: 0},
+    ...layers.uniforms, uHole: {value: new three.Vector4()}, uRing: {value: new three.Vector4()}, uRingHeight: {value: 0},
     uFrom: list(most.plumes), uGo: list(most.plumes), uTint: list(most.plumes), uFire: {value: Array.from({length: most.plumes}, () => 0)},
     uBall: list(most.bursts), uHeat: list(most.bursts),
   };
   return {
-    glsl: GLSL.replace(/PLUMES/g, String(most.plumes)).replace(/BURSTS/g, String(most.bursts)).replace('REACH', '2400.'),
+    glsl: GLSL.replace(/PLUMES/g, String(most.plumes)).replace(/BURSTS/g, String(most.bursts)),
     uniforms,
     update(path, t) {
-      const {wind, layer, plumes = [], bursts = []} = at(path, t);
-      uniforms.uWind.value.set(...wind);
-      uniforms.uLayer.value.set(layer?.bottom ?? 0, layer?.top ?? 0, layer?.puff ?? 0, 0);
-      uniforms.uShift.value.set(...(layer?.shift ?? [0, 0] as [number, number]));
-      uniforms.uCover.value = layer?.cover ?? 0;
+      const now = at(path, t), {wind, layer, plumes = [], bursts = []} = now;
+      layers.set(now);
       uniforms.uHole.value.set(...(layer?.hole?.at ?? [0, 0, 0] as V3), layer?.hole?.radius ?? 0);
       uniforms.uRing.value.set(...(layer?.ring?.at ?? [0, 0, 0] as V3), layer?.ring?.radius ?? 0);
       uniforms.uRingHeight.value = layer?.ring?.height ?? 0;
@@ -213,6 +244,6 @@ export function createBillow<P extends Path>({three, seed}: Pick<Stage, 'three' 
       });
       return true;
     },
-    dispose: () => puff.dispose(),
+    dispose: () => uniforms.uPuff.value.dispose(),
   };
 }

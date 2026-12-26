@@ -148,8 +148,11 @@ export type Volume<P extends Path> = {
 /** 透镜：水滴、玻璃珠。会折射背后的真实画面。light 是它自己的光色，不写就借太阳光的颜色 */
 export type Lens<P extends Path> = (path: P, t: number) => {position: V3; radii: V3; glint: number; light?: V3} | undefined;
 
-/** 空气：haze 是每单位距离变灰多少；veil 是薄云，disc 是日轮，stars 是星星，都是 0 到 1 */
-export type AirSettings = {haze: number; veil: number; disc: number; stars: number};
+/**
+ * 空气：haze 是每单位距离变灰多少，能看多远就写几分之一；veil 是薄云，disc 是日轮，stars 是星星，都是 0 到 1。
+ * thick 是这层霾有多厚：写了，越高的地方空气越透，远处的海和天化成一片。镜头要升到高处时写，按米算是 1500 左右，贴着水面的薄雾写几十；不写就是处处一样灰。
+ */
+export type AirSettings = {haze: number; veil: number; disc: number; stars: number; thick?: number};
 /** 成像：场景画完之后怎么变成最后的画面。现成的有 plain.ts（不加任何东西）和 cinema.ts（电影感），也可以自己写一个 */
 type Pass = CreateHdrPass<ComponentProps>;
 export type Look<P extends Path> = (world: World<P>) => (...input: Parameters<Pass>) => Awaited<ReturnType<Pass>>;
