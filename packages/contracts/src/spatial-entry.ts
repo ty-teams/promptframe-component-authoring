@@ -94,10 +94,6 @@ const legacySpatialComponentEntrySchema = z.discriminatedUnion('kind', [
   }).strict(),
   z.object({
     contractVersion,
-    kind: z.literal('scene_transition'),
-  }).strict(),
-  z.object({
-    contractVersion,
     kind: z.literal('motion'),
     motion: spatialMotionDefinitionSchema,
   }).strict(),

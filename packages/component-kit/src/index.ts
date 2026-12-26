@@ -5,5 +5,5 @@ export * from './standard.js';
 export { promptFrameFontStack } from './runtime-fonts.js';
 export type {AudioEvent, CreateAudio, CreateAudioContext, CreateAudioResult} from './audio.js';
 export type {
-  SpatialColorSample, SpatialEffectFrame, SpatialTransitionAnchor, SpatialTransitionFrame, SpatialViewSample,
+  SpatialColorSample, SpatialEffectFrame, SpatialViewSample,
 } from './spatial-stage.js';

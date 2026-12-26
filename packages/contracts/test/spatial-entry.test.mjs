@@ -83,7 +83,6 @@ test('manifest retains one precise spatial role and leaves legacy entries unchan
   const entries = [
     { kind: 'scene_object', anchors: ['origin', 'contact'], object },
     { kind: 'frame_effect', views: ['left', 'right'] },
-    { kind: 'scene_transition' },
     { kind: 'motion', motion: orbit },
   ];
   for (const entry of entries) {
@@ -102,7 +101,7 @@ test('manifest rejects incomplete inputs, duplicate names, wrong versions and cl
     } },
     { kind: 'frame_effect', views: ['left', 'left'] },
     { kind: 'frame_effect', views: ['../private'] },
-    { kind: 'scene_transition', approved: true },
+    { kind: 'frame_effect', views: ['left', 'right'], approved: true },
     { kind: 'motion', motion: {...orbit, target: 'scene'} },
     { kind: 'motion', motion: {...orbit, keyframes: orbit.keyframes.toReversed()} },
     { kind: 'motion', motion: orbit, contractVersion: 'unrecognized-version' },

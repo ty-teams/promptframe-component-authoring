@@ -3,11 +3,11 @@ import test from 'node:test';
 import {PROMPTFRAME_PUBLIC_STANDARD_POLICY} from '../dist/index.js';
 import {hasComponentCssTransition, matchComponentSourceSafety} from '../dist/source-safety-evaluator.js';
 
-test('spatial transition prop names, destructuring and ordinary data pass author checks', () => {
+test('transition prop names, destructuring and ordinary data pass author checks', () => {
   for (const source of [
-    'const {promptFrameSpatialTransition: stageTransition} = props;',
-    'const {promptFrameSpatialTransition: handoff} = props;',
-    'const {promptFrameSpatialTransition} = props;',
+    'const {sceneTransition: stageTransition} = props;',
+    'const {sceneTransition: handoff} = props;',
+    'const {sceneTransition} = props;',
     'const {transition: handoff, transitionDuration} = customRecord;',
     'const transition = structuredInput(); const data = {transition};',
     'const hint = "transition: opacity"; /* transition: color; */',

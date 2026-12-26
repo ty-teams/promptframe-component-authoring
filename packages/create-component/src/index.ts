@@ -9,7 +9,6 @@ import {canonicalizePromptFramePolicy, spatialComponentEntrySchema} from '@promp
 const spatialTemplates = {
   scene_object: {name: 'spatial-object', layer: 'element', category: 'shape', componentType: 'contained_widget', hint: 'spatial object with anchors'},
   frame_effect: {name: 'spatial-effect', layer: 'motion', category: 'effect', componentType: 'overlay', hint: 'split-view effect'},
-  scene_transition: {name: 'spatial-transition', layer: 'motion', category: 'effect', componentType: 'transition_effect', hint: 'two-input spatial transition'},
   motion: {name: 'spatial-motion', layer: 'motion', category: 'motion', componentType: 'contained_widget', hint: 'object motion with a contact event'},
   world: {name: 'spatial-world', layer: 'element', category: 'shape', componentType: 'contained_widget', hint: 'whole film with its own camera, look and sound'},
   audio: {name: 'audio', layer: 'element', category: 'shape', componentType: 'contained_widget', hint: 'deterministic offline sound'},
@@ -19,7 +18,7 @@ const targetArg = process.argv[2];
 if (!targetArg || targetArg === '--help' || targetArg === '-h') {
   console.log('Usage: npm create promptframe-component <component-dir> -- [--name sales-funnel] [--display-name "Sales Funnel"] [--force]');
   console.log('       npm create promptframe-component <workspace-dir> -- --workspace --component image-particle-remotion [--component-path components/image-particle-remotion] [--id @marketplace/image-particle-remotion]');
-  console.log('       Add --spatial-entry world|scene_object|frame_effect|scene_transition|motion|audio to select a starter.');
+  console.log('       Add --spatial-entry world|scene_object|frame_effect|motion|audio to select a starter.');
   console.log('       Use --spatial-entry world for a whole film: a lit 3D starting point, building blocks and three sample films.');
   console.log('       Use --spatial-entry motion --motion-target camera for an orbit track.');
   console.log('       Use --spatial-entry audio --audio-mode one_shot|track for offline sound.');

@@ -96,33 +96,23 @@ test('spatial entries use role-specific templates in standalone and multi-entry 
 
     const standalone = path.join(dir, 'standalone');
     const workspace = path.join(dir, 'workspace');
-    await execFileAsync('node', [cliPath, standalone, '--spatial-entry', 'scene_transition']);
-    await execFileAsync('node', [cliPath, workspace, '--workspace', '--component', 'wipe', '--spatial-entry', 'scene_transition']);
-    const workspaceComponent = path.join(workspace, 'components/wipe');
+    await execFileAsync('node', [cliPath, standalone, '--spatial-entry', 'frame_effect']);
+    await execFileAsync('node', [cliPath, workspace, '--workspace', '--component', 'split', '--spatial-entry', 'frame_effect']);
+    const workspaceComponent = path.join(workspace, 'components/split');
     const digests = [];
     for (const component of [standalone, workspaceComponent]) {
       const manifest = componentManifestSchema.parse(JSON.parse(await readFile(path.join(component, 'manifest.json'), 'utf8')));
       assert.deepEqual(manifest.spatialEntry, {
-        contractVersion: SPATIAL_COMPONENT_ENTRY_VERSION, kind: 'scene_transition',
+        contractVersion: SPATIAL_COMPONENT_ENTRY_VERSION, kind: 'frame_effect', views: ['left', 'right'],
       });
       const preview = JSON.parse(await readFile(path.join(component, 'src/preview-props.json'), 'utf8'));
-      assert.deepEqual(preview.props, {curve: 1});
+      assert.deepEqual(preview.props, {divider: 0.5});
       const metadata = JSON.parse(await readFile(path.join(component, '.promptframe/scaffold.json'), 'utf8'));
-      assert.equal(metadata.templateName, 'spatial-transition');
+      assert.equal(metadata.templateName, 'spatial-effect');
       assert.match(metadata.templateDigest, /^sha256:[a-f0-9]{64}$/);
       digests.push(metadata.templateDigest);
     }
     assert.equal(digests[0], digests[1]);
-
-    await execFileAsync('node', [cliPath, workspace, '--workspace', '--component', 'split', '--spatial-entry', 'frame_effect']);
-    const split = path.join(workspace, 'components/split');
-    const effectManifest = componentManifestSchema.parse(JSON.parse(await readFile(path.join(split, 'manifest.json'), 'utf8')));
-    assert.deepEqual(effectManifest.spatialEntry, {
-      contractVersion: SPATIAL_COMPONENT_ENTRY_VERSION, kind: 'frame_effect', views: ['left', 'right'],
-    });
-    const effectMetadata = JSON.parse(await readFile(path.join(split, '.promptframe/scaffold.json'), 'utf8'));
-    assert.equal(effectMetadata.templateName, 'spatial-effect');
-    assert.notEqual(effectMetadata.templateDigest, digests[0]);
 
     await execFileAsync('node', [cliPath, workspace, '--workspace', '--component', 'solid', '--spatial-entry', 'scene_object']);
     const object = path.join(workspace, 'components/solid');
@@ -133,6 +123,9 @@ test('spatial entries use role-specific templates in standalone and multi-entry 
     assert.deepEqual(objectManifest.spatialEntry.anchors, ['base', 'face']);
     assert.equal(objectManifest.dependencies.three, '0.184.0');
     await assert.rejects(access(path.join(object, 'spatial-entry.json')));
+    const objectMetadata = JSON.parse(await readFile(path.join(object, '.promptframe/scaffold.json'), 'utf8'));
+    assert.equal(objectMetadata.templateName, 'spatial-object');
+    assert.notEqual(objectMetadata.templateDigest, digests[0]);
 
     await execFileAsync('node', [cliPath, workspace, '--workspace', '--component', 'tip', '--spatial-entry', 'motion']);
     const motion = path.join(workspace, 'components/tip');
@@ -140,7 +133,7 @@ test('spatial entries use role-specific templates in standalone and multi-entry 
     assert.equal(motionManifest.spatialEntry.motion.target, 'object');
     assert.equal(motionManifest.spatialEntry.motion.events[0].id, 'contact');
     const workspaceManifest = JSON.parse(await readFile(path.join(workspace, 'promptframe-workspace.json'), 'utf8'));
-    assert.equal(workspaceManifest.components.length, 4);
+    assert.equal(workspaceManifest.components.length, 3);
 
     const orbit = path.join(dir, 'orbit');
     await execFileAsync('node', [cliPath, orbit, '--spatial-entry', 'motion', '--motion-target', 'camera']);

@@ -59,10 +59,6 @@
       "digest": "sha256:cd6c12cefa9728413e1635b77508f025c477328ca7662a3e96915e72571ba387"
     },
     {
-      "name": "spatial-transition",
-      "digest": "sha256:2912868fcdf2db09f11f84d9bb631333a2f34f97a629aebde840ff4bb29d96f1"
-    },
-    {
       "name": "spatial-motion",
       "digest": "sha256:1e80ddb19d9716479fc8cced20454004bb6e7de4265c975f080e73eac633d5c9"
     },
@@ -99,5 +95,5 @@
       "deterministicGateMode": "fail_closed"
     }
   ],
-  "releaseDigest": "sha256:77bffce948ee4dfaff958d15aafc23585344bc462908a4a94c6612cb1636bdb3"
+  "releaseDigest": "sha256:bf980d3f3626b3bbebb91c3c992517a7d6aa393e04ea3531d17542a98c496a17"
 }

@@ -16,30 +16,7 @@ export type SpatialColorSample = {
   readonly image: ImageBitmap;
 };
 
-type SpatialPixel = { readonly x: number; readonly y: number; readonly visible: boolean };
-
-export type SpatialTransitionAnchor = {
-  readonly id: string;
-  readonly objectId: string;
-  readonly position: SpatialPoint;
-  readonly headingDegrees: number;
-  readonly origin: SpatialPixel | null;
-  readonly directionPoint: SpatialPixel | null;
-  readonly facing?: boolean;
-  readonly corners?: readonly { readonly world: SpatialPoint; readonly pixel: SpatialPixel | null }[];
-};
-
 /** Capture the exact inputs supplied by the host at the requested work frame. */
-export type SpatialTransitionFrame = {
-  readonly frame: number;
-  readonly progress: number;
-  readonly outgoing: SpatialColorSample;
-  readonly incoming: SpatialColorSample;
-  readonly anchor: SpatialTransitionAnchor;
-  /** The host copies the matching output synchronously. Its author retains ownership. */
-  readonly present: (image: ImageBitmap) => void;
-};
-
 export type SpatialEffectFrame = {
   readonly frame: number;
   /** View slots use the names declared by this entry. */
