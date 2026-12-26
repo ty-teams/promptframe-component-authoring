@@ -295,7 +295,6 @@ export function createMatter({three, air, noise, slope}: Stage, input: Matter & 
         return sum/6./length(vec3(uShadowMatrix[0].z, uShadowMatrix[1].z, uShadowMatrix[2].z));
       }
       void main(){
-        if (uMirror.x > .5 && vWorld.y < uMirror.y) discard;   // 倒影里不该看到镜面以下的东西
         ${start}
         { // 单独一层作用域，surface 里的变量名可以随便起
         #ifndef USE_MODEL
@@ -329,6 +328,8 @@ export function createMatter({three, air, noise, slope}: Stage, input: Matter & 
         vec3 shine = base + (max(vec3(1. - rough), base) - base)*pow(1. - nv, 5.);
         color += around*shine*(1. - rough*.35)*1.6*open + glow;
         gl_FragColor = vec4(throughAir(color, cameraPosition, vWorld), 1.);
+        // 倒影里不该看到镜面以下的东西。放在最后：早丢掉，旁边几格求差就会取到没画过的值
+        if (uMirror.x > .5 && vWorld.y < uMirror.y) discard;
         #ifdef USE_GLASS
         alpha = mix(alpha, 1., pow(1. - nv, 5.));                          // 斜着看，玻璃只剩反光
         gl_FragColor = vec4(gl_FragColor.rgb - throughAir(vec3(0.), cameraPosition, vWorld)*(1. - alpha), alpha);   // 背后的东西已经带了空气，别再加一遍
