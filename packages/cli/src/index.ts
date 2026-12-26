@@ -949,8 +949,14 @@ async function shot(argv: string[]): Promise<void> {
     ? readWorkspaceConfig(root).components.map(({id, path}) => ({root, module: {id, path}}))
     : [{root, module: {id: validateComponentDirectory(root).id, path: '.'}}]);
   const {takeShots} = await import('./shot.js');
-  printJson({command: 'shot', ...await takeShots({url: requiredValue(argv, '--url'), frames, targets,
-    out: resolve(valueAfter(argv, '--out') ?? join(directories[0] ?? '.', '.promptframe/shots'))})});
+  const result = await takeShots({url: requiredValue(argv, '--url'), frames, targets,
+    out: resolve(valueAfter(argv, '--out') ?? join(directories[0] ?? '.', '.promptframe/shots'))});
+  printJson({command: 'shot', ...result});
+  if (result.failedFrames) {
+    console.error(`shot.frame_not_drawn: ${result.shots.length} of ${frames.length} frames saved. Not captured: ${
+      result.failedFrames.map(item => item.frame).join(', ')}. The reasons are in failedFrames.`);
+    process.exitCode = 1;
+  }
 }
 
 async function resourceCommand(argv: string[]): Promise<void> {

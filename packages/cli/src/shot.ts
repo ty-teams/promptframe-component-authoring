@@ -20,6 +20,7 @@ interface PreviewShot {
 declare const window: { promptframeShot?: PreviewShot };
 
 const CONTROLS_HEIGHT = 140;
+const FRAME_HINT = 'The reason names what was still missing. Fix that layer, or try a neighbouring frame.';
 const NEW_LINK = 'Get a new address with studio_preview, action shot_link, and run the command again.';
 
 /** Opens the short-lived preview address in a private headless browser and saves the requested frames. */
@@ -43,15 +44,26 @@ export async function takeShots(options: { url: string; frames: number[]; target
       'Check the named component or asset. If you just changed a component, run its own preview to see the error.');
     mkdirSync(options.out, { recursive: true });
     const shots = [];
+    const failedFrames: Array<{ frame: number; reason: string }> = [];
+    let firstError: unknown;
     for (const frame of options.frames) {
-      const clip = await inPage(page.evaluate(value => window.promptframeShot!.capture(value), frame), failures,
-        'shot.frame_not_drawn', `Frame ${frame} could not be captured`,
-        'The reason names what was still missing. Fix that layer, or try a neighbouring frame.');
       const path = join(options.out, `frame-${frame}.png`);
-      await page.screenshot({ path, clip });
-      shots.push({ frame, path });
+      const seen = failures.length;
+      try {
+        await inPage((async () => {
+          const clip = await page.evaluate(value => window.promptframeShot!.capture(value), frame);
+          await page.screenshot({ path, clip });
+        })(), { slice: () => failures.slice(seen, seen + 3) }, 'shot.frame_not_drawn', `Frame ${frame} could not be captured`, FRAME_HINT);
+        shots.push({ frame, path });
+      } catch (error) {
+        firstError ??= error;
+        failedFrames.push({ frame, reason: plainReason((error as Error).message) });
+      }
     }
-    return { workVersion: work.version, localComponents: bundles.map(bundle => bundle.moduleId), shots };
+    // Nothing was saved: report it as the failure it is. Otherwise keep what was captured and name the rest.
+    if (!shots.length && firstError) throw firstError;
+    return { workVersion: work.version, localComponents: bundles.map(bundle => bundle.moduleId), shots,
+      ...(failedFrames.length ? { failedFrames, hint: FRAME_HINT } : {}) };
   } finally {
     await browser.close();
   }
@@ -134,8 +146,14 @@ async function drawn(page: Page, bundles: unknown[]): Promise<void> {
   await Promise.race([page.evaluate(value => window.promptframeShot!.show(value), bundles), crashed]);
 }
 
+function plainReason(message: string): string {
+  const reason = message.replace(/^Frame \d+ could not be captured: /u, '');
+  return reason.includes('inspect_studio_media_read_failed')
+    ? `the preview page could not read a picture, video or sound used at this frame (${reason})` : reason;
+}
+
 /** Browser errors quote addresses, and the preview address is a credential: never repeat any of them. */
-async function inPage<T>(work: Promise<T>, failures: string[], code: string, message: string, hint: string): Promise<T> {
+async function inPage<T>(work: Promise<T>, failures: Pick<string[], 'slice'>, code: string, message: string, hint: string): Promise<T> {
   try { return await work; }
   catch (error) {
     const reason = [error instanceof Error ? error.message : String(error), ...failures.slice(0, 3)].join('\n')
