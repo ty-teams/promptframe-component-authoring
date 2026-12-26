@@ -91,7 +91,7 @@ export const world: World = {
 };
 ```
 
-引用在 `../stage/` 下：cinema（`cinema studio`）、floor、flow（`createFlow trace`）、maths（`ease hex mix mix3 V3`）、page、sky、solids（`createSolids createShadow`）、text、timeline（`createRig follow sunAt createShots createDaylight`）、types（`Story World Light CameraKey`，用 `import type`）。
+引用在 `../stage/` 下：cinema（`cinema studio`）、floor、flow（`createFlow trace`）、hand（`createHand createReach createCarry`）、maths（`ease hex mix mix3 V3`）、page、sky、solids（`createSolids createShadow`）、text、timeline（`createRig follow sunAt createShots createDaylight`）、types（`Story World Light CameraKey`，用 `import type`）。
 
 换别的做法：
 
@@ -163,6 +163,39 @@ shadow.cover(floor, box, ...car.parts);
 
   `--compress false` 不能省，平台不收 Draco、Meshopt、KTX2 压缩过的模型。要单独转车轮之类的零件，再加 `--join false --flatten false`，不然零件会并成一块。发亮的东西别随便减面，表面朝向一乱，倒影就碎成折线。
 
+## 手
+
+拿、递、换、修、开、晃、按，这些事是人做的，就让一只手来做，别让盒盖自己掀、杯子自己飞。手做完就退出画面，不用一直在。水自己流、齿轮自己转，这类本来就没有人的，不用加手。
+
+`createHand` 是一只黏土捏的手，带一截袖子，从画外伸进来。写一张动作表，和机位表一个写法：
+
+```ts
+// 引用在 ../stage/hand：createCarry createHand createReach，类型 Grasp。片子写成 World<Path & {reach(t: number): Grasp}>
+const way = {fingers: [-0.93, 0, -0.36] as V3, palm: [-0.36, 0, 0.93] as V3};   // 手指朝哪、掌心朝哪。这是从右边伸来，虎口朝上
+// createPath 里，做好的 reach 一起放进返回值
+const reach = createReach(timeline, [
+  {beat: 'in', at: 0, to: [3.5, 1, 0.9], ...way, shape: 'loose'},
+  {beat: 'in', at: 0.6, to: [0.8, 0.4, 0.15], ...way, shape: 'grip', curl: -60},    // 先张开：curl 是每个关节再弯几度，负数是松开
+  {beat: 'in', at: 0.9, to: [0.05, 0.3, -0.1], ...way, shape: 'grip', curl: -60},   // 往手背那边让开一点，套上去才不穿过杯子
+  {beat: 'stay', at: 0, to: [0, 0.3, 0], ...way, shape: 'grip'},
+  {beat: 'stay', at: 0.15, to: [0, 0.3, 0], ...way, shape: 'grip'},                 // 握紧，停一下再提
+  {beat: 'stay', at: 0.5, to: [0, 0.9, 0], ...way, shape: 'grip'},
+]);
+// build 里。elbow 是胳膊从哪伸来，写到画外；grip 是要握的东西的半径
+const hand = createHand(stage, {elbow: [5.6, 1.1, 2.4], grip: 0.2, skin: hex('#c98f68'), sleeve: hex('#2f4358')});
+cup.mesh.matrixAutoUpdate = false;                                                  // 杯子交给 createCarry 摆，不用 place
+// update 里。杯子原来放在 [0, 0, 0]，从这一秒起跟着手走。to 写成某一秒，就在那时松手，留在原地
+hand.update(path.reach(t));
+createCarry(three, [0, 0, 0], [{by: path.reach, from: path.timeline.when('stay', 0.15), to: Infinity}])(t, cup.mesh.matrix);
+// objects 里放 hand.group，影子和 cover 里放 ...hand.parts，dispose 里 hand.dispose()
+```
+
+- **手势**五种：`open` 摊开、`loose` 放松、`pinch` 捏、`grip` 握、`point` 指。`to` 写手里那一点在哪：握着的东西的中心、捏住的那一点、食指尖、摊开时的掌心，手自己摆过去。
+- **握**：杯子的轴要和 `fingers`、`palm` 都垂直。**捏**：两指往掌心那面伸，一前一后夹住；捏一张立着的卡片，就掌心朝下，`fingers` 正对卡片的面，`pinch` 写卡片多厚。
+- 左手加 `side: 'left'`；`size` 是手腕到中指尖多长，默认 1，按旁边的东西定，成年人的手大约是马克杯的两倍高；指尖此刻在哪用 `hand.tips()`。
+- **像人，不像机械臂**：先张开再握；握紧停一下才提；放下时往下沉一点再托稳；先松开、停一停，再抽手。照 `samples/handover.ts` 的两张表改最快。
+- 手指不能一根一根单独动，弹琴、打字这类别用它。
+
 ## 竖屏
 
 `story` 里写 `frame: 'portrait'`（方形是 `'square'`），跑一次 `plan.mjs`，重新构建。版面坐标随之变成 720×1280。机位要按竖画面重排：左右放不下的东西改成上下分层，主角放中间。
@@ -176,6 +209,7 @@ shadow.cover(floor, box, ...car.parts);
 - 这三部各有一页 `README.md`，讲整片怎么想、怎么做。
 - `flow` 13 秒，风吹动叶片，电顺着线跑进灯，光穿过三棱镜散成彩虹。讲因果、讲原理时看它怎么让镜头追着一样东西走，走到哪儿哪儿才亮。
 - `toycar` 10 秒，一辆现成的模型车：贴着车灯起，绕到侧面，灯管从车头扫到车尾。用模型、拍漆面和金属时看它。
+- `handover` 10 秒，一只手拿起杯子，递到另一只小手里。画面里有人在做事时看它。
 - `water` 连续长镜头，有云和透镜；`cannae` 锁死镜头加硬切；`average` 有意做平面的例外；`zoom/nest` 穿过六个小世界，`zoom/pull` 从一盏灯拉到一百万倍以外。
 
 **材质和打光**：纸、陶、木、漆、金属、石、绒、冰八种现成材质在 `../stage/surfaces`，写法 `createSolids(stage, {geometry, ...clay()})`。选哪种、影子软硬、怎么透光，动手前看 `samples/surfaces.md`；`samples/surfaces.ts` 是把它们摆在一起的 8 秒静物。

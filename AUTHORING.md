@@ -210,6 +210,8 @@ promptframe dev . --studio-origin https://studio.example
 
 `assets.model(槽名)` 只给模型本身，不带动画。要播模型自带的动画，用 `assets.bytes(槽名)` 取原文件，自己交给 `GLTFLoader.parseAsync`；起步工程的 `stage/model.ts` 已经写好，还会把模型的材质换成世界的光、雾和影子。Draco、Meshopt、KTX2 压缩过的模型在构建时会被拒收，导出时关掉压缩，体积靠缩贴图来省。
 
+画面里有人做的动作（拿、递、换、修、开、晃、按），要看得见是一只手在做，东西自己飞、自己开会很怪；本来就没有人的过程不用加。起步工程的 `stage/hand.ts` 有一只现成的手：`createReach` 写什么时候伸到哪、什么手势，`createCarry` 让东西握住就跟着走、松开就留下，写法见起步工程 `README.md` 的「手」，成片看 `samples/handover.ts`。
+
 ## 布局、预览时长与运行依赖
 
 平台当前组件运行代次为 `runtime-2026.11`，构建、Studio 与正式渲染共用 React 19.2.5、Remotion 4.0.487 和 component-kit 0.1.41；服务端使用 Node 20.20.2、Linux x64。全部 `@remotion/*` 使用同一 Remotion 版本。新模板在 manifest 的 `runtimeGeneration` 声明此代次；历史 manifest 省略此字段仍可读取，不会自动改写旧版本。组件通过平台提供的依赖运行，不自行替换宿主 React 或 Remotion。完整版本合同可从 contracts 的 `PROMPTFRAME_COMPONENT_RUNTIME_GENERATION` 读取。
