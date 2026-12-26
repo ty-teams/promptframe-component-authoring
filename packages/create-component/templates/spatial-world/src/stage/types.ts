@@ -121,7 +121,10 @@ export type Stage = {
   pictures: Record<string, THREE.Texture>;
   /** world.clips 里写的视频，画面自己跟着时间走。开拍前读不到宽高，别按它定尺寸 */
   clips: Record<string, THREE.Texture>;
+  /** world.models 里写的模型，按名字取，交给 createModel */
+  models: Record<string, Model>;
 };
+export type Model = {scene: THREE.Object3D; clips: THREE.AnimationClip[]};
 
 /** 体积：云、烟、雾团。glsl 里要写 vec4 marchVolume(vec3 eye, vec3 ray, float stop, float jitter)，返回颜色和透过率 */
 export type Volume<P extends Path> = {
@@ -142,9 +145,10 @@ export type Look<P extends Path> = (world: World<P>) => (...input: Parameters<Pa
 
 export type World<P extends Path = Path> = {
   story: Story;
-  /** 要用的图片和视频，写 public/ 里的文件名。取用时的名字是去掉扩展名的部分 */
+  /** 要用的图片、视频和模型（.glb），写 public/ 里的文件名。取用时的名字是去掉扩展名的部分 */
   pictures?: string[];
   clips?: string[];
+  models?: string[];
   /** 不写就是没有空气的影响，适合台面、图表、剖面 */
   air?: AirSettings;
   createPath(timeline: Timeline): P;

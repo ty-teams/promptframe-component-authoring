@@ -83,6 +83,13 @@ export async function createLocalHost(canvas: HTMLCanvasElement | undefined, wid
       return missing(file);
     }
   };
+  // 模型往往就是主角，读不到不能拿灰块混过去，直接说清楚
+  const bytes = async (slot: string) => await new three.FileLoader().setResponseType('arraybuffer')
+    .loadAsync(fileOf(slotsOf(film.models)[slot] ?? await unavailable(slot))) as ArrayBuffer;
+  const model = async (slot: string): Promise<never> => {
+    const file = slotsOf(film.models)[slot] ?? await unavailable(slot);
+    throw new Error(`public/${file} 读不到：world.models 里写了它，public/ 里却没有。把文件放进 public/，或把名字改成一样，大小写也要对上。`);
+  };
 
   const host = {
     three, scene, root, signal: abort.signal,
@@ -91,7 +98,7 @@ export async function createLocalHost(canvas: HTMLCanvasElement | undefined, wid
       floatColorTarget: renderer.extensions.has('EXT_color_buffer_float'),
       maxSamples: renderer.capabilities.maxSamples,
     },
-    assets: {bytes: unavailable, texture, videoTexture, model: unavailable, font: unavailable},
+    assets: {bytes, texture, videoTexture, model, font: unavailable},
   };
   const world = await createSpatial(host, initial);
   const pass = createHdrPass(host, initial);

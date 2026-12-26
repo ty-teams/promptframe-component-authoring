@@ -10,7 +10,9 @@
 
 先想三种拍法，挑最让人记得住的。在 `story.ts` 开头写下：主角是什么；观众该看见什么关系，怎么用远近、遮挡和光演出来；镜头为什么这样走；哪里快、哪里停。
 
-主角最好能一直动，讲原理时也让它接着动，别停下来放一块讲解牌。字幕别压在画面自带的字上。
+主角最好能一直动，讲原理时也让它接着动，别停下来放一块讲解牌。
+
+给平台字幕留出位置。它落在固定的一条里，从上往下数：竖屏在四分之三到五分之四处，横屏和方形在五分之四到九成处。正在讲的那样东西、画面自带的字，都别停在那一条；竖屏更往下还会被手机上的按钮盖住。
 
 ## 三条规矩
 
@@ -111,7 +113,7 @@ export const world: World = {
   - 会缩放的 Group 里，花纹改用 `homeNoise(4.)`、`homeBump(n, 4., .02)` 和 `vHome`，`vSize` 要除以 `vUnit`，否则花纹会在东西表面滑动。
   - 自己画的格子、条纹、灯点，远了会闪：条纹用 `stripe(x, 宽)`，其余用 `mix(平均色, 花纹, fadeDetail(p))`，`p` 一格等于 1、取小数之前的。
   - 地面写在 `createFloor` 的 `surface` 里，能改 `vec3 albedo glow`、`float wet rough`，能读 `vec2 p`（即 `vWorld.xz`）和噪声 `vec4 grain fine`，没有 `noiseOn`。`uTime` 是第几秒。
-- 没有 three 的灯，`MeshStandardMaterial` 会全黑。颜色是线性值。
+- 没有 three 的灯，`MeshStandardMaterial` 会全黑；`.glb` 模型用 `createModel` 放进来就正常。颜色是线性值。
 
 声音默认要有：先铺底噪或长音，再给关键动作配短声；用户要静音才不交。layers：wind stream waves rumble hum rain air；hits：splash drop thud chime click whoosh knock slide drum paper pluck tine（后两个是弦和八音盒钢片，用 `note` 写音高）；sprinkles（多一项 `perSecond`）：sparkle bubbles ticks。
 
@@ -129,9 +131,37 @@ createSolids(stage, {geometry: new three.BoxGeometry(1, 1, 1), color: hex('#ffff
   surface: 'albedo = texture2D(uWall, vLocal.xy + .5).rgb;'});
 ```
 
-图片编译后直接能用，不用上传，也不用绑定；作品另外绑了素材的，以绑的为准。模型、HDR、字体在平台上是同一条规矩，起步工程没接读取，要用时在 `spatial.ts` 里读（`assets.model`、`assets.texture(名字, 'environment')`、`assets.font`），槽名写进 `manifest.json` 的 `spatialEntry.assets`，本地看图的 `localHost.ts` 也要照着补。
+图片编译后直接能用，不用上传，也不用绑定；作品另外绑了素材的，以绑的为准。HDR、字体在平台上是同一条规矩，起步工程没接读取，要用时在 `spatial.ts` 里读（`assets.texture(名字, 'environment')`、`assets.font`），槽名写进 `manifest.json` 的 `spatialEntry.assets`，本地看图的 `localHost.ts` 也要照着补。
 
 视频写 `clips: ['rain.mp4']`，取 `stage.clips.rain`，从片子开头跟着时间播，播完停在最后一帧。只有视频要上传成素材再绑：跑 `plan.mjs` 时加 `--clip rain=<素材地址>`。封面和构建检查时拿不到素材会是灰色占位，别按图的像素尺寸写死布局。
+
+## 三维模型
+
+观众一眼认得、曲面又复杂的东西，用现成的 `.glb`：车、家具、乐器、动物、雕像。形状简单的（盒子、瓶罐、书、楼、图表），以及要变形、要剖开、要成百上千个的，还是用代码捏，更小也更好改。
+
+文件放 `public/`，名字规矩和图片一样，编译后直接能用：
+
+```ts
+export const world: World = {story, models: ['car.glb'], /* … */};
+// build(stage) 里，引用在 ../stage/model
+const car = createModel(stage, {model: stage.models.car, height: 1.4});   // 或写 length: 4。自己量大小、居中、脚底落在 y = 0
+car.group.position.set(2, 0, 0);                                          // 移动、转动都用它。正面朝 +z
+const shadow = createShadow(stage, [box, ...car.parts], {center: [0, 0, 0], reach: 6});
+shadow.cover(floor, box, ...car.parts);
+// objects 里放 car.group，dispose 里 car.dispose()。模型自带动画的，update 里每帧 car.play(t, 'Run')
+```
+
+它用自己的贴图，吃这个世界的光、雾、影子和倒影。想换质感就整个盖掉：`createModel(stage, {model, height, ...clay()})`。漆面和电镀要照见东西才好看，灯怎么摆看 `samples/toycar`。
+
+- **去哪找**：Poly Haven 全站 CC0；Quaternius 是 CC0 或它自己的 QAL，都能商用、不用署名；Khronos 的 glTF-Sample-Assets 每个模型许可不同，看它目录里的 `LICENSE.md`。下载时就把网址、作者、许可记进工程的说明里，CC BY 的要在片尾或简介署名。没写许可的，别用。
+- **多大合适**：一个 1 到 3 MB、十万个三角面以内，贴到跟前拍也够。整个工程连 `public/` 超过 16 MB，实时预览和 `promptframe shot` 就用不了。
+- **太大就瘦身**，贴图缩到 1024 最见效：
+
+  ```bash
+  npx @gltf-transform/cli optimize in.glb public/car.glb --compress false --simplify false --texture-compress webp --texture-size 1024
+  ```
+
+  `--compress false` 不能省，平台不收 Draco、Meshopt、KTX2 压缩过的模型。要单独转车轮之类的零件，再加 `--join false --flatten false`，不然零件会并成一块。发亮的东西别随便减面，表面朝向一乱，倒影就碎成折线。
 
 ## 竖屏
 
@@ -145,6 +175,7 @@ createSolids(stage, {geometry: new three.BoxGeometry(1, 1, 1), color: hex('#ffff
 - **`musicbox` 讲东西里面怎么工作先看它**：42 秒竖屏，掀开八音盒钻进去，骑在零件上看它怎么动，不拍剖面图。里面有咬合的齿轮和抛光金属可以直接拿走。
 - 这三部各有一页 `README.md`，讲整片怎么想、怎么做。
 - `flow` 13 秒，风吹动叶片，电顺着线跑进灯，光穿过三棱镜散成彩虹。讲因果、讲原理时看它怎么让镜头追着一样东西走，走到哪儿哪儿才亮。
+- `toycar` 10 秒，一辆现成的模型车：贴着车灯起，绕到侧面，灯管从车头扫到车尾。用模型、拍漆面和金属时看它。
 - `water` 连续长镜头，有云和透镜；`cannae` 锁死镜头加硬切；`average` 有意做平面的例外；`zoom/nest` 穿过六个小世界，`zoom/pull` 从一盏灯拉到一百万倍以外。
 
 **材质和打光**：纸、陶、木、漆、金属、石、绒、冰八种现成材质在 `../stage/surfaces`，写法 `createSolids(stage, {geometry, ...clay()})`。选哪种、影子软硬、怎么透光，动手前看 `samples/surfaces.md`；`samples/surfaces.ts` 是把它们摆在一起的 8 秒静物。

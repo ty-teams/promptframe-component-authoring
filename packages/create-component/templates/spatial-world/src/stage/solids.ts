@@ -79,6 +79,16 @@ attribute vec4 aTint; varying vec4 vTint;
 #ifdef USE_HOME
 varying vec3 vHome; varying vec3 vHomeN; varying float vUnit; varying vec3 vOwn; varying vec3 vOwnN;
 #endif
+#ifdef USE_MODEL
+#include <morphtarget_pars_vertex>
+#include <skinning_pars_vertex>
+attribute vec2 uv1;
+uniform mat4 uInner;   // 网格自己的坐标换成整个模型的坐标，见 model.ts
+varying vec4 vUvs;
+#ifdef USE_PAINT
+attribute vec4 color; varying vec4 vPaint;
+#endif
+#endif
 void main(){
 #ifdef USE_TINT
   vTint = aTint;
@@ -89,13 +99,36 @@ void main(){
   place = modelMatrix*instanceMatrix;
   vPick = aPick;
 #endif
+  vec3 transformed = position, objectNormal = normal;   // 名字照 three，下面两段变形才接得上
+#ifdef USE_MODEL
+#include <morphnormal_vertex>
+#include <morphtarget_vertex>
+#include <skinbase_vertex>
+#ifdef USE_SKINNING
+  place = modelMatrix*bindMatrixInverse*(boneMatX*skinWeight.x + boneMatY*skinWeight.y + boneMatZ*skinWeight.z + boneMatW*skinWeight.w)*bindMatrix;
+#endif
+#endif
   vSize = vec3(length(place[0].xyz), length(place[1].xyz), length(place[2].xyz));
   vLocal = position;
-  vec4 p = place*vec4(position, 1.);
+  vec4 p = place*vec4(transformed, 1.);
   vWorld = p.xyz;
-  vNormalW = mat3(place)*(normal/max(vSize*vSize, vec3(1e-8)));
+  vNormalW = mat3(place)*(objectNormal/max(vSize*vSize, vec3(1e-8)));
   gl_Position = projectionMatrix*viewMatrix*p;
+#ifdef USE_MODEL
+  vUvs = vec4(uv, uv1);
+#ifdef USE_PAINT
+  vPaint = color;
+#endif
+  // 花纹要粘在模型上，坐标取它没动时的样子
+  vec3 inner = vec3(length(uInner[0].xyz), length(uInner[1].xyz), length(uInner[2].xyz));
+  vLocal = (uInner*vec4(position, 1.)).xyz;
+  vSize /= inner;
 #ifdef USE_HOME
+  vHome = vOwn = vLocal;
+  vHomeN = vOwnN = mat3(uInner)*(normal/max(inner*inner, vec3(1e-12)));
+  vUnit = vSize.x;
+#endif
+#elif defined(USE_HOME)
   mat4 home = mat4(1.);
 #ifdef USE_INSTANCING
   home = instanceMatrix;
@@ -108,9 +141,8 @@ void main(){
 #endif
 }`;
 
-export function createSolids({three, air, noise, slope, seed}: Stage, input: {
+export type Matter = {
   geometry: THREE.BufferGeometry;
-  count?: number;
   color: V3;
   roughness?: number;
   metal?: number;
@@ -123,14 +155,50 @@ export function createSolids({three, air, noise, slope, seed}: Stage, input: {
   through?: V3;
   /** 实心的东西多厚就透不过来了，和物体同一个单位 */
   deep?: number;
+};
+
+export function createSolids(stage: Stage, input: Matter & {
+  count?: number;
   /** 每个实例固定的四个数，GLSL 里读 vPick。不传就是随机 */
   pick?: (i: number) => number[];
 }) {
+  const {three, seed} = stage;
   const count = input.count ?? 1;
   const random = seededRandom(seed + count);
   const geometry = input.geometry;
   geometry.setAttribute('aPick', new three.InstancedBufferAttribute(
     new Float32Array(Array.from({length: count}, (_, i) => input.pick?.(i) ?? [random(), random(), random(), random()]).flat()), 4));
+  const {material, depth, uniforms} = createMatter(stage, input);
+  const mesh = new three.InstancedMesh<THREE.BufferGeometry, THREE.Material>(geometry, material, count);
+  mesh.frustumCulled = false;
+  mesh.userData.depth = depth;
+
+  const matrix = new three.Matrix4();
+  const spin = new three.Quaternion();
+  const euler = new three.Euler();
+  const position = new three.Vector3();
+  const size = new three.Vector3();
+  const place = (i: number, at: V3, scale: V3 = [1, 1, 1], rotation: V3 = [0, 0, 0]) => {
+    mesh.setMatrixAt(i, matrix.compose(position.set(...at), spin.setFromEuler(euler.set(...rotation)), size.set(...scale)));
+  };
+  for (let i = 0; i < count; i += 1) place(i, [0, 0, 0]);
+  return {
+    mesh, uniforms, place,
+    /** 摆放完调用一次 */
+    commit() { mesh.instanceMatrix.needsUpdate = true; },
+    dispose() {
+      geometry.dispose();
+      material.dispose();
+      depth.dispose();
+      mesh.dispose();
+    },
+  };
+}
+export type Solids = ReturnType<typeof createSolids>;
+
+/** 实体和模型共用的材质：光、影子、反射和空气都在这里算。平时不用直接叫它，用 createSolids 或 model.ts 的 createModel */
+export function createMatter({three, air, noise, slope}: Stage, input: Matter & {model?: Record<string, string>; glass?: boolean}) {
+  const {geometry} = input;
   const uniforms: Record<string, {value: unknown}> = {
     ...air.uniforms, uNoise: {value: noise}, uSlope: {value: slope}, uColor: {value: new three.Vector3(...input.color)},
     uRough: {value: input.roughness ?? 0.6}, uMetal: {value: input.metal ?? 0},
@@ -181,8 +249,16 @@ export function createSolids({three, air, noise, slope, seed}: Stage, input: {
     #ifdef USE_THROUGH
     uniform vec3 uThrough; uniform float uDeep;
     #endif
+    #ifdef USE_MODEL
+    varying vec4 vUvs;
+    #ifdef USE_PAINT
+    varying vec4 vPaint;
+    #endif
+    #endif
     ${input.declare ?? ''}`;
   const defines: Record<string, string> = {
+    ...input.model,
+    ...(input.glass ? {USE_GLASS: ''} : {}),
     ...(/vHome|nHome|vUnit|homeNoise|homeBump|vOwn|ownNoise|ownBump/.test(`${input.surface}${input.declare}`) ? {USE_HOME: ''} : {}),
     ...(geometry.getAttribute('aTint') ? {USE_TINT: ''} : {}),
     ...(input.through ? {USE_THROUGH: ''} : {}),
@@ -197,12 +273,16 @@ export function createSolids({three, air, noise, slope, seed}: Stage, input: {
       #ifdef USE_THROUGH
       vec3 through = uThrough; float deep = uDeep;
       #endif
+      #ifdef USE_MODEL
+      float open = 1., alpha = 1.;   // 缝里能见到多少天光；玻璃挡住多少背后的东西
+      #endif
       ${input.surface ?? ''}`;
   const cut = input.surface?.includes('discard') ? start : '';
   // 封闭的东西只画朝外的一面，省一半时间；剖开的和薄片要两面都画
   const side = cut || input.thin ? three.DoubleSide : three.FrontSide;
   const material = new three.ShaderMaterial({
     uniforms, defines, side, vertexShader: VERTEX,
+    ...(input.glass ? {transparent: true, depthWrite: false, premultipliedAlpha: true} : {}),
     fragmentShader: /* glsl */ `
       ${shared}
       ${SHADOW_GLSL}
@@ -218,9 +298,12 @@ export function createSolids({three, air, noise, slope, seed}: Stage, input: {
         if (uMirror.x > .5 && vWorld.y < uMirror.y) discard;   // 倒影里不该看到镜面以下的东西
         ${start}
         { // 单独一层作用域，surface 里的变量名可以随便起
+        #ifndef USE_MODEL
+        const float open = 1., alpha = 1.;
+        #endif
         vec3 view = normalize(cameraPosition - vWorld);
         rough = clamp(rough, .06, 1.);
-        vec3 base = mix(vec3(.04), albedo, metal), matte = albedo*(1. - metal);
+        vec3 base = mix(vec3(.04), albedo, metal), matte = albedo*(1. - metal)*alpha;
         // 主光：漫射加高光
         vec3 h = normalize(view + uSun);
         float nl = max(dot(n, uSun), 0.), nv = max(dot(n, view), 1e-3), nh = max(dot(n, h), 0.);
@@ -238,14 +321,18 @@ export function createSolids({three, air, noise, slope, seed}: Stage, input: {
         #endif
         // 天光从上方来，周围的暖光从侧面擦过
         vec3 sunSide = normalize(vec3(uSun.x, .12, uSun.z));
-        color += matte*((uZenith*4.2 + uHorizon*.9)*max(.42 + .58*n.y, .03) + (uHorizon*.55 + uGlow*.3)*max(dot(n, sunSide)*.7 + .3, 0.));
+        color += matte*((uZenith*4.2 + uHorizon*.9)*max(.42 + .58*n.y, .03) + (uHorizon*.55 + uGlow*.3)*max(dot(n, sunSide)*.7 + .3, 0.))*open;
         // 反射：越粗糙越糊，朝下的方向反射地面
         vec3 bounce = reflect(-view, n);
         vec3 above = mix(skyColor(normalize(vec3(bounce.x, max(bounce.y, 0.), bounce.z))), uHorizon*.7 + uZenith*.9, rough*.8);
         vec3 around = mix(uHorizon*.16 + uZenith*.2, above, smoothstep(-.25 - rough*.5, .15 + rough*.5, bounce.y));
         vec3 shine = base + (max(vec3(1. - rough), base) - base)*pow(1. - nv, 5.);
-        color += around*shine*(1. - rough*.35)*1.6 + glow;
+        color += around*shine*(1. - rough*.35)*1.6*open + glow;
         gl_FragColor = vec4(throughAir(color, cameraPosition, vWorld), 1.);
+        #ifdef USE_GLASS
+        alpha = mix(alpha, 1., pow(1. - nv, 5.));                          // 斜着看，玻璃只剩反光
+        gl_FragColor = vec4(gl_FragColor.rgb - throughAir(vec3(0.), cameraPosition, vWorld)*(1. - alpha), alpha);   // 背后的东西已经带了空气，别再加一遍
+        #endif
         }
       }`,
   });
@@ -255,39 +342,15 @@ export function createSolids({three, air, noise, slope, seed}: Stage, input: {
     defines, side, vertexShader: VERTEX,
     fragmentShader: `${shared} void main(){ ${cut} gl_FragColor = vec4(1.); }`,
   });
-  const mesh = new three.InstancedMesh<THREE.BufferGeometry, THREE.Material>(geometry, material, count);
-  mesh.frustumCulled = false;
-  mesh.userData.depth = depth;
-
-  const matrix = new three.Matrix4();
-  const spin = new three.Quaternion();
-  const euler = new three.Euler();
-  const position = new three.Vector3();
-  const size = new three.Vector3();
-  const place = (i: number, at: V3, scale: V3 = [1, 1, 1], rotation: V3 = [0, 0, 0]) => {
-    mesh.setMatrixAt(i, matrix.compose(position.set(...at), spin.setFromEuler(euler.set(...rotation)), size.set(...scale)));
-  };
-  for (let i = 0; i < count; i += 1) place(i, [0, 0, 0]);
-  return {
-    mesh, uniforms, place,
-    /** 摆放完调用一次 */
-    commit() { mesh.instanceMatrix.needsUpdate = true; },
-    dispose() {
-      geometry.dispose();
-      material.dispose();
-      depth.dispose();
-      mesh.dispose();
-    },
-  };
+  return {material, depth, uniforms};
 }
-export type Solids = ReturnType<typeof createSolids>;
 
 /**
  * 主光的影子。center 和 reach 框住要有影子的范围，框得越小影子越细。
  * 返回的 mesh 要一起放进 objects，它不显示，只负责在画面之前先画影子。
  * soft 是光源有多大：影子贴着物体的地方清楚，离得越远越散。晴天的太阳 .02，棚里的灯 .06（默认），大柔光箱或阴天 .2；0 是处处一样清楚。
  */
-export function createShadow({three, air}: Stage, casters: Solids[], input: {center: V3; reach: number; size?: number; soft?: number}) {
+export function createShadow({three, air}: Stage, casters: {mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material>}[], input: {center: V3; reach: number; size?: number; soft?: number}) {
   const pixels = input.size ?? 1536;
   const target = new three.WebGLRenderTarget(pixels, pixels, {depthTexture: new three.DepthTexture(pixels, pixels)});
   const camera = new three.OrthographicCamera(-input.reach, input.reach, input.reach, -input.reach, 0.1, input.reach * 6);
@@ -313,10 +376,10 @@ export function createShadow({three, air}: Stage, casters: Solids[], input: {cen
     renderer.setRenderTarget(target);
     renderer.clear();
     for (const one of casters) {
-      if (!one.mesh.visible) continue;
-      const parent = one.mesh.parent;
-      const normal = one.mesh.material;
+      if (!one.mesh.visible || !one.mesh.userData.depth) continue; // 玻璃没有 depth，不投影子
+      const {parent, children, material: normal} = one.mesh;
       one.mesh.material = one.mesh.userData.depth as THREE.Material;
+      one.mesh.children = []; // 模型里网格会套着网格，下面的那些轮到自己时再画
       group.children = [one.mesh]; // 临时借来画一遍，不改它原来的父子关系
       const clear = renderer.autoClear;
       renderer.autoClear = false;
@@ -324,6 +387,7 @@ export function createShadow({three, air}: Stage, casters: Solids[], input: {cen
       renderer.autoClear = clear;
       group.children = [];
       one.mesh.parent = parent;
+      one.mesh.children = children;
       one.mesh.material = normal;
     }
     renderer.setRenderTarget(previous);
