@@ -361,6 +361,7 @@ async function run(name: string, argv: string[]): Promise<void> {
       break;
     case 'check':
       await check(argv);
+      remindExpiredLogin(argv);
       break;
     case 'upgrade':
       upgrade(argv);
@@ -375,10 +376,13 @@ async function run(name: string, argv: string[]): Promise<void> {
       await resourceCommand(argv);
       break;
     case 'dev':
+      // Before, not after: the preview server keeps running until it is interrupted.
+      if (!['stop', 'status'].includes(positionalArgs(argv)[0] ?? '')) remindExpiredLogin(argv);
       await dev(argv);
       break;
     case 'shot':
       await shot(argv);
+      remindExpiredLogin(argv);
       break;
     case 'login':
       await login(argv);
@@ -957,6 +961,22 @@ async function shot(argv: string[]): Promise<void> {
       result.failedFrames.map(item => item.frame).join(', ')}. The reasons are in failedFrames.`);
     process.exitCode = 1;
   }
+}
+
+/** Says early what would otherwise only surface at upload. Reads the local file only: no request, no failure. */
+function remindExpiredLogin(argv: string[]): void {
+  try {
+    if (valueAfter(argv, '--token') || process.env.PROMPTFRAME_CI_TOKEN || process.env.PROMPTFRAME_CLI_TOKEN
+      || process.env.PROMPTFRAME_AUTH_TOKEN) return;
+    // With several accounts and none selected there is no telling which one the upload will use.
+    if (!accountRoute && !valueAfter(argv, '--config') && !process.env.PROMPTFRAME_CONFIG && process.getuid
+      && multipleLocalAccounts(accountsRoot())) return;
+    const expiresAt = stringValue(asRecord(readConfig(argv).credential)?.expiresAt);
+    if (!expiresAt || !(Date.parse(expiresAt) <= Date.now())) return;
+    const {message, repairHint} = terminalDiagnostic({code: 'cli.auth.login_expired_notice',
+      message: 'The stored PromptFrame login has expired.', repairHint: 'Run promptframe login again before uploading.'});
+    console.error(`WARNING cli.auth.login_expired_notice: ${message}\n${terminalHeading('Hint', '提示')}: ${repairHint}`);
+  } catch { /* A reminder must never change the outcome of the command. */ }
 }
 
 async function resourceCommand(argv: string[]): Promise<void> {

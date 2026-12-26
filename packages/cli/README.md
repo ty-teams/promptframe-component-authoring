@@ -317,6 +317,8 @@ promptframe shot . --frames 0,60,120 --url '<预览地址>'
 
 某一帧没拍成时继续拍后面的，已拍到的照常保存；结果里的 `failedFrames` 列出没成的帧和原因，命令以退出码 1 结束。一帧都没成时直接报错。
 
+`check`、`dev`、`shot` 发现本机保存的平台登录已过期时会提醒一句，只读本地文件，不影响命令结果。
+
 If neither Chrome nor Edge is installed, the command prints one install command for a headless browser; it needs no administrator rights.
 
 ## 素材引用槽与本地私有预览

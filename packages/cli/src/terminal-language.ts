@@ -9,6 +9,10 @@ export function terminalLanguage(env: NodeJS.ProcessEnv = process.env): Terminal
 
 type Phrase = readonly [string, string];
 const phrases: Record<string, readonly Phrase[]> = {
+  'cli.auth.login_expired_notice': [
+    ['The stored PromptFrame login has expired.', '本机保存的平台登录已过期。'],
+    ['Run promptframe login again before uploading.', '上传前先运行 promptframe login。'],
+  ],
   'upload.work_target.invalid': [
     ['A component upload for a work needs its exact project and session.', '为作品上传组件时需要准确的项目与作品会话。'],
     ['Use the current work projectId and sessionId; omit --session-id for an independent project upload.',
