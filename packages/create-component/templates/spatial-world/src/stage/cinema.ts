@@ -59,13 +59,16 @@ float hash_(vec2 p){ return fract(52.9829189*fract(dot(p, vec2(.06711056, .00583
 
 /** 对焦：焦点有多远，虚化有多强（1 约等于微距，0 是全清楚） */
 export type Focus<P extends Path> = (path: P, t: number) => {distance: number; blur: number};
+/** 镜头跟着谁跑：它在哪、多大一团。运动模糊默认只算镜头的移动，跟着镜头一起跑的主角会被当成背景糊出重影；
+ *  写了它，这一团按自己的位移算，主角清楚，背景照糊。 */
+export type Follow<P extends Path> = (path: P, t: number) => {at: V3; radius: number};
 
 export const cinema = <P extends Path>(settings: {
   /** 整片一种，或者写成时间的函数 */
   grade: Grade | ((t: number, path: P) => Grade);
   /** 不写就用片子 world 里的 air；两边都没写，就是干净的空气 */
   air?: AirSettings;
-  extras?(stage: Stage): {volume?: Volume<P>; lens?: Lens<P>; focus?: Focus<P>};
+  extras?(stage: Stage): {volume?: Volume<P>; lens?: Lens<P>; focus?: Focus<P>; follow?: Follow<P>};
 }): Look<P> => world => (({three, root}, initial) => {
   const gradeAt = typeof settings.grade === 'function' ? settings.grade : () => settings.grade as Grade;
   /** 用到了随时间变、亮处泛光、反差或偏色。没用到时着色器一个字都不变，旧片子的画面才会一模一样 */
@@ -74,7 +77,7 @@ export const cinema = <P extends Path>(settings: {
   const air = createAir(three, settings.air ?? world.air);
   const noise = createNoiseTexture(three, initial.seed);
   const slope = createSlopeTexture(three, noise);
-  const extras: {volume?: Volume<P>; lens?: Lens<P>; focus?: Focus<P>} = settings.extras?.({three, seed: initial.seed, words: {...world.story.words, ...initial.words}, air, noise, slope, pictures: {}, clips: {}, models: {}}) ?? {};
+  const extras: {volume?: Volume<P>; lens?: Lens<P>; focus?: Focus<P>; follow?: Follow<P>} = settings.extras?.({three, seed: initial.seed, words: {...world.story.words, ...initial.words}, air, noise, slope, pictures: {}, clips: {}, models: {}}) ?? {};
   const scene = new three.Scene();
   const flat = new three.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const quad = new three.Mesh(new three.PlaneGeometry(2, 2));
@@ -191,13 +194,16 @@ export const cinema = <P extends Path>(settings: {
     }`);
 
   const lensPass = stage({
-    ...air.uniforms, ...view,
+    ...air.uniforms, ...view, ...(extras.follow ? {uHero: {value: new three.Vector4()}, uHeroMove: {value: new three.Vector3()}} : {}),
     uScene: {value: null}, uViewProjection: {value: new three.Matrix4()}, uBefore: {value: new three.Matrix4()},
     uDrop: {value: new three.Vector3()}, uRadii: {value: new three.Vector3()}, uPixel: {value: 1 / 1080}, uGlint: {value: 0}, uOwn: {value: new three.Vector3()},
   }, /* glsl */ `
     ${AIR_GLSL}
     ${VIEW_GLSL}
-    uniform sampler2D uScene; uniform mat4 uViewProjection; uniform mat4 uBefore; uniform vec3 uDrop; uniform vec3 uRadii; uniform float uPixel; uniform float uGlint; uniform vec3 uOwn;
+    uniform sampler2D uScene; uniform mat4 uViewProjection; uniform mat4 uBefore; uniform vec3 uDrop; uniform vec3 uRadii; uniform float uPixel; uniform float uGlint; uniform vec3 uOwn;${extras.follow ? /* glsl */ `
+    uniform vec4 uHero; uniform vec3 uHeroMove;
+    /** 这里是不是主角那一团 */
+    float heroHere(vec3 p){ return 1. - smoothstep(uHero.w, uHero.w*1.25, length(p - uHero.xyz)); }` : ''}
     /** 往某个方向看过去是什么：画面里有就取画面，出了画面用天空或地面的底色 */
     vec3 surroundings(vec3 d){
       vec3 ground = uHorizon*.34 + uZenith*.8;
@@ -213,15 +219,24 @@ export const cinema = <P extends Path>(settings: {
       vec3 ray = rayAt(vUv);
       float far = distanceAt(vUv, ray);
       // 运动模糊：这个点在上一瞬间落在屏幕哪里，就沿这段路取平均
-      vec4 was = uBefore*vec4(uEye + ray*min(far, 900.), 1.);
+      ${extras.follow ? /* glsl */ `vec3 point = uEye + ray*min(far, 900.);
+      float mine = heroHere(point);
+      vec4 was = uBefore*vec4(point - uHeroMove*mine, 1.);` : 'vec4 was = uBefore*vec4(uEye + ray*min(far, 900.), 1.);'}
       vec2 move = was.w > 0. ? (vUv - (was.xy/was.w*.5 + .5)) : vec2(0.);
       float size = length(move);
       move *= min(1., .045/max(size, 1e-5));
       vec3 color = vec3(0.);
       float shift = hash_(gl_FragCoord.xy) - .5;
       if (size > .0006) {
-        for (int i = 0; i < ${taps}; i++) color += texture2D(uScene, vUv - move*((float(i) + .5 + shift)/${taps}. - .5)).rgb;
-        color /= ${taps}.;
+        ${extras.follow ? /* glsl */ `float count = 0.;
+        for (int i = 0; i < ${taps}; i++) {
+          vec2 uv = vUv - move*((float(i) + .5 + shift)/${taps}. - .5);
+          vec3 toward = rayAt(uv);
+          float same = 1. - abs(heroHere(uEye + toward*min(distanceAt(uv, toward), 900.)) - mine); // 主角不拖进背景，背景也不糊到主角身上
+          color += texture2D(uScene, uv).rgb*same; count += same;
+        }
+        color = count > .5 ? color/count : texture2D(uScene, vUv).rgb;` : /* glsl */ `for (int i = 0; i < ${taps}; i++) color += texture2D(uScene, vUv - move*((float(i) + .5 + shift)/${taps}. - .5)).rgb;
+        color /= ${taps}.;`}
       } else color = texture2D(uScene, vUv).rgb;
 
       // 透镜：一颗真的水珠或玻璃珠。光进去折一次，出来再折一次，所以里面的世界是倒的。
@@ -427,6 +442,12 @@ export const cinema = <P extends Path>(settings: {
       before.updateProjectionMatrix();
       before.updateMatrixWorld(true);
       (lensPass.uniforms.uBefore!.value as THREE.Matrix4).multiplyMatrices(before.projectionMatrix, before.matrixWorldInverse);
+      if (extras.follow) {
+        const hero = extras.follow(path, t);
+        const was = pose === now ? hero.at : extras.follow(path, Math.max(0, t - shutter)).at;
+        (lensPass.uniforms.uHero!.value as THREE.Vector4).set(...hero.at, hero.radius);
+        (lensPass.uniforms.uHeroMove!.value as THREE.Vector3).set(hero.at[0] - was[0], hero.at[1] - was[1], hero.at[2] - was[2]);
+      }
       const bead = extras.lens?.(path, t);
       lensPass.uniforms.uScene!.value = picture;
       if (bead) lensPass.uniforms.uDrop!.value.set(...bead.position);
