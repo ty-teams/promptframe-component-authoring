@@ -2,7 +2,7 @@
  * 照现在这部片（src/world.ts 指向哪部就是哪部）算出三样东西，不用装依赖：
  *   dist/spec.json  能直接交给 set_spec 的作品
  *   dist/cues.json  给声音脚本的时间表
- *   屏幕上的清单     每段的帧数、旁白余量、机位有没有意外的突跳、看图该取哪几帧
+ *   屏幕上的清单     每段的帧数、旁白余量、机位有没有意外的突跳、每帧是不是只由时间决定、看图该取哪几帧
  * 顺手把 src/preview-props.json 的预览时长（最长 30 秒）和画幅、manifest.json 声明的画幅和素材名改成跟片子一致。
  *
  *   node --import ./tools/ts.mjs tools/plan.mjs     # 720p，先看图
@@ -17,6 +17,7 @@ import {frameOf} from '../src/stage/frame';
 import {slotOf, slotsOf} from '../src/stage/slots';
 import {createTimeline} from '../src/stage/timeline';
 import {world} from '../src/world';
+import {unsteady} from './steady.mjs';
 
 const flag = name => {
   const at = process.argv.indexOf(`--${name}`);
@@ -32,6 +33,7 @@ const path = world.createPath(timeline);
 const total = Math.round(timeline.total * FPS);
 const frame = seconds => Math.round(seconds * FPS);
 const problems = [];
+const wobble = unsteady(); // 另开线程，和下面的一起算
 
 // ---------------------------------------------------------------- 场景：每句旁白开口的那一帧切一刀，录音都从场景第 0 帧放起；没有旁白的地方自成一个场景。画面是同一个世界连着演，分在哪里都看不出来
 const GAP = 2 / FPS; // 只防取整差一两帧。录音自己带一点句尾静音，不用另外留空
@@ -183,6 +185,9 @@ const jumps = bend.map((value, f) => {
 }).filter(one => one.value > 0.03 && one.ratio > 4 && !(poses[one.f].whip > 0.2)); // 写了 whip 是有意甩、有意撞
 for (const jump of jumps.slice(0, 5)) problems.push(`第 ${jump.f} 帧机位突跳。不是有意的，就检查这一刻前后两个机位；有意的硬切，让 cameraAt 返回的 shot 换一个数。`);
 
+const wobbled = await wobble;
+if (wobbled) problems.push(wobbled);
+
 const picks = story.beats.map(beat => frame(timeline.when(beat.id, 0.6)));
 console.log(`\n看图先取每段一帧：[${picks.join(', ')}]`);
 const changes = poses.flatMap((pose, f) => f && pose.shot !== poses[f - 1].shot ? [f] : []);
@@ -195,5 +200,5 @@ for (const beat of soft) {
 }
 if (waiting.length) console.log(`\n视频要传成素材再绑。传上去后加上对应参数再跑一次，不然作品里这部片会打不开：\n${waiting.join('\n')}`);
 if (redeclared) console.log('\nmanifest.json 的画幅或素材名改过了，要重新构建组件。');
-console.log(problems.length ? `\n要处理：\n${problems.map(one => `  - ${one}`).join('\n')}` : '\n时间、旁白和机位都没有问题。');
+console.log(problems.length ? `\n要处理：\n${problems.map(one => `  - ${one}`).join('\n')}` : '\n时间、旁白和机位都没有问题，每帧换个顺序画也一样。');
 console.log(`\n已写好 dist/spec.json 和 dist/cues.json。${given ? '' : 'spec 里的 componentRef 还是占位，构建成功后加 --component 再跑一次。'}`);

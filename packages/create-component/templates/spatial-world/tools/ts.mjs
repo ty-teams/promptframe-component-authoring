@@ -4,7 +4,7 @@ import * as nodeModule from 'node:module';
 
 // 旧版 Node 缺这两样，不拦下来的话，报出来的是看不懂的语法错误
 if (!process.features.typescript || !nodeModule.registerHooks) {
-  console.error(`tools/plan.mjs 要 Node 22.18 以上，现在是 ${process.versions.node}。换新版 Node 后再运行。`);
+  console.error(`这个工具要 Node 22.18 以上，现在是 ${process.versions.node}。换新版 Node 后再运行。`);
   process.exit(1);
 }
 
