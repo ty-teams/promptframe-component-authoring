@@ -1,0 +1,246 @@
+/**
+ * 成片体检：把草稿或成片从头看到尾，列出肉眼容易漏的地方。只说看到了什么，是有意的还是出了错，你来判断。
+ *
+ *   node tools/checkup.mjs 草稿.mp4
+ *
+ * 列出：一闪而过的画面、黑白和没内容的帧、几乎不动的段落、硬切和突变的位置、声音的响度和最长的一段无声。
+ * 帧号从 0 数，和拍图的帧号一致。只用机器上的 ffmpeg，两三分钟的片子十几秒看完。
+ *
+ * 它看不出来的：很小的东西没了几帧（1080p 里不到两百个像素宽）；小东西冒出来一下，雨点、枪火也这样，分不开；镜头正在猛甩时的闪；颜色慢慢变错。
+ */
+import {spawn} from 'node:child_process';
+
+const stop = text => { console.error(text); process.exit(1); };
+const file = process.argv[2];
+if (!file) stop('用法：node tools/checkup.mjs 草稿.mp4');
+
+/** 跑一条命令。take 一块块接住画面，不写就把打印的字收回来 */
+const run = (name, args, take) => new Promise(done => {
+  const child = spawn(name, args, {stdio: ['ignore', 'pipe', 'pipe']});
+  let [out, log] = ['', ''];
+  child.on('error', () => stop(`这台机器上没有 ${name}。装好 ffmpeg 再跑：Mac 用 brew install ffmpeg，Windows 用 winget install ffmpeg，Linux 用 apt install ffmpeg。`));
+  child.stdout.on('data', take ?? (part => { out += part; }));
+  child.stderr.on('data', part => { log += part; });
+  child.on('close', code => done({code, out, log}));
+});
+const lastLine = text => text.trim().split('\n').at(-1);
+
+const probe = await run('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,width,height,avg_frame_rate,duration', '-of', 'json', file]);
+const streams = probe.code ? [] : JSON.parse(probe.out).streams;
+const video = streams.find(one => one.codec_type === 'video');
+const audio = streams.find(one => one.codec_type === 'audio');
+if (!video) stop(`打不开 ${file}，或者里面没有画面。${lastLine(probe.log)}`);
+const [top, bottom] = video.avg_frame_rate.split('/').map(Number);
+const fps = top / bottom || 30;
+
+// ---------------------------------------------------------------- 看：缩成长边 160 的小图，切成 10x10 的格子，一帧帧记下每格变了多少
+const CELL = 10;
+const MOST = 3;   // 最多几帧算“一闪”
+const longer = Math.max(video.width, video.height);
+const [cols, rows] = [video.width, video.height].map(x => Math.max(1, Math.round((x / longer) * 16)));
+const [wide, tall, cells] = [cols * CELL, rows * CELL, cols * rows];
+const second = Math.round(fps);
+const kept = Array.from({length: second + 1}, () => new Uint8Array(wide * tall * 3));   // 只留最近一秒，片子再长也不占内存
+const change = Array.from({length: MOST + 2}, () => []);   // change[k][t]：第 t 帧和它前面第 k 帧，每格差多少，0 到 255
+const [alike, blank, still, detail] = [[], [], [], []];   // detail[t]：第 t 帧每格里明暗起伏多大，有没有东西看它
+let [count, filled] = [0, 0];
+
+const cellOf = (x, y) => Math.floor(y / CELL) * cols + Math.floor(x / CELL);
+const differ = (now, before) => {
+  const sum = new Float32Array(cells);
+  for (let y = 0, i = 0; y < tall; y += 1) for (let x = 0; x < wide; x += 1, i += 3) sum[cellOf(x, y)] += Math.abs(now[i] - before[i]) + Math.abs(now[i + 1] - before[i + 1]) + Math.abs(now[i + 2] - before[i + 2]);
+  return sum.map(x => x / (CELL * CELL * 3));
+};
+/** 两帧的轮廓像不像：同一个画面接近 1，换了镜头接近 0。只是变亮变暗不影响 */
+const outline = (now, before) => {
+  let [both, a, b] = [0, 1, 1];
+  const step = (map, i, to) => Math.max(-60, Math.min(60, map[i + to] + map[i + to + 1] + map[i + to + 2] - map[i] - map[i + 1] - map[i + 2]));
+  for (let y = 0; y < tall - 1; y += 1) for (let x = 0; x < wide - 1; x += 1) for (const to of [3, wide * 3]) {
+    const i = (y * wide + x) * 3;
+    const [p, q] = [step(now, i, to), step(before, i, to)];
+    both += p * q; a += p * p; b += q * q;
+  }
+  return both / Math.sqrt(a * b);
+};
+/** 每格多亮、明暗起伏多大，整幅最亮的一点 */
+const look = now => {
+  const [sum, square] = [new Float32Array(cells), new Float32Array(cells)];
+  let peak = 0;
+  for (let y = 0, i = 0; y < tall; y += 1) for (let x = 0; x < wide; x += 1, i += 3) {
+    const light = now[i] * 0.3 + now[i + 1] * 0.59 + now[i + 2] * 0.11;
+    sum[cellOf(x, y)] += light;
+    square[cellOf(x, y)] += light * light;
+    peak = Math.max(peak, light);
+  }
+  const light = sum.map(x => x / (CELL * CELL));
+  return {light, peak, rough: square.map((x, i) => Math.sqrt(Math.max(0, x / (CELL * CELL) - light[i] ** 2)))};
+};
+const see = () => {
+  const now = kept[count % kept.length];
+  const back = k => kept[(count - k) % kept.length];
+  for (let k = 1; k < change.length; k += 1) change[k].push(count >= k ? differ(now, back(k)) : new Float32Array(cells));
+  alike.push(count ? outline(now, back(1)) : 1);
+  const {light, peak, rough} = look(now);
+  detail.push(rough);
+  const things = rough.filter(x => x > 2.5).length;
+  blank.push(peak < 48 && Math.max(...light) < 16 ? '全黑' : Math.min(...light) > 238 ? '全白' : things ? '' : '几乎没内容');
+  // 和一秒前比，有东西的格子里动了的不到一成半。只有字幕在换也算没动
+  const moved = count >= second && things ? differ(now, back(second)) : undefined;
+  still.push(!!moved && rough.filter((x, i) => x > 2.5 && moved[i] > 1.2).length < things * 0.15);
+  count += 1;
+};
+const [seen, heard] = await Promise.all([
+  run('ffmpeg', ['-nostdin', '-v', 'error', '-i', file, '-map', '0:v:0', '-vf', `scale=${wide}:${tall}:flags=area,setpts=N/${fps}/TB`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], part => {
+    for (let at = 0; at < part.length;) {
+      const now = kept[count % kept.length];
+      const many = Math.min(part.length - at, now.length - filled);
+      now.set(part.subarray(at, at + many), filled);
+      at += many;
+      filled += many;
+      if (filled === now.length) { filled = 0; see(); }
+    }
+  }),
+  audio && run('ffmpeg', ['-nostdin', '-hide_banner', '-i', file, '-map', '0:a:0', '-af', 'silencedetect=noise=-60dB:d=0.3,ebur128=framelog=verbose', '-f', 'null', '-']),
+]);
+if (!count) stop(`画面读不出来。${lastLine(seen.log)}`);
+
+// ---------------------------------------------------------------- 找
+const mean = list => list.reduce((a, b) => a + b, 0) / list.length;
+const whole = change[1].map(mean);
+const many = (t, over) => change[1][t].filter(x => x > over).length;
+
+// 突变：这一帧的变化远大于前后几帧。前后最大的那个不算，挨着的两下才都认得出来
+const jumps = [];
+for (let t = 1; t < count; t += 1) {
+  const near = [...whole.slice(Math.max(1, t - 4), t), ...whole.slice(t + 1, t + 5)].sort((a, b) => b - a);
+  if (whole[t] > 8 && whole[t] > 3 * (near[1] ?? 0)) jumps.push(t);
+}
+// 轮廓全变了是换镜头；轮廓还在，是同一个镜头里爆闪、闪电、东西忽然冒出来
+const isCut = t => alike[t] < 0.25 && many(t, 8) > cells * 0.7;
+
+/** 往外扩 reach 格。写了 yes 就一直扩下去，把挨着的、符合条件的都连上 */
+const around = (from, reach, yes) => {
+  const group = new Set(from);
+  for (const at of yes ? group : [...group]) for (let y = -reach; y <= reach; y += 1) for (let x = -reach; x <= reach; x += 1) {
+    const [c, r] = [(at % cols) + x, Math.floor(at / cols) + y];
+    if (c >= 0 && c < cols && r >= 0 && r < rows && (!yes || yes(r * cols + c))) group.add(r * cols + c);
+  }
+  return group;
+};
+/** 某几帧里每格动得最厉害的一次，当作这里平时的动静 */
+const usual = times => Array.from({length: cells}, (_, i) => Math.max(0, ...times.map(t => change[1][t]?.[i] ?? 0)));
+/** 把合格的格子连成片，周围平时就在大动的不要：那是飞过去的东西 */
+const patches = (hit, jump, calm) => {
+  const [done, out] = [new Set(), []];
+  for (let i = 0; i < cells; i += 1) {
+    if (done.has(i) || !hit(i)) continue;
+    const group = around([i], 1, hit);
+    for (const x of group) done.add(x);
+    const size = mean([...group].map(x => jump[x]));
+    const near = [...around(group, 2)].map(x => calm[x]).sort((x, y) => x - y);
+    if (group.size > 1 && size > 20 && near[Math.floor(near.length * 0.9)] < 0.6 * size) out.push({group, size});
+  }
+  return out;
+};
+const rough = (t, group) => mean([...group].map(i => detail[t][i]));
+
+// 一闪：变过去又变回来，前后两头对得上
+const flashes = [];
+for (let long = 1; long <= MOST; long += 1) for (let t = long + 2; t + long * 2 + 1 < count; t += 1) {
+  const [enter, leave, across] = [change[1][t], change[1][t + long], change[long + 1][t + long]];
+  const [before, after] = [change[long + 1][t - 1], change[long + 1][t + long * 2 + 1]];   // 镜头在推的时候，隔这么几帧本来就会差一些
+  const calm = usual([t - 2, t - 1, t + long + 1, t + long + 2]);
+  const jump = Array.from(enter, (x, i) => Math.min(x, leave[i]));
+  const hit = i => jump[i] > 8 && jump[i] > 2.5 * calm[i] && (across[i] < 0.35 * jump[i] || across[i] < Math.min(0.7 * jump[i], 1.3 * before[i], 1.3 * after[i]));
+  for (const {group, size} of patches(hit, jump, calm)) {
+    // 甩镜头：别处也忽然变了，而且变不回来
+    const others = jump.filter((_, i) => !hit(i) && Math.max(enter[i], leave[i]) > Math.max(size / 2, 2.5 * calm[i]) && across[i] > 0.5 * Math.max(enter[i], leave[i])).length;
+    // 冒出来又没了的小东西，雨点、枪火、飞过的船都是这样，不报；本来有的东西没了几帧，才像出错
+    const came = rough(t + (long >> 1), group) > 1.3 * Math.min(rough(t - 1, group), rough(t + long, group));
+    if (others < group.size * 0.6 && (!came || group.size > cells / 3)) flashes.push({from: t, to: t + long - 1, group});
+  }
+}
+// 换镜头的前后几帧里，有一块先没了，或者晚到了
+const edges = new Map();
+for (const cut of jumps.filter(isCut)) for (let gap = 1; gap <= MOST; gap += 1) for (const t of [cut - gap, cut + gap]) {
+  if (t < 4 || t + 4 >= count || jumps.includes(t)) continue;
+  const calm = usual([1, 2, 3, 4].map(x => (t < cut ? t - x : t + x)).concat(Array.from({length: gap - 1}, (_, x) => Math.min(t, cut) + 1 + x)));
+  for (const {group, size} of patches(i => change[1][t][i] > Math.max(12, 3 * calm[i]), change[1][t], calm)) {
+    // 只有一两行高的是字幕在换；整幅都在动的是镜头在甩
+    const others = change[1][t].filter((x, i) => !group.has(i) && x > Math.max(8, size / 3)).length;
+    const high = new Set([...group].map(i => Math.floor(i / cols))).size;
+    if (high > 2 && others < group.size * 0.6) edges.set(cut, [...(edges.get(cut) ?? []), {from: Math.min(t, cut), to: Math.max(t, cut) - 1, group, early: t < cut}]);
+  }
+}
+
+// ---------------------------------------------------------------- 说
+const at = t => (t / fps).toFixed(1);
+const when = ({from, to}) => (from === to ? `${at(from)} 秒（第 ${from} 帧）` : `${at(from)}–${at(to + 1)} 秒（第 ${from}–${to} 帧）`);
+const place = group => {
+  if (group.size > cells * 0.6) return '整个画面';
+  const [x, y] = [mean([...group].map(i => (i % cols) + 0.5)) / cols, mean([...group].map(i => Math.floor(i / cols) + 0.5)) / rows].map(z => Math.min(2, Math.floor(z * 3)));
+  return ['左上角', '上边', '右上角', '左边', '正中', '右边', '左下角', '下边', '右下角'][y * 3 + x];
+};
+/** 连着的帧并成一段 */
+const spans = (yes, apart = 1) => {
+  const out = [];
+  for (let t = 0; t < count; t += 1) if (yes(t)) { if (out.length && t - out.at(-1).to <= apart) out.at(-1).to = t; else out.push({from: t, to: t}); }
+  return out;
+};
+const lines = [];
+/** 最多列十二处，多的只说还有几处 */
+const list = (title, items) => {
+  if (items.length) lines.push([`${title}：`, ...items.slice(0, 12), ...(items.length > 12 ? [`另有 ${items.length - 12} 处`] : [])].join('\n  '));
+};
+
+const odd = [];
+const taken = new Set();
+// 黑一下、白一下：短的要突然来突然走才算，慢慢暗下去的不算
+const empty = ['全黑', '全白', '几乎没内容'].flatMap(kind => spans(t => blank[t] === kind).map(one => ({...one, kind, long: one.to - one.from + 1})));
+for (const {from, to, kind, long} of empty) {
+  if (long > MOST || kind === '几乎没内容' || !from || to === count - 1 || Math.min(whole[from], whole[to + 1]) < 8) continue;
+  odd.push({from, to, say: `${kind}，只有 ${long} 帧${jumps.includes(from) && alike[from] < 0.25 ? '' : '，前后都正常'}`});
+  for (let t = from; t <= to + 1; t += 1) taken.add(t);
+}
+// 两次突变挨着，中间那几帧和前后都不一样：多半在换镜头的地方早了或晚了几帧
+jumps.forEach((t, i) => {
+  const next = jumps[i + 1];
+  if (next === undefined || next - t > MOST || taken.has(t) || !(isCut(t) || isCut(next))) return;
+  odd.push({from: t, to: next - 1, say: `这 ${next - t} 帧和前后都不一样，挨着硬切`});
+  for (let x = t; x <= next; x += 1) taken.add(x);
+});
+const merged = [];
+for (const found of edges.values()) {
+  const {from, to, group, early} = found.sort((a, b) => b.group.size - a.group.size)[0];
+  if (!taken.has(from)) odd.push({from, to, say: early ? `离换镜头还有 ${to - from + 1} 帧，${place(group)}先变了一块` : `换过来的头 ${to - from + 1} 帧，${place(group)}有一块和后面不一样`});
+}
+for (const one of flashes.filter(({from}) => !taken.has(from)).sort((a, b) => a.from - b.from)) {
+  const last = merged.at(-1);
+  if (last && one.from <= last.to + 1) { if (one.group.size > last.group.size) last.group = one.group; } else if (last && one.from - last.to < second) { last.times += 1; last.to = one.to; } else merged.push({...one, times: 1});
+}
+for (const {from, to, group, times} of merged) odd.push({from, to, say: times > 1 ? `${place(group)}这样闪了 ${times} 次` : `${place(group)}变了 ${to - from + 1} 帧又变回来`});
+odd.sort((a, b) => a.from - b.from);
+list('一闪而过', odd.map(one => `${when(one)}${one.say}`));
+list('空画面', empty.filter(({from, kind, long}) => long >= fps * (kind === '几乎没内容' ? 0.5 : 0.3) || !from).sort((a, b) => a.from - b.from).map(one => `${when(one)}${one.kind}`));
+list('几乎不动', spans(t => still[t]).map(({from, to}) => ({from: from - second, to})).filter(({from, to}) => to - from + 1 > 3 * fps).map(one => `${when(one)}${((one.to - one.from + 1) / fps).toFixed(1)} 秒没怎么动`));
+if (!lines.length) lines.push('没有一闪、空画面和不动的段落。');
+
+const rest = jumps.filter(t => !taken.has(t) && !merged.some(({from, to}) => t >= from && t <= to + 1));
+for (const [title, found] of [['硬切', rest.filter(isCut)], ['没换镜头，画面忽然变了一大块（爆闪、东西冒出来或没了、接缝）', rest.filter(t => !isCut(t))]]) {
+  if (found.length) lines.push(`${title}，${found.length} 处：第 ${found.slice(0, 40).join('、')} 帧${found.length > 40 ? '……' : ''}`);
+}
+
+const total = count / fps;
+if (heard) {
+  const loud = Number(heard.log.match(/I:\s+(-?[\d.]+) LUFS/g)?.at(-1)?.match(/-?[\d.]+/)?.[0] ?? -70);
+  const starts = [...heard.log.matchAll(/silence_start: (-?[\d.]+)/g)].map(one => Math.max(0, Number(one[1])));
+  const ends = [...heard.log.matchAll(/silence_end: ([\d.]+)/g)].map(one => Number(one[1]));
+  const ending = Math.min(total, Number(audio.duration) || total);
+  const quiet = starts.map((from, i) => ({from, to: ends[i] ?? ending}));
+  if (total - ending > 0.3) { const last = quiet.at(-1); if (last && ending - last.to < 0.1) last.to = total; else quiet.push({from: ending, to: total}); }   // 声音比画面先完
+  const most = quiet.sort((a, b) => b.to - b.from - a.to + a.from)[0];
+  lines.push(loud <= -69 ? '声音：整片没有声音' : `声音：整片响度 ${loud} LUFS，${most ? `最长一段完全没声音 ${(most.to - most.from).toFixed(1)} 秒（${most.from.toFixed(1)}–${most.to.toFixed(1)} 秒）` : '没有断声'}`);
+} else lines.push('声音：没有声音轨');
+if (seen.code || Number(video.duration) * fps - count > 2) lines.push(`只读到第 ${count - 1} 帧，后面读不出来，文件可能没下完：${lastLine(seen.log)}`);
+
+console.log(`${total.toFixed(1)} 秒，${count} 帧，${video.width}×${video.height}，每秒 ${Number(fps.toFixed(2))} 帧\n${lines.join('\n')}`);

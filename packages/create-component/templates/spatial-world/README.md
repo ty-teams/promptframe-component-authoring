@@ -221,6 +221,8 @@ npx promptframe validate . && npx promptframe check .       # 实时看用 npx p
 3. 停下来那一帧：字清楚吗？字后面干净吗？
 4. 整片缩成一张小图：像你写下的样子吗？先改最弱的一格。
 
+导出草稿以后跑 `node tools/checkup.mjs 草稿.mp4`（要有 ffmpeg），十几秒列出错了一两帧的画面、黑帧、不动的段落、硬切和无声的地方，这些靠抽几张图看不出来。
+
 常见的毛病：
 
 - 发灰没层次：`zenith`、`horizon` 压暗，`sunColor` 加亮，`haze` 减小。
