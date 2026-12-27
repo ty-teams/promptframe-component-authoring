@@ -5,6 +5,7 @@
  *   const green = skins.paint(hex('#2f4a3c'));
  *   const bed = shop.box([2, .4, 1], green, {at: [0, .2, 0]});         // 圆角盒，at 是正中
  *   const drum = shop.turned([[.3, 0], [.3, .6], [.2, .7]], green, {at: [0, .4, 0]});   // 车件：[半径, 高] 从下往上，转一圈，自动封口、倒角
+ *   shop.turned([[.24, 0], [.3, 0], [.3, .6], [.24, .6], [.24, 0]], green, {open: [-.8, .8], section: skins.paint(hex('#8e2a1c'))});   // 空心的筒，正面剖开看里面，断面刷红
  *   shop.tube([[0, 1, 0], [.8, 1, 0], [.8, .4, 0]], .04, skins.copper(), {bend: .12});  // 管子。bend 是弯头多大，不写就顺着点弯过去；粗细写成 [.05, .02] 是一头粗一头细
  *   shop.loft([{at: [0, 0, 0], wide: .4, tall: .3}, {at: [1, 0, 0], wide: .1, tall: .1}], green);   // 放样：几个截面连成壳
  *   shop.plate(outline, .06, skins.iron(), {holes: [circle(.1)]});    // 一块板按轮廓切出来：支架、齿轮、连杆。轮廓画在 xy 上，厚度朝 z
@@ -184,7 +185,7 @@ export function createWorkshop(stage: Stage, {size = 1}: {size?: number} = {}) {
 
   type Frame = {at: V3; u: V3; v: V3; t: V3};
   /** 一条轮廓绕着一根轴转一圈，轴可以是弯的 */
-  const revolve = (spots: Spot[], frameAt: (y: number) => Frame, skin: Skin, put: Put, sides: number, flat = false, drawn = false) => {
+  const revolve = (spots: Spot[], frameAt: (y: number) => Frame, skin: Skin, put: Put, sides: number, flat = false, drawn = false, open?: [number, number]) => {
     const {spot, sheet} = begin(skin, put);
     const ring = ({at: [r, y], n, edge, far}: Spot, from: number, lean: number) => {
       const {at, u, v, t} = frameAt(y);
@@ -192,9 +193,12 @@ export function createWorkshop(stage: Stage, {size = 1}: {size?: number} = {}) {
       const [out, where]: [V3, V3] = [move([0, 0, 0], u, Math.cos(a), v, Math.sin(a)), move([0, 0, 0], u, Math.cos(b), v, Math.sin(b))];
       return spot(move(at, where, r), move([0, 0, 0], out, n[0], t, n[1]), edge, drawn ? r * Math.abs(((from / sides) * 2 + 1) % 2 - 1) * Math.PI : far, [y, r * Math.cos(b), r * Math.sin(b)]);
     };
-    if (flat) for (let k = 0; k < sides; k += 1) sheet(spots.map(one => [ring(one, k, 0.5), ring(one, k + 1, -0.5)]));
+    if (open) { const steps = gapped(sides, open); sheet(spots.map(one => steps.map(a => ring(one, (a / Math.PI / 2) * sides, 0)))); }
+    else if (flat) for (let k = 0; k < sides; k += 1) sheet(spots.map(one => [ring(one, k, 0.5), ring(one, k + 1, -0.5)]));
     else sheet(spots.map(one => Array.from({length: sides}, (_, k) => ring(one, k, 0))), true);
   };
+  /** 开了口的一圈，从缺口的那一边走到这一边 */
+  const gapped = (sides: number, [from, to]: [number, number]) => { const left = Math.PI * 2 - (to - from), n = Math.max(2, Math.ceil((sides * left) / Math.PI / 2)); return Array.from({length: n + 1}, (_, k) => to + (k / n) * left); };
   const upright = (y: number): Frame => ({at: [0, y, 0], u: [0, 0, 1], v: [1, 0, 0], t: [0, 1, 0]});
   const sidesOf = (r: number) => Math.min(96, Math.round((22 + (r / size) * 520) / 4) * 4);
   /** 车件的轮廓：没碰到轴就补到轴上，方向写反了翻过来 */
@@ -252,12 +256,21 @@ export function createWorkshop(stage: Stage, {size = 1}: {size?: number} = {}) {
         right: side([1, 0, 0], [0, 0, -1], [0, 1, 0]), left: side([-1, 0, 0], [0, 0, 1], [0, 1, 0]),
       };
     },
-    /** 车件。首尾写同一个点就是空心的圈（轮圈、垫圈）。sides 写了就是棱柱：6 是螺母，4 是方柱。还回能排铆钉的线：hoop(高)、disc(半径)、line(角度, 从多高, 到多高) */
-    turned(points: P2[], matter: Skin, put: Put & {round?: number; sides?: number} = {}) {
+    /** 车件。首尾写同一个点就是空心的圈（轮圈、垫圈）。sides 写了就是棱柱：6 是螺母，4 是方柱。
+     *  open: [从, 到] 剖开一块看里面，弧度，0 朝前、往右为正；要看得出壁厚，轮廓画成空心的圈。section 是断面用的料。
+     *  还回能排铆钉的线：hoop(高)、disc(半径)、line(角度, 从多高, 到多高) */
+    turned(points: P2[], matter: Skin, put: Put & {round?: number; sides?: number; open?: [number, number]; section?: Skin} = {}) {
       const skin = toned(matter);
       const spots = profile(points, put.round ?? round);
       const sides = put.sides ?? sidesOf(Math.max(...points.map(p => p[0])));
-      revolve(spots, upright, skin, put, sides, !!put.sides);
+      revolve(spots, upright, skin, put, sides, !!put.sides, false, put.open);
+      // 缺口两边的断面
+      if (put.open) for (const [a, way] of [[put.open[0], 1], [put.open[1], -1]] as const) {
+        const {spot, three: join} = begin(put.section ?? skin, put);
+        const edge = spots.map(one => one.at).filter((p, i, all) => { const q = all[(i || all.length) - 1]!; return Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-6; });
+        const ids = edge.map(([r, y]) => spot([Math.sin(a) * r, y, Math.cos(a) * r], [Math.cos(a) * way, 0, -Math.sin(a) * way]));
+        for (const [i, j, k] of three.ShapeUtils.triangulateShape(edge.map(p => new three.Vector2(...p)), [])) join(ids[i!]!, ids[j!]!, ids[k!]!);
+      }
       const m = pose(put);
       const back = m.clone().invert();
       /** 轮廓在这个高度（这个半径）上的点，取最外面（最上面）的 */
@@ -278,9 +291,9 @@ export function createWorkshop(stage: Stage, {size = 1}: {size?: number} = {}) {
       const track = (points: [angle: number, r: number, y: number][], n: P2, loop: boolean): Track => {
         const at = points.map(([a, r, y]) => shift(m, [Math.sin(a) * r, y, Math.cos(a) * r]));
         const facing = (p: V3) => { const q = shift(back, p), far = Math.hypot(q[0], q[2]) || 1; return face(m, unit([(q[0] / far) * n[0], n[1], (q[2] / far) * n[0]])); };
-        return {at, out: at.map(facing), loop, skin, facing, room: loop ? room([points[0]![1], points[0]![2]], n) : undefined};
+        return {at, out: at.map(facing), loop, skin, facing, room: points.length > 2 ? room([points[0]![1], points[0]![2]], n) : undefined};
       };
-      const around = ({at: [r, y], n}: {at: P2; n: P2}) => track(Array.from({length: sides}, (_, i) => [(i / sides) * Math.PI * 2, r, y]), n, true);
+      const around = ({at: [r, y], n}: {at: P2; n: P2}) => track((put.open ? gapped(sides, put.open).slice(2, -2) : Array.from({length: sides}, (_, i) => (i / sides) * Math.PI * 2)).map(a => [a, r, y]), n, !put.open);
       return {
         hoop: (y: number) => around(reach(0, y)),
         disc: (r: number) => around(reach(1, r)),
