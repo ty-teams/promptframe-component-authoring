@@ -230,7 +230,7 @@ npx promptframe validate . && npx promptframe check .       # 实时看用 npx p
 
 ## 放进作品
 
-1. 上传 `dist/sound.wav`；构建一次组件，把返回的 `componentRef` 存成 `ref.json`。
+1. 上传 `dist/sound.wav`；构建一次组件，把返回的 `componentRef` 存成 `ref.json`。用命令行上传的，`npx promptframe status <构建号> --wait --json > ref.json` 会等到构建好，整份直接能用。
 2. 再跑 `plan.mjs`，末尾加 `--component ref.json --audio <声音的地址>`，把 `dist/spec.json` 整个交给 `set_spec`，不用自己抄，怎么交看它的说明。
 3. **接下来反复改，不用再构建，`componentRef` 留着**。改完代码就在本机拍图看：
 

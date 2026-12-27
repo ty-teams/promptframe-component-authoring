@@ -1273,7 +1273,7 @@ async function uploadComponent(argv: string[]): Promise<void> {
   printAuthSummary(asRecord(output.auth));
   printUploadVersionOutcome(output);
   if (output.jobId) {
-    console.log(`Next: promptframe status ${output.jobId} --endpoint ${endpoint}`);
+    console.log(`Next: promptframe status ${output.jobId} --endpoint ${endpoint} --wait`);
   }
   printDiagnostics(arrayValue(output.diagnostics) as Array<LocalReusabilityDiagnostic | ComponentDiagnostic>);
   printStatusUrl(endpoint, output);
