@@ -144,6 +144,8 @@ createSolids(stage, {geometry: new three.BoxGeometry(1, 1, 1), color: hex('#ffff
 
 `.glb` 放 `public/`，`world` 里写 `models: ['car.glb']`，`build` 里 `createModel(stage, {model: stage.models.car, height: 1.4})`，自动量大小、居中、落地，吃这个世界的光、影子和倒影。去哪找、多大合适、太大怎么瘦身，都写在 `../stage/model.ts` 开头；漆面和电镀怎么打光看 `samples/toycar`。
 
+机器、家具、仪表、工具用 `../stage/workshop.ts` 拼：圆角盒、车件、弯管、放样，几行一件。先立外形，再各加一行铆钉、螺栓、板缝，磨损和油渍自带，镜头推到跟前也耐看。写法在文件开头，样子看 `samples/compressor.ts`，8 秒，从整台机器推到一颗铆钉。
+
 ## 手
 
 拿、递、换、修、开、晃、按，这些事是人做的，就让一只手来做，别让盒盖自己掀、杯子自己飞。手做完就退出画面，不用一直在。水自己流、齿轮自己转，这类本来就没有人的，不用加手。
