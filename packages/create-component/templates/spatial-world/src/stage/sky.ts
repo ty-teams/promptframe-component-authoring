@@ -3,7 +3,7 @@
  * 要什么由片子的 air 和 lightAt 决定，这里不用改。
  */
 import type * as THREE from 'three';
-import {AIR_GLSL, type Air} from './air';
+import {AIR_GLSL, DICE_GLSL, type Air} from './air';
 
 export function createSky(three: typeof THREE, noise: THREE.Texture, air: Air) {
   const material = new three.ShaderMaterial({
@@ -14,7 +14,7 @@ export function createSky(three: typeof THREE, noise: THREE.Texture, air: Air) {
       varying vec3 vRay;
       void main(){ vec3 p = (modelMatrix*vec4(position, 1.)).xyz; vRay = p - cameraPosition; gl_Position = projectionMatrix*viewMatrix*vec4(p, 1.); gl_Position.z = gl_Position.w; }`,
     fragmentShader: /* glsl */ `
-      ${AIR_GLSL}
+      ${AIR_GLSL} ${DICE_GLSL}
       uniform sampler2D uNoise; varying vec3 vRay;
       void main(){
         vec3 d = normalize(vRay);
@@ -33,7 +33,7 @@ export function createSky(three: typeof THREE, noise: THREE.Texture, air: Air) {
         if (uAir.w > 0.) {
           vec3 cell = floor(d*210.);
           vec3 inside = fract(d*210.) - .5;
-          float pick = fract(sin(dot(cell, vec3(127.1, 311.7, 74.7)))*43758.5453);
+          float pick = dice(cell).x;
           c += vec3(.8, .88, 1.)*uAir.w*step(.9965, pick)*exp(-dot(inside, inside)*26.)*(.5 + .5*sin(uTime*1.3 + pick*900.))*smoothstep(.02, .3, d.y);
         }
         gl_FragColor = vec4(c, 1.);

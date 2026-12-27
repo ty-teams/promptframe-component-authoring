@@ -50,7 +50,6 @@ const PRINT_GLSL = /* glsl */ `
 uniform sampler2D uDigits;
 float lineAt(float off, float w, float foot){ return (1. - smoothstep(w*.5 - foot*.5, w*.5 + foot*.5, off))*min(1., w/foot); }
 float ruled(float x, float every, float w, float foot){ return lineAt(abs(fract(x/every - .5) - .5)*every, w, foot); }
-float hash2(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)))*43758.5453); }
 vec3 printed(vec2 p, float h, vec2 slope, float foot, inout vec3 n){
   vec2 u = p/MM; vec4 f1 = texture2D(uNoise, u/31.), f2 = texture2D(uNoise, u.yx/7.), big = texture2D(uNoise, u/900.), mid = texture2D(uNoise, u.yx/260. + .3);
   vec3 c = vec3(.56, .485, .35)*(.93 + .10*(f1.b - .5) + .10*(f2.b - .5) + .22*(big.r - .5));
@@ -75,9 +74,9 @@ vec3 printed(vec2 p, float h, vec2 slope, float foot, inout vec3 n){
     ink = max(ink, max(lineAt(abs(r - 36.), .5, foot/MM), lineAt(abs(r - 39.), .25, foot/MM))*.9);
   }
   // 水深
-  vec2 cell = u/38., id = floor(cell); float pick = hash2(id);
-  if (h < -EVERY*.12 && pick > .3 && out_ < -8. && (!ROSED || r > 48.)) {
-    vec2 at = (fract(cell) - .5 - (vec2(hash2(id + 3.1), hash2(id + 7.7)) - .5)*.4)*38./vec2(9., 9.);
+  vec2 cell = u/38., id = floor(cell); vec3 pick = dice(id);
+  if (h < -EVERY*.12 && pick.x > .3 && out_ < -8. && (!ROSED || r > 48.)) {
+    vec2 at = (fract(cell) - .5 - (pick.yz - .5)*.4)*38./vec2(9., 9.);
     if (abs(at.x) < .5 && abs(at.y) < .5) {
       float deep = clamp(floor(-h/DEEP), 1., 63.); vec2 slot = vec2(mod(deep, 8.), floor(deep/8.));
       ink = max(ink, textureGrad(uDigits, (slot + vec2(at.x, -at.y) + .5)/8., dFdx(u)/72., dFdy(u)/72.).r*.8);

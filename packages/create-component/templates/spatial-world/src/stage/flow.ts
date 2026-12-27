@@ -13,6 +13,7 @@
  * 镜头想骑着它走，用 trace(同样的点).at(0~1) 当主角的位置。
  */
 import type * as THREE from 'three';
+import {DICE_GLSL} from './air';
 import {mix, seededRandom} from './maths';
 import type {Stage, V3} from './types';
 
@@ -189,7 +190,8 @@ export function createFlow({three, air, noise, seed}: Stage, input: {
     fragmentShader: /* glsl */ `
       uniform sampler2D uNoise; uniform vec3 uReach; uniform float uAlpha; uniform vec2 uMoved; uniform float uTime; uniform float uGap; uniform float uHalo; uniform float uSolid; uniform vec2 uMirror;
       varying vec4 vSpan; varying vec4 vAt; varying vec3 vTint; varying float vWorldY;
-      float pick(float x){ return fract(sin(mod(x, ${around.toFixed(1)})*12.9898 + vSpan.w*78.233)*43758.5453); }
+      ${DICE_GLSL}
+      float pick(float x){ return dice(vec2(floor(mod(x + .5, ${around.toFixed(1)})), floor(vSpan.w*4096.))).x; }   // 加半格再取余，正好整圈的那一粒才不会算成两样
       void main(){
         if (uMirror.x > .5 && vWorldY < uMirror.y) discard;
         vec2 grown = clamp(uReach.xy*(1. + uReach.z) - vAt.w*uReach.z, 0., 1.)*vSpan.z;

@@ -3,6 +3,7 @@
  * 尽头一颗小星球，一盏灯，一个写字的小孩。桌上摆着和尚和机器人的玩偶：前两个故事原来是这样来的。
  */
 import type * as THREE from 'three';
+import {DICE_GLSL} from '../../stage/air';
 import {createPoints} from '../../stage/points';
 import {seededRandom, type V3} from '../../stage/maths';
 import {createSolids, type Solids} from '../../stage/solids';
@@ -33,10 +34,11 @@ export function createSpace({three, noise, air}: Stage) {
     vertexShader:
       'varying vec3 vRay; void main(){ vec3 p = (modelMatrix*vec4(position, 1.)).xyz; vRay = p - cameraPosition; gl_Position = projectionMatrix*viewMatrix*vec4(p, 1.); }',
     fragmentShader: /* glsl */ `
+      ${DICE_GLSL}
       uniform sampler2D uNoise; uniform float uTime; varying vec3 vRay;
       vec4 at(vec3 d, float s){ vec3 w = pow(abs(d), vec3(5.)); w /= w.x + w.y + w.z; return textureLod(uNoise, d.yz*s, 0.)*w.x + textureLod(uNoise, d.zx*s + .3, 0.)*w.y + textureLod(uNoise, d.xy*s + .6, 0.)*w.z; }
       vec3 stars(vec3 d, float n, float some, float size){
-        vec3 q = d*n, id = floor(q), f = fract(q) - .5; float pick = fract(sin(dot(id, vec3(127.1, 311.7, 74.7)))*43758.5453), tone = fract(pick*917.3);
+        vec3 q = d*n, id = floor(q), f = fract(q) - .5, luck = dice(id); float pick = luck.x, tone = luck.y;
         return mix(vec3(1., .78, .5), vec3(.65, .82, 1.), tone)*step(1. - some, pick)*exp(-dot(f, f)*size)*(.65 + .35*sin(uTime*(1. + 2.*tone) + pick*900.));
       }
       void main(){
@@ -295,7 +297,7 @@ export function createStar(stage: Stage, path: V3[]) {
     surface: /* glsl */ `
       vec2 p = vLocal.xy/vec2(1., .64) + .5; vec2 q = vec2(p.x*15. - 2., p.y*9. - 1.5); float line = floor(q.y), keep = fadeDetail(q);
       float on = step(0., q.x)*step(q.x, 11. - 7.*step(line, .5)*vPick.y)*step(0., line)*step(line, 5.);
-      float ink = step(.3, fract(sin(dot(floor(q*vec2(3., 3.)), vec2(12.9, 78.2)) + vPick.x*70.)*437.))*step(.18, fract(q.x))*step(.3, fract(q.y));
+      float ink = step(.3, dice(vec3(floor(q*3.), floor(vPick.x*4096.))).x)*step(.18, fract(q.x))*step(.3, fract(q.y));
       albedo = mix(albedo, vec3(.06, .05, .05), mix(.32, ink, keep)*on); albedo *= .55; glow = albedo*vec3(.62, .46, .30)*(.35 + .9*vPick.z);`,
   });
 

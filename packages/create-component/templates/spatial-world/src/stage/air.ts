@@ -97,8 +97,23 @@ vec3 throughAir(vec3 color, vec3 eye, vec3 p){
 }
 `;
 
-/** 自己写的花纹远看会闪、会爬。这两个函数让它细过一个像素时自己化成平均的颜色，solids 和 floor 的 surface 里直接用 */
+/** 每格掷一次骰子：三个互不相干的数，0 到 1。cell 是格子号，传取整以后的数，正负都行；只要一个就取 .x */
+export const DICE_GLSL = /* glsl */ `
+/** 用整数算，哪种显卡、软件画都一个数。fract(sin(...)) 各家算得不一样，同一块砖换台机器就换了深浅 */
+vec3 dice(vec3 cell){
+  uvec3 v = uvec3(ivec3(floor(cell + .5)))*1664525u + 1013904223u;
+  v.x += v.y*v.z; v.y += v.z*v.x; v.z += v.x*v.y;
+  v ^= v >> 16u;
+  v.x += v.y*v.z; v.y += v.z*v.x; v.z += v.x*v.y;
+  return vec3(v >> 8u)/16777216.;
+}
+vec3 dice(vec2 cell){ return dice(vec3(cell, 0.)); }
+vec3 dice(float cell){ return dice(vec3(cell, 0., 0.)); }
+`;
+
+/** 自己写的花纹远看会闪、会爬。这两个函数让它细过一个像素时自己化成平均的颜色，solids 和 floor 的 surface 里直接用，dice 也是 */
 export const DETAIL_GLSL = /* glsl */ `
+${DICE_GLSL}
 /** 这处花纹还看不看得清：1 看得清，0 已经细过像素。p 的单位是「一格」，要传取小数之前的。albedo = mix(平均色, 花纹, fadeDetail(p)) */
 float fadeDetail(vec3 p){ vec3 dx = dFdx(p), dy = dFdy(p); return 1. - smoothstep(.25, .7, sqrt(max(dot(dx, dx), dot(dy, dy)))); }
 float fadeDetail(vec2 p){ return fadeDetail(vec3(p, 0.)); }

@@ -189,7 +189,7 @@ export const world: World<Hallway> = {
       color: hex('#8a5a33'), wet: 0.38, rough: 0.28, declare: room,
       surface: /* glsl */ `
         if (p.y < ${EDGE.toFixed(2)}) discard;
-        float row = floor(p.x/.12), shift = fract(sin(row*12.9898)*43758.5), board = floor(p.y/1.3 + shift), pick = fract(sin(row*7.13 + board*31.7)*9631.7);
+        float row = floor(p.x/.12), shift = dice(row).y, board = floor(p.y/1.3 + shift), pick = dice(vec2(row, board)).x;
         vec4 grainy = texture2D(uNoise, vec2(p.x*5., p.y*.45) + pick*9.), hair = texture2D(uNoise, vec2(p.x*22., p.y*1.1) + pick*5.);
         albedo = uColor*(.62 + .55*pick)*(.68 + .4*grainy.g + .25*hair.b);
         vec2 along = vec2(fract(p.x/.12), fract(p.y/1.3 + shift)), gap = min(along, 1. - along)*vec2(.12, 1.3);

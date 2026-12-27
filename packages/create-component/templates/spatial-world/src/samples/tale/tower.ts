@@ -88,7 +88,7 @@ export function createTower(stage: Stage, drop: number) {
   stone.add(ring, BRASS, {at: [0, 2.75, -1.56], metal: true, rough: 0.28});
   const body = stone.build(
     stage,
-    `if (abs(nHome.z) > .5 && vHome.y < -1. && abs(vHome.x) < 2.8) { vec2 q = vec2(vHome.x/.7, vHome.y/1.1); float w = stripe(q.x + .3, .6)*stripe(q.y, .74)*step(.35, fract(sin(dot(floor(vec2(q.x + .3, q.y)), vec2(12.9, 78.2)))*437.5)); glow = mix(vec3(.3, .15, .055), vec3(1.7, .85, .3)*w, fadeDetail(q)); albedo *= 1. - .8*w; } else { ${PAINT} }`,
+    `if (abs(nHome.z) > .5 && vHome.y < -1. && abs(vHome.x) < 2.8) { vec2 q = vec2(vHome.x/.7, vHome.y/1.1); float w = stripe(q.x + .3, .6)*stripe(q.y, .74)*step(.35, dice(floor(vec2(q.x + .3, q.y))).x); glow = mix(vec3(.3, .15, .055), vec3(1.7, .85, .3)*w, fadeDetail(q)); albedo *= 1. - .8*w; } else { ${PAINT} }`,
     look,
   );
 

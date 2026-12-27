@@ -258,7 +258,7 @@ export const world: World<Relay> = {
       surface: /* glsl */ `
         vec4 wide = texture2D(uNoise, p*.045), g = texture2D(uNoise, p*.4);
         float grainy = fadeDetail(p*30.);
-        vec3 snow = vec3(.66, .72, .84)*(.82 + .22*wide.r + .12*(g.g - .5)) + vec3(.8)*step(.985, fract(sin(dot(floor(p*90.), vec2(12.99, 78.23)))*43758.5))*fadeDetail(p*90.)*.5;
+        vec3 snow = vec3(.66, .72, .84)*(.82 + .22*wide.r + .12*(g.g - .5)) + vec3(.8)*step(.985, dice(floor(p*90.)).x)*fadeDetail(p*90.)*.5;
         float ripple = sin(p.y*9. + p.x*3.5 + 3.*wide.g + 2.4*sin(p.x*.9 + 4.*wide.r));
         vec3 sand = vec3(.56, .31, .165)*(.68 + .3*wide.r + .26*ripple*fadeDetail(vec2(p.y*1.6)) + .22*(fine.b - .5)*grainy);
         albedo = uPlace < .5 ? vec3(.012, .008, .006) : uPlace < 1.5 ? snow : sand; wet = 0.; rough = 1.;`,

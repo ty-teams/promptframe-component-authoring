@@ -111,8 +111,8 @@ export const world: World<Waiting> = {
     const floor = set({
       geometry: new three.PlaneGeometry(9, 9).rotateX(-Math.PI / 2), color: hex('#80542f'), roughness: 0.5, uniforms: {uOpen}, declare: 'uniform float uOpen;',
       surface: /* glsl */ `{
-        float row = floor(vWorld.z/.13), shift = fract(sin(row*12.9898)*43758.5), board = floor(vWorld.x/1.1 + shift);
-        float pick = fract(sin(row*7.13 + board*31.7)*9631.7);
+        float row = floor(vWorld.z/.13), shift = dice(row).y, board = floor(vWorld.x/1.1 + shift);
+        float pick = dice(vec2(row, board)).x;
         vec4 grain = noiseOn(vWorld*vec3(.5, 1., 6.) + pick*9., n);
         albedo *= (.7 + .5*pick)*(.72 + .55*grain.g);
         vec2 gap = vec2(min(fract(vWorld.x/1.1 + shift), 1. - fract(vWorld.x/1.1 + shift))*1.1, min(fract(vWorld.z/.13), 1. - fract(vWorld.z/.13))*.13);
@@ -150,7 +150,7 @@ export const world: World<Waiting> = {
         glow += mix(vec3(.62, .27, .16), mix(vec3(.16, .17, .3), vec3(.03, .05, .13), smoothstep(.35, 1., h)), smoothstep(.02, .42, h))*1.1;
         float roof = .1 + .06*step(.5, fract(vLocal.x*2.3)) + .05*step(.62, fract(vLocal.x*3.7 + .3));
         vec2 cell = floor(vec2(vLocal.x*26., vLocal.y*30.)), spot = fract(vec2(vLocal.x*26., vLocal.y*30.)) - .5;
-        glow = mix(glow, vec3(.02, .022, .045) + vec3(1.2, .66, .25)*step(.8, fract(sin(dot(cell, vec2(12.98, 78.2)))*43758.5))*step(max(abs(spot.x)*1.3, abs(spot.y)), .3), step(h, roof));
+        glow = mix(glow, vec3(.02, .022, .045) + vec3(1.2, .66, .25)*step(.8, dice(vec3(cell, 9.)).y)*step(max(abs(spot.x)*1.3, abs(spot.y)), .3), step(h, roof));
       }`,
     }, [[-0.1, 1.05, -1.5]]);
     // 门外的走廊，亮着一盏灯

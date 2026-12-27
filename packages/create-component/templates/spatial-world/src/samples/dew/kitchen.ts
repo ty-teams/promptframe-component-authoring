@@ -13,7 +13,7 @@ export function createKitchen({three}: Stage, {solid, put}: Kit) {
       if (n.z > .5 && vWorld.y < 15.) {
         float row = floor(vWorld.y/.75); vec2 q = vec2(fract(vWorld.x/1.5 + mod(row, 2.)*.5)*1.5, fract(vWorld.y/.75)*.75);
         vec2 e = min(q, vec2(1.5, .75) - q); float gap = smoothstep(.02, .05, min(e.x, e.y));
-        float one = fract(sin(dot(vec2(floor(vWorld.x/1.5 + mod(row, 2.)*.5), row), vec2(12.99, 78.23)))*43758.5);
+        float one = dice(vec2(floor(vWorld.x/1.5 + mod(row, 2.)*.5), row)).x;
         albedo *= mix(.35, .75 + .5*one, gap); rough = mix(.8, .13 + .1*one, gap);
         n = normalize(n + vec3((one - .5)*.03, (fract(one*7.) - .5)*.03, 0.));
       } else { albedo = vec3(.2, .19, .17)*(.7 + .5*g.r); rough = .9; }`,

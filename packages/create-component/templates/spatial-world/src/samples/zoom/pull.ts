@@ -172,7 +172,7 @@ export const world: World<PullPath> = {
     const HEAD = Math.atan2(-ISLET.z, ISLET.x); // 栈桥朝小岛伸过去
     const pier = createSolids(stage, {
       geometry: box.clone(), color: hex('#7a5a40'), roughness: 0.8, declare: GLOW,
-      surface: `vec3 q = vLocal*vSize/vUnit; float seam = stripe(q.x/.16, .06); vec4 g = homeNoise(1.7); albedo *= (.45 + .6*fract(sin(floor(q.x/.16)*78.2)*43758.5)*fadeDetail(q.x/.16) + .3*g.b)*(1. - .85*seam);
+      surface: `vec3 q = vLocal*vSize/vUnit; float seam = stripe(q.x/.16, .06); vec4 g = homeNoise(1.7); albedo *= (.45 + .6*dice(floor(q.x/.16)).x*fadeDetail(q.x/.16) + .3*g.b)*(1. - .85*seam);
         float post = 7.; vec2 lantern = vec2(mod(q.x + 3.5, post) - 3.5, abs(q.z) - 1.35); glow = albedo*(lamp(vHome, nHome) + vec3(1., .5, .18)*.9/(.12 + dot(lantern, lantern))*step(q.x, 24.));`,
     });
     const along = (away: number, y: number, off = 0): V3 => [Math.cos(HEAD) * away + Math.sin(HEAD) * off, y, -Math.sin(HEAD) * away + Math.cos(HEAD) * off];
@@ -186,7 +186,7 @@ export const world: World<PullPath> = {
     const houses = createSolids(stage, {
       geometry: new three.ExtrudeGeometry(gable, {depth: 1.35, bevelEnabled: false}).translate(0, 0, -0.67), count: 64, color: [0.62, 0.55, 0.47], roughness: 0.85,
       surface: `vec3 q = vLocal*vSize/vUnit; if (nHome.y > .3) { albedo = mix(vec3(.2, .055, .035), vec3(.1, .08, .09), step(.6, vPick.x)); albedo *= .75 + .4*stripe(q.y/.3, .5); }
-        else { float side = step(.5, abs(vLocal.x)*1.001); float along = mix(q.x, q.z, side); vec2 cell = vec2(along/1.5, q.y/2.3); float on = step(.35, fract(sin(dot(floor(cell) + floor(vPick.yz*40.), vec2(12.99, 78.2)))*43758.5));
+        else { float side = step(.5, abs(vLocal.x)*1.001); float along = mix(q.x, q.z, side); vec2 cell = vec2(along/1.5, q.y/2.3); float on = step(.35, dice(floor(cell) + floor(vPick.yz*40.)).x);
           float pane = stripe(cell.x + .2, .4)*stripe(cell.y - .3, .42)*step(vLocal.y, .62); glow = vec3(1., .52, .18)*2.6*pane*on; }`,
     });
     const trees = createSolids(stage, {geometry: turned([[0, 0], [0.34, 0.08], [0.2, 0.42], [0.25, 0.44], [0.1, 0.74], [0.13, 0.75], [0, 1]], 9), count: 420, color: hex('#2f4a2a'), roughness: 0.95, surface: 'albedo *= .6 + .8*vPick.x;'});
@@ -220,7 +220,7 @@ export const world: World<PullPath> = {
           vec4 a = noiseOn(q*.7, up), b = noiseOn(mix(p, q, .4)*3.1, up), c = noiseOn(p*11., up);   // 细处少搅一点，不然像油彩
           return smoothstep(.52, .84, a.r*.45 + a.g*.4 + .08 + (b.g - .5)*.36 + (b.b - .5)*.22 + (c.g - .5)*.2); }
         /** 一格一盏灯，格子小过像素时化成平均亮度 */
-        float town(vec2 p, float size, float most){ vec2 q = p/size, id = floor(q); vec3 h = fract(sin(vec3(dot(id, vec2(127.1, 311.7)), dot(id, vec2(269.5, 183.3)), dot(id, vec2(419.2, 371.9))))*43758.5);
+        float town(vec2 p, float size, float most){ vec2 q = p/size, id = floor(q); vec3 h = dice(id);
           vec2 d = fract(q) - .25 - .5*h.xy; float dot_ = exp(-dot(d, d)*90.)*step(1. - most, h.z); float px = length(fwidth(q));
           return mix(most*.035, dot_, fadeDetail(q*2.))*26.*smoothstep(.012, .09, px); }   // 格子在画面里太大时不要，否则灯会变成一团团`,
       surface: /* glsl */ `

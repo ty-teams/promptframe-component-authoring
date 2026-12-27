@@ -46,7 +46,7 @@ export function createFridge({three}: Stage, {solid, put}: Kit) {
         for (int k = 0; k < 2; k++) {                          // 隔板上的瓶瓶罐罐，两排
           float z = k == 0 ? -4.2 : -2.2, s = (z - p.z)*inv.z; if (s < 0. || s > t || s > first) continue;
           vec3 e = p + v*s; float rows = (e.y - lo.y)/tall_*count, row = floor(rows), high = tall_/count;
-          float cw = mix(.82, 1.02, float(k)), cell = floor(e.x/cw), id = fract(sin(dot(vec3(cell, row, float(k) + b.z), vec3(127.1, 311.7, 74.7)))*43758.5);
+          float cw = mix(.82, 1.02, float(k)), cell = floor(e.x/cw), id = dice(vec3(cell, row, float(k) + floor(b.z)*2.)).x;
           if (id < .3 || e.x < lo.x + .3 || e.x > hi.x - .3) continue;
           float top_ = min(high*.84, mix(.5, 1.75, fract(id*17.))), half_ = mix(.2, .4, fract(id*31.));
           vec2 q2 = vec2(fract(e.x/cw)*cw - cw*.5, (e.y - lo.y) - row*high);

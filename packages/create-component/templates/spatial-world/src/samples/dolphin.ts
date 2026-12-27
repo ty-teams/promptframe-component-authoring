@@ -1,12 +1,4 @@
-/**
- * 换一口气：三条海豚跳起来，扎进水里，贴着珊瑚穿过鱼群，抬头看见水面上的太阳，一口气冲出去，再落回海里。
- *
- * 水面上下来回穿，看这一份。镜头一刀没切，三次穿过水面都是跟在海豚后面自己过去的：
- *   机位由 stage/flight.ts 从 ROUTE 算出来；水里的雾、光柱、水花、气泡由 stage/underwater.ts 管，什么时候出水它自己算。
- * 哪里值得照着做：水上那两段按重力抛出去，速度和水下接得上；镜头总比海豚晚半拍过水面，正好从它的水花里钻过去；
- *   水下先往下、再转到它下面仰看，那一圈亮的天就是“要出去了”；曝光在过水面的半秒里慢慢换。
- * 换成别的：鲣鸟扎下来捉鱼、潜水艇浮起来、一只瓶子落进海里，换 createDolphin 和 ROUTE。海底改 seabedAt。
- */
+/** 换一口气：三条海豚跳起来，扎进水里，贴着珊瑚穿过鱼群，抬头看见水面上的太阳，一口气冲出去，再落回海里。 */
 import type * as THREE from 'three';
 import {createBillow, type Billow} from '../stage/billow';
 import {cinema, studio} from '../stage/cinema';

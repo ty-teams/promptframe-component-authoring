@@ -12,17 +12,16 @@ const [PX, PZ] = [6, 8];
 
 /** 夜色从开头那行字往外漫：1 是夜里，0 还是白纸 */
 const NIGHT = 'uniform float uWave; float nightAt(vec3 p){ return smoothstep(0., 9., uWave - length(p.xz - vec2(1., -3.))); }';
-const HASH = 'float hash1(vec3 p){ p = fract(p*.3183099 + .1); p *= 17.; return fract(p.x*p.y*p.z*(p.x + p.y + p.z)); }';
 /** 一面墙上的窗。f 是墙上的位置，返回亮多少（xyz）和是不是玻璃（w） */
 const WINDOWS = /* glsl */ `
 vec4 windows(vec2 f, vec2 cell, vec2 open, float some, vec3 seed, float rows){
   vec2 q = f/cell; float x = stripe(q.x + open.x*.5, open.x), y = stripe(q.y - (1. - open.y)*.5, open.y);
-  vec3 id = vec3(floor(q.x + open.x*.5)*(1. - rows), floor(q.y), 0.) + seed*vec3(71., 37., 91.);
-  float keep = fadeDetail(q), pick = hash1(id), on = step(pick, some), glass = x*y;
-  vec3 tone = mix(vec3(1.9, .92, .34), vec3(1.5, 1.2, .85), step(.72, fract(pick*17.3)));
-  tone = mix(tone, vec3(.45, .95, 1.25), step(.94, fract(pick*31.7)));
-  float strong = .35 + 1.1*fract(pick*53.)*fract(pick*53.);
-  vec3 near = tone*strong*on*glass*(.8 + .2*hash1(id + 3.)), far = vec3(1.6, .9, .42)*some*open.x*open.y*.62;
+  vec3 luck = dice(vec3(floor(q.x + open.x*.5)*(1. - rows), floor(q.y), 0.) + floor(seed*997.));
+  float keep = fadeDetail(q), on = step(luck.x, some), glass = x*y;
+  vec3 tone = mix(vec3(1.9, .92, .34), vec3(1.5, 1.2, .85), step(luck.y, .28));
+  tone = mix(tone, vec3(.45, .95, 1.25), step(.94, fract(luck.y*64.)));
+  float strong = .35 + 1.1*luck.z*luck.z;
+  vec3 near = tone*strong*on*glass*(.8 + .2*fract(luck.z*64.)), far = vec3(1.6, .9, .42)*some*open.x*open.y*.62;
   return vec4(mix(far, near, keep), glass);
 }`;
 
@@ -96,7 +95,7 @@ export function createCity(stage: Stage) {
         albedo = mix(albedo, mix(vec3(.62, .6, .57), vec3(.012, .02, .035), night), w.w*.9); rough = mix(rough, .12, w.w*night);
         glow = w.rgb*night*smoothstep(.0, .5, uLights - vPick.w*.7);
         float shop = (1. - smoothstep(.42, .46, high))*step(vHome.y, .5)*stripe(f.x*1.1 + .06, .88); // 临街的店面
-        glow = mix(glow, vec3(1.35, .68, .26)*(.18 + .95*hash1(vec3(floor(f.x*1.1 + .06), vPick.wz*90.)))*(.55 + .45*stripe(f.x*4.4 + .1, .84))*night, shop);
+        glow = mix(glow, vec3(1.35, .68, .26)*(.18 + .95*dice(vec3(floor(f.x*1.1 + .06), floor(vPick.wz*900.))).x)*(.55 + .45*stripe(f.x*4.4 + .1, .84))*night, shop);
         glow += vec3(.9, .5, .2)*.055*exp(-vHome.y*.9)*night;                     // 街灯把楼脚烘亮
       }`;
   const lights = {value: 0};
@@ -106,7 +105,7 @@ export function createCity(stage: Stage) {
     count: houses.length,
     color: [0.8, 0.8, 0.8],
     uniforms: {...own, uLights: lights},
-    declare: `uniform float uLights; ${NIGHT}\n${HASH}\n${WINDOWS}`,
+    declare: `uniform float uLights; ${NIGHT}\n${WINDOWS}`,
     surface: WALL,
     pick: i => houses[i]!.pick,
   });
@@ -117,7 +116,7 @@ export function createCity(stage: Stage) {
     color: [0.02, 0.02, 0.02],
     roughness: 0.7,
     uniforms: {...own, uTurn: {value: 0}, uTall: {value: 1}, uLights: lights},
-    declare: `uniform float uTurn; uniform float uTall; uniform float uLights; ${NIGHT}\n${HASH}\n${WINDOWS}`,
+    declare: `uniform float uTurn; uniform float uTall; uniform float uLights; ${NIGHT}\n${WINDOWS}`,
     surface: /* glsl */ `
       vec3 ink = vec3(.022, .019, .018), an = abs(normalize(vHomeN)); vec2 f = (abs(nHome.z) > .5 ? vLocal.xy : abs(nHome.x) > .5 ? vLocal.zy : vLocal.xz)*uTall;
       vec4 w = windows(f, vec2(.19, .22), vec2(.55, .6), .82, vec3(.3, .6, .2), 0.);
@@ -183,8 +182,8 @@ export function createCity(stage: Stage) {
     count: SIGNS.length,
     color: [1, 1, 1],
     uniforms: {uLights: lights},
-    declare: `uniform float uLights; ${HASH}`,
-    surface: `vec3 s = vSize/vUnit; vec2 f = vec2(max(abs(vLocal.x*s.x), abs(vLocal.z*s.z)), vLocal.y*s.y); float mark = step(.3, hash1(vec3(floor(f.y*4.), vPick.zw*50.)))*stripe(f.y*4., .72);
+    declare: 'uniform float uLights;',
+    surface: `vec3 s = vSize/vUnit; vec2 f = vec2(max(abs(vLocal.x*s.x), abs(vLocal.z*s.z)), vLocal.y*s.y); float mark = step(.3, dice(vec3(floor(f.y*4.), floor(vPick.zw*500.))).x)*stripe(f.y*4., .72);
       vec3 tone = vPick.x < .4 ? vec3(.1, 1.5, 1.4) : vPick.x < .75 ? vec3(2.2, 1.1, .2) : vec3(1.5, 1.4, 1.2); albedo = vec3(.01); glow = tone*(.25 + mark)*uLights*(.8 + .2*sin(uTime*3. + vPick.y*40.));`,
   });
 

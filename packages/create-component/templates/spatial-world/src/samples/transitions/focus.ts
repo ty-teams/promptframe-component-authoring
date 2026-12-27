@@ -57,7 +57,7 @@ export const world: World<FocusPath> = {
     const houses = createSolids(old.stage, {
       geometry: new three.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), count: HOUSES, color: [0.05, 0.05, 0.06], roughness: 0.8,
       surface: `vec3 q = vLocal*vSize; vec2 cell = vec2(q.x + q.z, q.y)/vec2(.62, .8), at = fract(cell);
-        float pick = fract(sin(dot(floor(cell) + floor(vPick.xy*50.), vec2(12.9898, 78.233)))*43758.5453);
+        float pick = dice(floor(cell) + floor(vPick.xy*50.)).x;
         glow = mix(vec3(1., .5, .18), vec3(.5, .7, 1.), step(.93, pick))*step(.66, pick)*(pick*3. - 1.8)*step(.22, at.x)*step(at.x, .78)*step(.25, at.y)*step(at.y, .72)*step(abs(n.y), .5);`,
     });
     for (let i = 0; i < HOUSES; i += 1) houses.place(i, [(i % 2 ? 1 : -1) * (5.4 + random()), 0, 3 - Math.floor(i / 2) * 4.2], [4, 4 + random() * 5, 3.9]);

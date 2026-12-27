@@ -1,11 +1,4 @@
-/**
- * 扎进峡湾：一架红色的水上飞机在云上平飞，翻过身来头朝下钻进云缝，贴着一圈瀑布掉进峡湾，浮筒擦着水从帆船旁边掠过去，再拉起来。
- *
- * 跟着一个东西翻身俯冲，看这一份：飞机怎么翻、镜头挂在哪，都由 stage/flight.ts 从 ROUTE 这一条路线算出来，这里没有写过一个角度。
- * 快是怎么看出来的：扎下去时四面是瀑布和崖壁，掠水时浮筒擦出两道水花、帆船从旁边一条条过去，路上撒着水珠。把这些拿掉，同样的速度就像停着。
- * 换成别的：鸟、纸飞机、无人机换 createPlane；山谷换成楼群、树林、珊瑚礁，改 landAt，路线跟着地形重新摆，
- *   摆完把 landAt 和 flight.pose(t).at 逐帧比一遍，看有没有撞上。
- */
+/** 扎进峡湾：一架红色的水上飞机在云上平飞，翻过身来头朝下钻进云缝，贴着一圈瀑布掉进峡湾，浮筒擦着水从帆船旁边掠过去，再拉起来。 */
 import {createBillow, type Billow} from '../stage/billow';
 import {cinema, studio} from '../stage/cinema';
 import {createFlight, type Flight} from '../stage/flight';

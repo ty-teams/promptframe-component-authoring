@@ -98,7 +98,7 @@ export const world: World = {
     const houses = createSolids(stage, {
       geometry: new three.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), count: HOUSES.length, color: [0.03, 0.034, 0.045], roughness: 0.9,
       surface: `vec3 q = vLocal*vSize; vec2 cell = vec2(q.x + q.z, q.y)/vec2(.42, .62), at = fract(cell);
-        float pick = fract(sin(dot(floor(cell) + floor(vPick.xy*50.), vec2(12.9898, 78.233)))*43758.5453);
+        float pick = dice(floor(cell) + floor(vPick.xy*50.)).x;
         glow = vec3(1., .55, .22)*.3*step(.84, pick)*(pick*6. - 4.7)*step(.2, at.x)*step(at.x, .8)*step(.25, at.y)*step(at.y, .75)*step(abs(n.y), .5);`,
     });
     HOUSES.forEach(([at, size], i) => houses.place(i, at, size));

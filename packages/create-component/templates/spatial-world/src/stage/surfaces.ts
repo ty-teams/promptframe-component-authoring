@@ -142,7 +142,7 @@ export const brick = ({color = hex('#8a4332'), scale = 1}: Choice = {}) => ({
     q.x += .5*mod(floor(q.y), 2.);
     vec2 cell = floor(q), f = fract(q), e = min(f, 1. - f)*vec2(${float(1 / 2.8)}, ${float(1 / 6.5)});
     float gap = 1. - smoothstep(.006, .014, min(e.x, e.y));
-    float own = fract(sin(dot(cell, vec2(12.9898, 78.233)))*43758.5453);
+    float own = dice(cell).x;
     vec4 grit = ownNoise(${float(5 * scale)});
     albedo *= (.65 + .7*own)*(.8 + .45*grit.b);
     albedo = mix(albedo, vec3(.22, .2, .17)*(.8 + .4*grit.r), gap*fadeDetail(q));
