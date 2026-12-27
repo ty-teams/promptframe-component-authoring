@@ -1,26 +1,21 @@
 {
   "schemaVersion": "promptframe-authoring-release-authorization/v2",
   "state": "publish_ready",
-  "releaseId": "authoring-release-2026-12-27.5",
-  "releaseTag": "authoring-release-2026-12-27.5",
-  "artifactTag": "authoring-candidate-2026-12-27.5",
-  "sourceCommit": "37213ce603ece02e45e3b3d02428877ecfe1b356",
-  "candidateManifestDigest": "sha256:717f36209aef6da801be37b943b166094199902fd62719e6072e1a16e90540a0",
-  "platformGateDigest": "sha256:3d08e8772584f75093e1335169ddb96dcde9d7e801563b038e0831c49ac2159e",
-  "releaseDigest": "sha256:d874108eca4093ece5dd881530422e9b291d528f7cd37f138304cdc7265519b9",
-  "createdAt": "2026-12-27T09:28:51.755Z",
-  "expiresAt": "2026-12-31T09:13:09.549Z",
+  "releaseId": "authoring-release-2026-12-27.6",
+  "releaseTag": "authoring-release-2026-12-27.6",
+  "artifactTag": "authoring-candidate-2026-12-27.6",
+  "sourceCommit": "fa291308d4c82f8c46e1837848a443cd7b1ef968",
+  "candidateManifestDigest": "sha256:33fd430e38c3bfd824d9d6fd53753439dcb6e449e47ef8a5f42195c516b62bc2",
+  "platformGateDigest": "sha256:e1cacfe309aab0a066430b117f8a5a225add94ee8fa72782c2607d1287ccd774",
+  "releaseDigest": "sha256:5ad05a78675ad12b0419b83b4c8d81f6de512350f2fa5d4bfb1047cf5668a7d6",
+  "createdAt": "2026-12-27T14:04:34.137Z",
+  "expiresAt": "2026-12-31T13:39:24.018Z",
   "packages": [
     {
-      "name": "@promptframe/cli",
-      "version": "0.1.132",
-      "integrity": "sha512-+ye9cxuDPS1dRadMAk0pc/0z/ezdwvCERwilR3YEQ2FjGvuV+RzWb+f3/zy/ECiH/Jy1AenigCIy9v4/6BmWBg=="
-    },
-    {
       "name": "create-promptframe-component",
-      "version": "0.1.108",
-      "integrity": "sha512-vfVxY6zthEPtx9/FXlX1AmTh7XpE114THFVd+SO6UhuJNP8YhCE3MhoO+XXxUEMjGsxaoAD2whGAjpJy5IwbOg=="
+      "version": "0.1.109",
+      "integrity": "sha512-wGEkaIxYwmezw1oDuhlPml6HGErybJvKck0PE+evFmEY9A4moahL9BEraken7agCuduckuFj9OZ3OhTRf+EGRg=="
     }
   ],
-  "authorizationDigest": "sha256:e283fb98ed52eda2930e658ba43a058d24d6c5d6d155a718bbdd0f3fcc8b3324"
+  "authorizationDigest": "sha256:f1a5046dd74df167175a575ca855b3b57e7f36722c9af1c94be867f19a5acb9e"
 }
