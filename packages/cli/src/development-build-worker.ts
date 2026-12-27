@@ -16,9 +16,10 @@ const externals = new Set(['react', 'react/jsx-runtime', 'react/jsx-dev-runtime'
   'react-dom', 'react-dom/client', 'remotion', 'zod', '@promptframe/component-kit', '@promptframe/contracts',
   '@promptframe/component-kit/layout',
   '@promptframe/component-kit/standard',
+  '@promptframe/component-kit/style', '@promptframe/component-kit/timing',
   '@promptframe/component-kit/preview', '@promptframe/component-kit/model-react',
   '@remotion/noise', '@remotion/shapes', 'three',
-  'three/addons/loaders/GLTFLoader.js', 'three/addons/environments/RoomEnvironment.js']);
+  'three/addons/loaders/GLTFLoader.js', 'three/addons/loaders/HDRLoader.js', 'three/addons/environments/RoomEnvironment.js']);
 /* The preview page shares only the add-ons listed in `externals`. Every other three add-on is bundled into the
  * component from the same three version the platform uses, as the platform's own build does; three itself stays
  * the shared copy. */

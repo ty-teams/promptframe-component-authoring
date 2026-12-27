@@ -50,11 +50,15 @@ test('captured model sources use only the same exact shared SDK and Three entrie
       import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
       import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
       import {usePromptFrameModel} from '@promptframe/component-kit/model-react';
-      export default function Component(){ return <span>{String([Scene,GLTFLoader,RoomEnvironment,usePromptFrameModel].length)}</span>; }`);
+      import * as Style from '@promptframe/component-kit/style';
+      import * as Timing from '@promptframe/component-kit/timing';
+      import {HDRLoader} from 'three/examples/jsm/loaders/HDRLoader.js';
+      export default function Component(){ return <span>{String([Scene,GLTFLoader,RoomEnvironment,usePromptFrameModel,Style,Timing,HDRLoader].length)}</span>; }`);
     const built = await buildDevelopmentContents(new DevelopmentContents(files, developmentLimits));
     assert.ok(built.runtimeImports.includes('three'));
     for (const id of ['three/addons/loaders/GLTFLoader.js', 'three/addons/environments/RoomEnvironment.js',
-      '@promptframe/component-kit/model-react']) assert.ok(built.runtimeImports.includes(id), id);
+      '@promptframe/component-kit/model-react', '@promptframe/component-kit/style', '@promptframe/component-kit/timing',
+      'three/addons/loaders/HDRLoader.js']) assert.ok(built.runtimeImports.includes(id), id);
     component.bytes = Buffer.from(`import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
       import {EffectComposer} from 'three/examples/jsm/postprocessing/EffectComposer.js';
       export default function Component(){ return <span>{String([RoundedBoxGeometry,EffectComposer].length)}</span>; }`);

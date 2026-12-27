@@ -124,7 +124,7 @@ export const cinema = <P extends Path>(settings: {
         float far = length(q);
         float w = max(dot(q/max(far, 1e-5), n) - .08, 0.)*(1. - smoothstep(reach*.5, reach*1.6, far));
         sum += w;
-        if (i%3 == 1 && w > 0.) near += min(texture2D(uScene, uv).rgb, vec3(3.))*w;   // 颜色只取四个点，够了
+        if (i%3 == 1 && w > 0.) near += min(max(texture2D(uScene, uv).rgb, vec3(0.)), vec3(3.))*w;   // 颜色只取四个点，够了
       }
       near *= 2.6/4.;
       gl_FragColor = vec4(sqrt(near/(1. + near)), clamp(1. - sum/12.*2.6, 0., 1.));   // 压进 0 到 1，画布用 8 位的就行
@@ -147,7 +147,7 @@ export const cinema = <P extends Path>(settings: {
     uniform sampler2D uScene; uniform sampler2D uCloud; uniform sampler2D uContact; uniform vec2 uTexel; uniform vec2 uContactTexel; uniform vec2 uUse;
     float away(vec2 uv){ float z = texture2D(uDepth, uv).x; return uClip.x*uClip.y/mix(uClip.y, uClip.x, z); }
     void main(){
-      vec3 color = texture2D(uScene, vUv).rgb;
+      vec3 color = max(texture2D(uScene, vUv).rgb, vec3(0.));   // 着色器算出的无效值在这里归零，不让虚焦和泛光摊开。取值写在前面、常量写在后面：软件渲染只在这个顺序下得到 0
       if (uUse.x > 0.) {
         float here = away(vUv), weight = 0.; vec4 sum = vec4(0.);
         for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
@@ -289,7 +289,7 @@ export const cinema = <P extends Path>(settings: {
   const downPass = stage({uSource: {value: null}, uTexel: {value: new three.Vector2()}, uFirst: {value: 0}, uFrom: {value: 0}}, /* glsl */ `
     uniform sampler2D uSource; uniform vec2 uTexel; uniform float uFirst; uniform float uFrom; varying vec2 vUv;
     vec3 bright(vec3 c){ return ${rich ? 'uFrom > 0. ? c*smoothstep(uFrom*.6, uFrom*1.6, max(c.r, max(c.g, c.b))) : ' : ''}c; }   // 只留亮处
-    vec3 take(vec2 o){ vec3 c = texture2D(uSource, vUv + o*uTexel).rgb; return uFirst > .5 ? bright(min(c, vec3(12.))) : c; }
+    vec3 take(vec2 o){ vec3 c = max(texture2D(uSource, vUv + o*uTexel).rgb, vec3(0.)); return uFirst > .5 ? bright(min(c, vec3(12.))) : c; }
     void main(){ gl_FragColor = vec4((take(vec2(-1., -1.)) + take(vec2(1., -1.)) + take(vec2(-1., 1.)) + take(vec2(1., 1.)))*.25, 1.); }`);
   const upPass = stage({uSource: {value: null}, uSmall: {value: null}, uTexel: {value: new three.Vector2()}}, /* glsl */ `
     uniform sampler2D uSource; uniform sampler2D uSmall; uniform vec2 uTexel; varying vec2 vUv;
@@ -334,7 +334,7 @@ export const cinema = <P extends Path>(settings: {
     uint mixBits(uvec3 v){ uint h = v.x*0x9e3779b1u ^ v.y*0x85ebca6bu ^ v.z*0xc2b2ae35u; h ^= h >> 15u; h *= 0x7feb352du; h ^= h >> 13u; h *= 0x846ca68bu; h ^= h >> 16u; return h; }
     float noise_(uint salt){ return float(mixBits(uvec3(uvec2(gl_FragCoord.xy), uint(uFrame)*7u + salt)) >> 8u)/16777216.; }
     void main(){
-      vec3 c = texture2D(uScene, vUv).rgb;
+      vec3 c = max(texture2D(uScene, vUv).rgb, vec3(0.));
       c = ${rich ? 'uFrom > 0. ? c + texture2D(uBloom, vUv).rgb*uGrade.y + texture2D(uRays, vUv).rgb : ' : ''}mix(c, texture2D(uBloom, vUv).rgb, uGrade.y) + texture2D(uRays, vUv).rgb;
       vec2 off = (vUv - .5)*vec2(uAspect/1.5, 1.);
       c *= 1. - uGrade.z*smoothstep(.12, .95, dot(off, off)*2.2);
@@ -415,7 +415,8 @@ export const cinema = <P extends Path>(settings: {
         resize(volumeTarget, width * VOLUME_SCALE, height * VOLUME_SCALE);
         draw(volumePass!, volumeTarget);
       }
-      if (foggy || contact > 0) {
+      // 这一遍总要走：没有接触处的暗和体积时它只照抄画面，顺带在虚焦和运动模糊之前去掉无效值
+      {
         resize(merged, width, height);
         mergePass.uniforms.uScene!.value = color;
         mergePass.uniforms.uCloud!.value = volumeTarget.texture;

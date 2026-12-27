@@ -4405,12 +4405,17 @@ async function fetchJson(url: string, init: RequestInit, code: string, guarded =
   const response = await fetch(url, accountRoute ? {...init, redirect: 'error'} : init);
   const payload = await response.json().catch(() => ({})) as Record<string, unknown>;
   if (!response.ok || payload.success === false) {
+    let nextAction = stringValue(payload.nextAction);
+    const retryable = typeof payload.retryable === 'boolean' ? payload.retryable : undefined;
     if (guarded) {
       const known = identityResponseError(payload.errorCode);
       if (known) throw known;
-      fail(`Platform request failed: HTTP ${response.status}.`, code);
+      // A guarded request repeats no free text from the server, only an action code.
+      if (nextAction && !/^[a-z0-9_.]{1,100}$/u.test(nextAction)) nextAction = undefined;
     }
-    fail(stringValue(payload.error) ?? `${url} failed: HTTP ${response.status}`, code);
+    throw new PromptFrameCliError(
+      guarded ? `Platform request failed: HTTP ${response.status}.` : stringValue(payload.error) ?? `${url} failed: HTTP ${response.status}`,
+      code, 1, undefined, nextAction || retryable !== undefined ? {nextAction, retryable} : undefined);
   }
   return payload;
 }
@@ -5819,12 +5824,16 @@ try {
         command,
         diagnostic: diagnostic(error.code, 'error', error.message, error.repairHint),
         failureReason: error.message,
-        retryable: false,
+        retryable: error.platform?.retryable ?? false,
+        ...(error.platform?.nextAction ? {nextAction: error.platform.nextAction} : {}),
       }), null, 2));
     } else {
       const translated = terminalDiagnostic({code: error.code, message: error.message, repairHint: error.repairHint});
       console.error(`${error.code}: ${translated.message}`);
       if (translated.repairHint) console.error(`${terminalHeading('Hint', '提示')}: ${translated.repairHint}`);
+      const {nextAction, retryable} = error.platform ?? {};
+      if (nextAction) console.error(`${terminalHeading('Next action', '下一步')}: ${nextAction}`);
+      if (retryable !== undefined) console.error(`${terminalHeading('Retryable unchanged', '能否原样重试')}: ${retryable ? terminalHeading('yes', '能') : terminalHeading('no', '不能')}`);
     }
     process.exit(error.exitCode);
   }

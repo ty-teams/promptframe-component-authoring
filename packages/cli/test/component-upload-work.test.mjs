@@ -22,7 +22,7 @@ test('one command intent distinguishes archives and never guesses a changed targ
   assert.equal(componentUploadWorkTarget({...work,sessionId:'s'.repeat(180)},'sha256:'+'a'.repeat(64)).sessionId.length,180);
 });
 
-async function fixture(t,mode,{work=true,changeConfig=false}={}){
+async function fixture(t,mode,{work=true,changeConfig=false,json=true}={}){
   const dir=await mkdtemp(path.join(tmpdir(),'owned-upload-work-'));t.after(()=>rm(dir,{recursive:true,force:true}));
   const config=path.join(dir,'config.json'),requests=[];
   await writeFile(path.join(dir,'own.zip'),'own isolated ZIP bytes');
@@ -42,6 +42,8 @@ async function fixture(t,mode,{work=true,changeConfig=false}={}){
       return reply(200,{success:true,contractVersion:'creation-component-upload/v1',target:mode==='changed'?{...target,sessionId:'wrong-work'}:target});
     }
     if(req.url==='/components/marketplace/upload'){
+      if(mode==='refused')return reply(503,{success:false,errorCode:'component_source_archive_write.unavailable',
+        error:'The component source could not be saved.',retryable:true,nextAction:'retry_after_archive_authority_is_restored'});
       if(mode==='upload-redirect'){res.writeHead(307,{Location:'/unexpected-second-upload'});res.end();return;}
       return reply(202,{success:true,jobId:'component_build_own',status:'queued'});
     }
@@ -51,7 +53,7 @@ async function fixture(t,mode,{work=true,changeConfig=false}={}){
   const endpoint='http://127.0.0.1:'+server.address().port;
   await writeFile(config,JSON.stringify({endpoint,credential:{endpoint,tokenSecret:'own-token'},sessionId:'legacy-resource-work',projectId:'legacy-project'}));
   let result,exit=0;
-  try{result=await run(process.execPath,[cli,'upload','own.zip','--endpoint',endpoint,'--json',
+  try{result=await run(process.execPath,[cli,'upload','own.zip','--endpoint',endpoint,...(json?['--json']:[]),
     ...(work?['--session-id','own-work','--project-id','own-project','--request-id','own-intent']:[])],{
       cwd:dir,env:{PATH:process.env.PATH,HOME:dir,XDG_CONFIG_HOME:dir,PROMPTFRAME_CONFIG:config,PROMPTFRAME_LANG:'en'},
     });}catch(error){result=error;exit=error.code;}
@@ -79,4 +81,15 @@ test('a work upload redirect cannot replay ZIP bytes at a second operation',asyn
   const r=await fixture(t,'upload-redirect');assert.notEqual(r.exit,0);
   assert.equal(r.requests.filter(q=>q.path.endsWith('/upload')).length,1);
   assert.equal(r.requests.filter(q=>q.path==='/unexpected-second-upload').length,0);
+});
+test('a refused upload says what to do next and whether the same command can be repeated',async t=>{
+  const json=await fixture(t,'refused',{work:false});assert.notEqual(json.exit,0);
+  const body=JSON.parse(json.text.slice(json.text.indexOf("{\n")));
+  assert.equal(body.failureReason,'The component source could not be saved.');
+  assert.equal(body.retryable,true);assert.equal(body.nextAction,'retry_after_archive_authority_is_restored');
+  const text=await fixture(t,'refused',{work:false,json:false});
+  assert.match(text.text,/The component source could not be saved\./);
+  assert.match(text.text,/Next action: retry_after_archive_authority_is_restored/);
+  assert.match(text.text,/Retryable unchanged: yes/);
+  console.log(text.text);
 });
