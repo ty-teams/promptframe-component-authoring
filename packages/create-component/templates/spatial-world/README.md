@@ -174,6 +174,7 @@ createSolids(stage, {geometry: new three.BoxGeometry(1, 1, 1), color: hex('#ffff
 - `summit` 13 秒，热气球从云里升出来，远处山顶的白汽断了，然后炸开，先看见光，后听见响。要大场面、要云烟火时看它。
 - `dive` 9.2 秒横屏，水上飞机在云上翻过身，贴着瀑布扎进峡湾，擦着水面拉起来。主角会飞、镜头要跟着它翻滚俯冲时看它，机位由 `../stage/flight.ts` 从一条路线算出来。
 - `dolphin` 8.6 秒横屏，海豚跳起来扎进水里，贴着珊瑚穿过鱼群，抬头看见太阳，再冲出水面。镜头要在水面上下来回穿时看它，水下的颜色、光柱、水花、气泡都在 `../stage/underwater.ts`。
+- `atlas` 10 秒横屏，桌上一张海图，画上去的船站起来，海水漫开，等高线长成山，再整片收回纸上。地图、沙盘、蓝图要和实景互相变时看它，变的本事在 `../stage/chart.ts`。
 - `water` 连续长镜头，有云和透镜；`cannae` 锁死镜头加硬切；`average` 有意做平面的例外；`zoom/nest` 穿过六个小世界，`zoom/pull` 从一盏灯拉到一百万倍以外。
 
 **材质和打光**：纸、陶、木、漆、金属、石、绒、冰、织物、砖、铸金的现成材质在 `../stage/surfaces`，写法 `createSolids(stage, {geometry, ...clay()})`。选哪种、影子软硬、怎么透光，动手前看 `samples/surfaces.md`；`samples/surfaces.ts` 是把它们摆在一起的 8 秒静物。
