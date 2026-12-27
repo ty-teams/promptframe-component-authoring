@@ -172,6 +172,7 @@ createSolids(stage, {geometry: new three.BoxGeometry(1, 1, 1), color: hex('#ffff
 - `hallway` 13 秒，第一视角：凑近看桌上的皮球，听见门响转头，追着球跑过走廊，被门撞歪，屏住气看它停在楼梯口。要让观众身在其中时看它。
 - `harbor` 9.7 秒横屏，雾里的小渔船看见一束灯光，镜头从浪尖一路升到云上，灯塔就在前面。要大海、高空、几公里外的远景时看它。
 - `summit` 13 秒，热气球从云里升出来，远处山顶的白汽断了，然后炸开，先看见光，后听见响。要大场面、要云烟火时看它。
+- `dive` 9.2 秒横屏，水上飞机在云上翻过身，贴着瀑布扎进峡湾，擦着水面拉起来。主角会飞、镜头要跟着它翻滚俯冲时看它，机位由 `../stage/flight.ts` 从一条路线算出来。
 - `water` 连续长镜头，有云和透镜；`cannae` 锁死镜头加硬切；`average` 有意做平面的例外；`zoom/nest` 穿过六个小世界，`zoom/pull` 从一盏灯拉到一百万倍以外。
 
 **材质和打光**：纸、陶、木、漆、金属、石、绒、冰、织物、砖、铸金的现成材质在 `../stage/surfaces`，写法 `createSolids(stage, {geometry, ...clay()})`。选哪种、影子软硬、怎么透光，动手前看 `samples/surfaces.md`；`samples/surfaces.ts` 是把它们摆在一起的 8 秒静物。
