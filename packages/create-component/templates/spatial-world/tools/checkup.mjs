@@ -3,10 +3,10 @@
  *
  *   node tools/checkup.mjs 草稿.mp4
  *
- * 列出：一闪而过的画面、黑白和没内容的帧、几乎不动的段落、硬切和突变的位置、声音的响度和最长的一段无声。
+ * 列出：一闪而过的画面、忽明忽暗的段落、黑白和没内容的帧、几乎不动的段落、硬切和突变的位置、声音的响度和最长的一段无声。
  * 帧号从 0 数，和拍图的帧号一致。只用机器上的 ffmpeg，两三分钟的片子十几秒看完。
  *
- * 它看不出来的：很小的东西没了几帧（1080p 里不到两百个像素宽）；小东西冒出来一下，雨点、枪火也这样，分不开；镜头正在猛甩时的闪；颜色慢慢变错。
+ * 它看不出来的：很小的东西没了几帧（1080p 里不到两百个像素宽）；小东西冒出来一下，雨点、枪火也这样，分不开；镜头正在猛甩时的闪；整幅只忽闪一点点（亮度差不到百分之三）；颜色慢慢变错。
  */
 import {spawn} from 'node:child_process';
 
@@ -24,6 +24,7 @@ const run = (name, args, take) => new Promise(done => {
   child.on('close', code => done({code, out, log}));
 });
 const lastLine = text => text.trim().split('\n').at(-1);
+const mean = list => list.reduce((a, b) => a + b, 0) / list.length;
 
 const probe = await run('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,width,height,avg_frame_rate,duration', '-of', 'json', file]);
 const streams = probe.code ? [] : JSON.parse(probe.out).streams;
@@ -42,7 +43,7 @@ const [wide, tall, cells] = [cols * CELL, rows * CELL, cols * rows];
 const second = Math.round(fps);
 const kept = Array.from({length: second + 1}, () => new Uint8Array(wide * tall * 3));   // 只留最近一秒，片子再长也不占内存
 const change = Array.from({length: MOST + 2}, () => []);   // change[k][t]：第 t 帧和它前面第 k 帧，每格差多少，0 到 255
-const [alike, blank, still, detail] = [[], [], [], []];   // detail[t]：第 t 帧每格里明暗起伏多大，有没有东西看它
+const [alike, blank, still, detail, glow] = [[], [], [], [], []];   // detail[t]：第 t 帧每格里明暗起伏多大，有没有东西看它；glow[t]：整幅平均多亮
 let [count, filled] = [0, 0];
 
 const cellOf = (x, y) => Math.floor(y / CELL) * cols + Math.floor(x / CELL);
@@ -82,6 +83,7 @@ const see = () => {
   alike.push(count ? outline(now, back(1)) : 1);
   const {light, peak, rough} = look(now);
   detail.push(rough);
+  glow.push(mean(light));
   const things = rough.filter(x => x > 2.5).length;
   blank.push(peak < 48 && Math.max(...light) < 16 ? '全黑' : Math.min(...light) > 238 ? '全白' : things ? '' : '几乎没内容');
   // 和一秒前比，有东西的格子里动了的不到一成半。只有字幕在换也算没动
@@ -105,7 +107,6 @@ const [seen, heard] = await Promise.all([
 if (!count) stop(`画面读不出来。${lastLine(seen.log)}`);
 
 // ---------------------------------------------------------------- 找
-const mean = list => list.reduce((a, b) => a + b, 0) / list.length;
 const whole = change[1].map(mean);
 const many = (t, over) => change[1][t].filter(x => x > over).length;
 
@@ -160,6 +161,16 @@ for (let long = 1; long <= MOST; long += 1) for (let t = long + 2; t + long * 2 
     if (others < group.size * 0.6 && (!came || group.size > cells / 3)) flashes.push({from: t, to: t + long - 1, group});
   }
 }
+// 忽明忽暗：整幅一帧就跳亮（或跳暗），两帧内又回来一大半，十帧内再来，至少三下。爆炸、闪电是突然亮、慢慢暗，不算
+const flickers = [];
+for (let t = 1; t + 2 < count; t += 1) {
+  const jump = glow[t] - glow[t - 1];
+  const back = Math.max(...[1, 2].map(k => (glow[t] - glow[t + k]) * Math.sign(jump)));
+  if (Math.abs(jump) < 6 || back < Math.max(6, Math.abs(jump) / 2)) continue;
+  const last = flickers.at(-1);
+  if (last && t - last.to <= 10) { last.to = t; last.times += 1; } else flickers.push({from: t, to: t, times: 1});
+  t += 1;   // 跳回来的那一帧不另算一下
+}
 // 换镜头的前后几帧里，有一块先没了，或者晚到了
 const edges = new Map();
 for (const cut of jumps.filter(isCut)) for (let gap = 1; gap <= MOST; gap += 1) for (const t of [cut - gap, cut + gap]) {
@@ -195,10 +206,14 @@ const list = (title, items) => {
 
 const odd = [];
 const taken = new Set();
+for (const {from, to, times} of flickers.filter(one => one.times > 2)) {
+  odd.push({from, to, say: `整个画面忽明忽暗，跳了 ${times} 次`});
+  for (let t = from - 1; t <= to + 2; t += 1) taken.add(t);
+}
 // 黑一下、白一下：短的要突然来突然走才算，慢慢暗下去的不算
 const empty = ['全黑', '全白', '几乎没内容'].flatMap(kind => spans(t => blank[t] === kind).map(one => ({...one, kind, long: one.to - one.from + 1})));
 for (const {from, to, kind, long} of empty) {
-  if (long > MOST || kind === '几乎没内容' || !from || to === count - 1 || Math.min(whole[from], whole[to + 1]) < 8) continue;
+  if (long > MOST || taken.has(from) || kind === '几乎没内容' || !from || to === count - 1 || Math.min(whole[from], whole[to + 1]) < 8) continue;
   odd.push({from, to, say: `${kind}，只有 ${long} 帧${jumps.includes(from) && alike[from] < 0.25 ? '' : '，前后都正常'}`});
   for (let t = from; t <= to + 1; t += 1) taken.add(t);
 }
