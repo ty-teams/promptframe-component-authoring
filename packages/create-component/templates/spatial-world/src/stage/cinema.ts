@@ -400,7 +400,6 @@ export const cinema = <P extends Path>(settings: {
       view.uViewAhead.value.copy(view.uForward.value).addScaledVector(view.uViewAcross.value, offX!).addScaledVector(view.uViewAbove.value, offY!);
 
       // 1、2 接触处的暗和体积
-      let picture = color;
       const contact = depth ? GRADE.contact : 0;
       const foggy = Boolean(volumePass && extras.volume!.update(path, t));
       if (contact > 0) {
@@ -416,17 +415,15 @@ export const cinema = <P extends Path>(settings: {
         draw(volumePass!, volumeTarget);
       }
       // 这一遍总要走：没有接触处的暗和体积时它只照抄画面，顺带在虚焦和运动模糊之前去掉无效值
-      {
-        resize(merged, width, height);
-        mergePass.uniforms.uScene!.value = color;
-        mergePass.uniforms.uCloud!.value = volumeTarget.texture;
-        mergePass.uniforms.uContact!.value = contactTarget.texture;
-        mergePass.uniforms.uTexel!.value.set(1 / volumeTarget.width, 1 / volumeTarget.height);
-        mergePass.uniforms.uContactTexel!.value.set(1 / contactTarget.width, 1 / contactTarget.height);
-        mergePass.uniforms.uUse!.value.set(contact, foggy ? 1 : 0);
-        draw(mergePass, merged);
-        picture = merged.texture;
-      }
+      resize(merged, width, height);
+      mergePass.uniforms.uScene!.value = color;
+      mergePass.uniforms.uCloud!.value = volumeTarget.texture;
+      mergePass.uniforms.uContact!.value = contactTarget.texture;
+      mergePass.uniforms.uTexel!.value.set(1 / volumeTarget.width, 1 / volumeTarget.height);
+      mergePass.uniforms.uContactTexel!.value.set(1 / contactTarget.width, 1 / contactTarget.height);
+      mergePass.uniforms.uUse!.value.set(contact, foggy ? 1 : 0);
+      draw(mergePass, merged);
+      let picture = merged.texture;
 
       // 对焦
       const focus = extras.focus?.(path, t);
