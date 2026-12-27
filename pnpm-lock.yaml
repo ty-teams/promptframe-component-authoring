@@ -35,6 +35,9 @@ importers:
       postcss-selector-parser:
         specifier: 7.1.0
         version: 7.1.0
+      three:
+        specifier: 0.184.0
+        version: 0.184.0
       typescript:
         specifier: ~5.7.0
         version: 5.7.3

@@ -1,4 +1,5 @@
-import { posix } from 'node:path';
+import { createRequire } from 'node:module';
+import nodePath, { posix } from 'node:path';
 import ts from 'typescript';
 import { build, version, type Plugin } from 'vite';
 import { DevelopmentContents } from './development-revisions.js';
@@ -18,8 +19,20 @@ const externals = new Set(['react', 'react/jsx-runtime', 'react/jsx-dev-runtime'
   '@promptframe/component-kit/preview', '@promptframe/component-kit/model-react',
   '@remotion/noise', '@remotion/shapes', 'three',
   'three/addons/loaders/GLTFLoader.js', 'three/addons/environments/RoomEnvironment.js']);
+/* The preview page shares only the add-ons listed in `externals`. Every other three add-on is bundled into the
+ * component from the same three version the platform uses, as the platform's own build does; three itself stays
+ * the shared copy. */
+const threeAddon = /^three\/(?:addons|examples\/jsm)\//u;
+const requireHere = createRequire(import.meta.url);
+const addonRoot = nodePath.resolve(requireHere.resolve('three/addons/loaders/GLTFLoader.js'), '../..') + nodePath.sep;
 let diagnosticCode = 'development.build.failed';
+let diagnosticDependency: string | undefined;
 function fail(code: string): never { diagnosticCode = code; throw new Error(code); }
+function unsupported(id: string): never {
+  // Only a package-like name is repeated back; never a local path or an address.
+  if (/^(?![./])[\w@./-]{1,200}$/u.test(id)) diagnosticDependency = id;
+  return fail('development.build.unsupported_dependency');
+}
 
 async function main() {
   let total = 0;
@@ -108,10 +121,24 @@ async function main() {
         if (!importer?.startsWith(entryPrefix)) return fail('development.build.uncaptured_import');
         source(id.slice(prefix.length)); return id;
       }
-      if (!importer?.startsWith(prefix) && !importer?.startsWith(entryPrefix)) return fail('development.build.uncaptured_import');
+      const fromAddon = Boolean(importer?.startsWith(addonRoot));
+      if (!fromAddon && !importer?.startsWith(prefix) && !importer?.startsWith(entryPrefix)) return fail('development.build.uncaptured_import');
+      if (threeAddon.test(id) && (fromAddon || importer!.startsWith(prefix))) {
+        const name = id.replace('three/examples/jsm/', 'three/addons/');
+        if (externals.has(name)) { importedRuntimes.add(name); return { id: name, external: true }; }
+        let file: string;
+        try { file = requireHere.resolve(name); } catch { return unsupported(id); }
+        return file.startsWith(addonRoot) ? file : unsupported(id);
+      }
+      if (fromAddon) {
+        if (id === 'three') { importedRuntimes.add(id); return { id, external: true }; }
+        if (!id.startsWith('.')) return unsupported(id);
+        const file = nodePath.resolve(importer!, '..', id);
+        return file.startsWith(addonRoot) ? file : fail('development.build.uncaptured_import');
+      }
       if (externals.has(id)) { importedRuntimes.add(id); return { id, external: true }; }
-      if (!importer.startsWith(prefix)) return fail('development.build.uncaptured_import');
-      if (!id.startsWith('.') || /[\\?#\0]/u.test(id)) return fail('development.build.unsupported_dependency');
+      if (!importer?.startsWith(prefix)) return fail('development.build.uncaptured_import');
+      if (!id.startsWith('.') || /[\\?#\0]/u.test(id)) return unsupported(id);
       const path = posix.normalize(posix.join(posix.dirname(importer.slice(prefix.length)), id));
       if (path === '..' || path.startsWith('../') || posix.isAbsolute(path)) return fail('development.build.uncaptured_import');
       const resolved = componentSourceRequestCandidates(importer.slice(prefix.length),id)
@@ -124,6 +151,7 @@ async function main() {
     },
     async load(id) {
       if (id.startsWith(entryPrefix)) return generated.get(id.slice(entryPrefix.length))!;
+      if (id.startsWith(addonRoot)) return null;
       if (!id.startsWith(prefix) && !id.startsWith(cssPrefix)) return fail('development.build.uncaptured_import');
       const path = id.startsWith(cssPrefix) ? id.slice(cssPrefix.length, -4) : id.slice(prefix.length), text = source(path);
       if (path.endsWith('.module.css')) {
@@ -188,4 +216,4 @@ async function main() {
 }
 
 try { await main(); }
-catch { process.stderr.write(JSON.stringify({ code: diagnosticCode })); process.exitCode = 1; }
+catch { process.stderr.write(JSON.stringify({ code: diagnosticCode, dependency: diagnosticDependency })); process.exitCode = 1; }

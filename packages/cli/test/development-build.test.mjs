@@ -55,9 +55,17 @@ test('captured model sources use only the same exact shared SDK and Three entrie
     assert.ok(built.runtimeImports.includes('three'));
     for (const id of ['three/addons/loaders/GLTFLoader.js', 'three/addons/environments/RoomEnvironment.js',
       '@promptframe/component-kit/model-react']) assert.ok(built.runtimeImports.includes(id), id);
-    component.bytes = Buffer.from(`import 'three/addons/loaders/UntrustedLoader.js'; export default ()=>null;`);
-    await assert.rejects(buildDevelopmentContents(new DevelopmentContents(files, developmentLimits)),
-      error => error.diagnosticCode === 'development.build.unsupported_dependency');
+    component.bytes = Buffer.from(`import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+      import {EffectComposer} from 'three/examples/jsm/postprocessing/EffectComposer.js';
+      export default function Component(){ return <span>{String([RoundedBoxGeometry,EffectComposer].length)}</span>; }`);
+    const bundled = await buildDevelopmentContents(new DevelopmentContents(files, developmentLimits));
+    assert.ok(bundled.runtimeImports.includes('three'));
+    assert.ok(!bundled.runtimeImports.some(id => /RoundedBox|EffectComposer/u.test(id)), 'other add-ons are bundled');
+    for (const id of ['three/addons/loaders/UntrustedLoader.js', 'non-shared-package']) {
+      component.bytes = Buffer.from(`import '${id}'; export default ()=>null;`);
+      await assert.rejects(buildDevelopmentContents(new DevelopmentContents(files, developmentLimits)),
+        error => error.diagnosticCode === 'development.build.unsupported_dependency' && error.dependency === id);
+    }
   } finally { await rm(root, {recursive: true, force: true}); }
 });
 

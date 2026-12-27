@@ -1,5 +1,6 @@
 import { PROMPTFRAME_PUBLIC_SECURITY_POLICY_DIGEST } from '@promptframe/contracts';
 import { buildDevelopmentContents, type DevelopmentBuildReceipt } from './development-build.js';
+import { unsupportedDependencyHint } from './development-process.js';
 import { validateDevelopmentContents, type DevelopmentValidationReceipt } from './development-validation.js';
 import { DevelopmentContents, DevelopmentRevisionGate, type CheckedDevelopmentModule } from './development-revisions.js';
 
@@ -85,8 +86,12 @@ export class DevelopmentModuleCoordinator {
       // The next event/manual refresh retries; no quiet-period sleep authorizes.
       return false;
     } catch (error) {
-      if (currentRequest()) this.#gate.invalidate(moduleId,
-        signal.aborted ? 'development.check.aborted' : diagnostic(error));
+      if (currentRequest()) {
+        const dependency = (error as { dependency?: unknown } | null)?.dependency;
+        if (typeof dependency === 'string') process.stderr.write(JSON.stringify({
+          code: diagnostic(error), moduleId, dependency, hint: unsupportedDependencyHint(dependency) }) + '\n');
+        this.#gate.invalidate(moduleId, signal.aborted ? 'development.check.aborted' : diagnostic(error));
+      }
       return false;
     } finally {
       if (currentRequest()) this.#active.delete(moduleId);

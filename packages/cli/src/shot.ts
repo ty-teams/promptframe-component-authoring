@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { chromium, type Browser, type Page } from 'playwright-core';
 import { PromptFrameCliError } from './cli-error.js';
 import { buildDevelopmentContents } from './development-build.js';
+import { unsupportedDependencyHint } from './development-process.js';
 import { validateDevelopmentContents } from './development-validation.js';
 import { captureDevelopmentModule } from './development-workspace.js';
 
@@ -20,7 +21,8 @@ interface PreviewShot {
 declare const window: { promptframeShot?: PreviewShot };
 
 const CONTROLS_HEIGHT = 140;
-const FRAME_HINT = 'The reason names what was still missing. Fix that layer, or try a neighbouring frame.';
+const FRAME_HINT = 'The reason names what was still missing. If an error follows it, the component threw: '
+  + 'fix that first. Otherwise try a neighbouring frame.';
 const NEW_LINK = 'Get a new address with studio_preview, action shot_link, and run the command again.';
 
 /** Opens the short-lived preview address in a private headless browser and saves the requested frames. */
@@ -28,28 +30,48 @@ export async function takeShots(options: { url: string; frames: number[]; target
   const url = previewUrl(options.url);
   const browser = await openBrowser();
   try {
-    const page = await browser.newPage();
     const failures: string[] = [];
-    page.on('pageerror', error => failures.push(error.message));
-    page.on('console', message => { if (message.type() === 'error') failures.push(message.text().slice(0, 400)); });
+    const newPage = async () => {
+      const opened = await browser.newPage();
+      opened.on('pageerror', error => failures.push(error.message));
+      opened.on('console', message => { if (message.type() === 'error') failures.push(message.text().slice(0, 400)); });
+      return opened;
+    };
+    let page = await newPage();
     const work = await openWork(page, url, failures);
     const outside = options.frames.find(frame => frame >= work.frames);
     if (outside !== undefined) throw new PromptFrameCliError(
       `Frame ${outside} is outside this work, which has frames 0 to ${work.frames - 1}.`, 'shot.frame_outside_work', 2);
     const bundles = await compile(options.targets, work.components);
-    // Room for the player controls below the picture, so one picture pixel is one output pixel.
-    await page.setViewportSize({ width: work.width, height: work.height + CONTROLS_HEIGHT });
-    await inPage(drawn(page, bundles), failures,
-      'shot.work_not_drawn', 'The work could not be drawn',
-      'Check the named component or asset. If you just changed a component, run its own preview to see the error.');
+    const draw = async () => {
+      const seen = failures.length;
+      // Room for the player controls below the picture, so one picture pixel is one output pixel.
+      await page.setViewportSize({ width: work.width, height: work.height + CONTROLS_HEIGHT });
+      await inPage(drawn(page, bundles), { slice: () => failures.slice(seen, seen + 3) },
+        'shot.work_not_drawn', 'The work could not be drawn',
+        'Check the named component or asset. If you just changed a component, run its own preview to see the error.');
+    };
+    await draw();
     mkdirSync(options.out, { recursive: true });
     const shots = [];
     const failedFrames: Array<{ frame: number; reason: string }> = [];
     let firstError: unknown;
+    // A component that throws at one frame leaves the player stopped, and every later frame would wait out its
+    // time for nothing. So the work is opened again after a frame that could not be captured.
+    let stopped = false;
     for (const frame of options.frames) {
       const path = join(options.out, `frame-${frame}.png`);
-      const seen = failures.length;
       try {
+        if (stopped) {
+          await page.close();
+          page = await newPage();
+          const again = await openWork(page, url, failures);
+          if (again.version !== work.version) throw new PromptFrameCliError(
+            'The work was changed while its frames were being captured. Run the command again.', 'shot.work_changed');
+          await draw();
+          stopped = false;
+        }
+        const seen = failures.length;
         await inPage((async () => {
           const clip = await page.evaluate(value => window.promptframeShot!.capture(value), frame);
           await page.screenshot({ path, clip });
@@ -57,6 +79,7 @@ export async function takeShots(options: { url: string; frames: number[]; target
         shots.push({ frame, path });
       } catch (error) {
         firstError ??= error;
+        stopped = true;
         failedFrames.push({ frame, reason: plainReason((error as Error).message) });
       }
     }
@@ -128,9 +151,12 @@ async function compile(targets: ShotTarget[], used: string[]) {
         artifactRevision: artifacts.revision, entries, runtimeImports,
         files: artifacts.readFiles().map(file => ({ path: file.path, base64: Buffer.from(file.bytes).toString('base64') })) });
     } catch (error) {
-      const { diagnosticCode, code, message } = error as { diagnosticCode?: string; code?: string; message?: string };
-      throw new PromptFrameCliError(`Component ${moduleId} did not compile: ${diagnosticCode ?? code ?? message}`,
-        'shot.component_not_compiled', 1, 'Run promptframe check and the type check in that directory to see the line.');
+      const { diagnosticCode, code, message, dependency } = error as
+        { diagnosticCode?: string; code?: string; message?: string; dependency?: string };
+      throw new PromptFrameCliError(`Component ${moduleId} did not compile: ${diagnosticCode ?? code ?? message}`
+        + (dependency ? ` (${dependency})` : ''), 'shot.component_not_compiled', 1,
+        dependency ? unsupportedDependencyHint(dependency)
+          : 'Run promptframe check and the type check in that directory to see the line.');
     }
   }
   if (targets.length && !bundles.length) throw new PromptFrameCliError(
