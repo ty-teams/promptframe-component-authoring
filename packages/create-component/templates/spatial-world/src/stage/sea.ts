@@ -19,7 +19,8 @@
  * 从低处一路升上去，高度按倍数走才匀：Math.exp(curve(时刻, 高度.map(Math.log))(t))。
  *
  * 多花多少：1080p 一片海一条船，几年前的游戏显卡每帧多 2 毫秒，没有显卡每帧多 0.3 秒；船每多一条，没有显卡时再多不到 0.1 秒。
- * 不合适：湖、河、岸边、要看见清楚倒影的静水，用 water.ts。没有水下，没有拍岸的浪，也没有暴风雨里迎面立起来的浪墙。
+ * 镜头要沉到水下：createSea 里写 under: true，从底下仰看也是对的；水里的雾、光柱、水花、气泡见 underwater.ts。
+ * 不合适：湖、河、岸边、要看见清楚倒影的静水，用 water.ts。没有拍岸的浪，也没有暴风雨里迎面立起来的浪墙。
  */
 import type * as THREE from 'three';
 import {AIR_GLSL, createWaveTexture} from './air';
@@ -130,6 +131,16 @@ function headingAt(track: Track, t: number) {
 }
 
 const POINTS = 32;
+/** 人在水下 deep 米，朝 d 看过去水是什么颜色：往上是亮的青绿，往下越来越深，太阳那边亮一团 */
+export const WATER_GLSL = /* glsl */ `
+vec3 waterAt(vec3 d, float deep){
+  vec3 up = vec3(.30, .92, .86), side = vec3(.022, .165, .185), down = vec3(.004, .035, .05);
+  vec3 c = d.y > 0. ? mix(side, up, pow(d.y, 1.6)) : mix(side, down, pow(-d.y, .55));
+  float s = max(dot(d, normalize(vec3(uSun.x, uSun.y*1.6, uSun.z))), 0.);
+  c += vec3(.5, 1., .85)*(.20*pow(s, 5.) + .5*pow(s, 40.));
+  return c*exp(-max(deep, 0.)*vec3(.037, .018, .016))*uSunColor.g*.23;
+}
+`;
 const LAMPS = 4;
 
 export function createSea(stage: Stage, input: {
@@ -140,9 +151,11 @@ export function createSea(stage: Stage, input: {
   clouds?: boolean;
   /** 深水的颜色，不写是大洋的深蓝 */
   deep?: V3;
+  /** 镜头会不会沉到水下。写了，从底下仰看，头顶一圈是天，再往外水面像镜子 */
+  under?: boolean;
 }) {
   const {three, air, noise, seed} = stage;
-  const {swell, boats = 1, clouds = false, deep = [0.0024, 0.018, 0.04]} = input;
+  const {swell, boats = 1, clouds = false, deep = [0.0024, 0.018, 0.04], under = false} = input;
   const waves = createWaveTexture(three, seed + 5);
   waves.anisotropy = 8;
   // 一圈圈往外放大的网格，跟着镜头走，从半米铺到两百多公里。y 里存这一圈有多稀
@@ -192,7 +205,7 @@ export function createSea(stage: Stage, input: {
       }`,
     fragmentShader: /* glsl */ `
       ${AIR_GLSL} ${SHADOW_GLSL} ${swell.glsl} ${clouds ? LAYER_GLSL : ''}
-      ${air.lamps ? LAMP_GLSL : ''}
+      ${air.lamps ? LAMP_GLSL : ''}${under ? WATER_GLSL : ''}
       uniform sampler2D uNoise; uniform sampler2D uWaves; uniform sampler2D uTrail; uniform float uPix; uniform vec3 uDeep;
       uniform vec4 uBoat[${boats}]; uniform vec4 uRound[${boats}]; uniform vec4 uLamp[${LAMPS}]; uniform vec3 uLampColor[${LAMPS}];
       varying vec3 vWorld; varying vec2 vBase;
@@ -285,7 +298,17 @@ export function createSea(stage: Stage, input: {
         lost += rough*(.002*(1. - near1) + .003*(1. - near2) + .0036*(1. - near3) + .0028*(1. - near4));
         float milk = 0., hull = 0., foam = wakes(p, foot, milk, slope, hull);
 
-        vec3 n = normalize(vec3(-slope.x, 1., -slope.y));
+${under ? `        if (!gl_FrontFacing) {                                                        // 从水下往上看：光拐一个弯出去，太斜就出不去，照出深处
+          vec3 n = normalize(vec3(slope.x*1.5, -1., slope.y*1.5)), out_ = refract(-v, n, 1.333), color;
+          if (dot(out_, out_) > .01) {
+            float s = max(dot(out_, uSun), 0.), graze = pow(1. - max(dot(v, n), 0.), 3.);
+            color = (skyColor(vec3(out_.x, abs(out_.y), out_.z))*.8 + uSunColor*(.4*pow(s, 7.) + 2.6*pow(s, 90.)))*vec3(.62, 1., .95)*(1. - graze*.8);
+          } else color = waterAt(normalize(reflect(-v, n)), -cameraPosition.y)*1.25;
+          color = mix(color, vec3(.52, .92, .88)*uSunColor.g*.3, clamp(foam*.9 + milk*.6, 0., 1.)*.85);
+          gl_FragColor = vec4(color*mix(1., shaded, .6), 1.);
+          return;
+        }
+` : ''}        vec3 n = normalize(vec3(-slope.x, 1., -slope.y));
         float nv = dot(n, v);
         if (nv < .04) { n = normalize(n + v*(.04 - nv)); nv = max(dot(n, v), .02); }
         float sigma = sqrt(lost), fresnel = .02 + .98*pow(1. - nv, 5.*exp(-2.69*sigma))/(1. + 22.7*pow(sigma, 1.5));
