@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -18,18 +18,45 @@ interface PreviewShot {
   show(bundles: unknown[]): Promise<void>;
   capture(frame: number): Promise<{ x: number; y: number; width: number; height: number }>;
 }
-declare const window: { promptframeShot?: PreviewShot };
+declare const window: { promptframeShot?: PreviewShot; card?: WebGL2RenderingContext | null };
 
 const CONTROLS_HEIGHT = 140;
 const FRAME_HINT = 'The reason names what was still missing. If an error follows it, the component threw: '
   + 'fix that first. Otherwise try a neighbouring frame.';
 const NEW_LINK = 'Get a new address with studio_preview, action shot_link, and run the command again.';
+/** A headless browser on Linux draws in software unless it is sent to the graphics driver, and WSL reaches its card
+ * through this one driver only. On macOS and Windows the browser chooses for itself and is started as always. */
+const CARD_ARGS = ['--ignore-gpu-blocklist', '--use-angle=gl-egl'];
+const CARD_ENV = existsSync('/dev/dxg') ? { GALLIUM_DRIVER: 'd3d12' } : {};
+/** The first picture is the slow one, while the driver prepares every material: up to 17 s for a heavy film. */
+const CARD_STEP_LIMIT = 30_000;
+const SOFTWARE = /swiftshader|llvmpipe|softpipe|basic render/iu;
 
-/** Opens the short-lived preview address in a private headless browser and saves the requested frames. */
-export async function takeShots(options: { url: string; frames: number[]; targets: ShotTarget[]; out: string }) {
+interface ShotOptions { url: string; frames: number[]; targets: ShotTarget[]; out: string }
+
+/** Saves the requested frames of the work at the short-lived preview address. The graphics card is tried first. When
+ * anything goes wrong with it, nothing it drew is kept and everything is done again from the start without it. */
+export async function takeShots(options: ShotOptions) {
   const url = previewUrl(options.url);
-  const browser = await openBrowser();
+  const launch = browserLauncher();
+  let why = 'the browser found no graphics card it could use';
+  if (process.env.PROMPTFRAME_SHOT_SOFTWARE) why = 'PROMPTFRAME_SHOT_SOFTWARE is set';
+  else if (process.platform === 'linux' && (existsSync('/dev/dxg') || existsSync('/dev/dri'))) {
+    try { return await capture(await launch(true), url, options, true, ''); }
+    catch (error) {
+      // These are about the request, not about the picture: a second round would only say the same later.
+      if (error instanceof PromptFrameCliError && /^shot\.(?:component_|frame_outside)/u.test(error.code)) throw error;
+      why = `the graphics card was tried and given up, ${(error as Error).message.split('\n')[0]!.slice(0, 300).replace(/\.+$/u, '')}`;
+    }
+  }
+  return capture(await launch(false), url, options, false, why);
+}
+
+async function capture(browser: Browser, url: string, options: ShotOptions, onCard: boolean, why: string) {
   try {
+    const card = onCard ? await Promise.race([openCard(browser), tooSlow()]) : undefined;
+    const inTime = <T>(work: Promise<T>) => card ? Promise.race([work, tooSlow()]) : work;
+    const pictures: Buffer[] = [];
     const failures: string[] = [];
     const newPage = async () => {
       const opened = await browser.newPage();
@@ -47,13 +74,13 @@ export async function takeShots(options: { url: string; frames: number[]; target
       const seen = failures.length;
       // Room for the player controls below the picture, so one picture pixel is one output pixel.
       await page.setViewportSize({ width: work.width, height: work.height + CONTROLS_HEIGHT });
-      await inPage(drawn(page, bundles), { slice: () => failures.slice(seen, seen + 3) },
+      await inPage(inTime(drawn(page, bundles)), { slice: () => failures.slice(seen, seen + 3) },
         'shot.work_not_drawn', 'The work could not be drawn',
         'Check the named component or asset. If you just changed a component, run its own preview to see the error.');
     };
     await draw();
     mkdirSync(options.out, { recursive: true });
-    const shots = [];
+    const shots: Array<{ frame: number; path: string }> = [];
     const failedFrames: Array<{ frame: number; reason: string }> = [];
     let firstError: unknown;
     // A component that throws at one frame leaves the player stopped, and every later frame would wait out its
@@ -72,12 +99,14 @@ export async function takeShots(options: { url: string; frames: number[]; target
           stopped = false;
         }
         const seen = failures.length;
-        await inPage((async () => {
+        await inPage(inTime((async () => {
           const clip = await page.evaluate(value => window.promptframeShot!.capture(value), frame);
-          await page.screenshot({ path, clip });
-        })(), { slice: () => failures.slice(seen, seen + 3) }, 'shot.frame_not_drawn', `Frame ${frame} could not be captured`, FRAME_HINT);
+          if (card) pictures.push(await page.screenshot({ clip }));
+          else await page.screenshot({ path, clip });
+        })()), { slice: () => failures.slice(seen, seen + 3) }, 'shot.frame_not_drawn', `Frame ${frame} could not be captured`, FRAME_HINT);
         shots.push({ frame, path });
       } catch (error) {
+        if (card) throw error;
         firstError ??= error;
         stopped = true;
         failedFrames.push({ frame, reason: plainReason((error as Error).message) });
@@ -85,11 +114,60 @@ export async function takeShots(options: { url: string; frames: number[]; target
     }
     // Nothing was saved: report it as the failure it is. Otherwise keep what was captured and name the rest.
     if (!shots.length && firstError) throw firstError;
+    await card?.vouchFor(pictures);
+    pictures.forEach((picture, index) => writeFileSync(shots[index]!.path, picture));
+    const drawnBy = card?.name ?? await browser.newPage().then(whoDraws).catch(() => '');
     return { workVersion: work.version, localComponents: bundles.map(bundle => bundle.moduleId), shots,
+      drawing: drawnBy && !SOFTWARE.test(drawnBy) ? `Drawn by the graphics card: ${drawnBy}.` : `Drawn in software: ${why}.`,
       ...(failedFrames.length ? { failedFrames, hint: FRAME_HINT } : {}) };
   } finally {
     await browser.close();
   }
+}
+
+function tooSlow(): Promise<never> {
+  return new Promise((_, reject) => {
+    setTimeout(() => reject(Error(`not done within ${CARD_STEP_LIMIT / 1000} seconds`)), CARD_STEP_LIMIT).unref();
+  });
+}
+
+/** Paints the page white with WebGL and names what painted it. */
+function whoDraws(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    document.body.style.cssText = 'margin:0;background:#000';
+    const gl = document.body.appendChild(document.createElement('canvas')).getContext('webgl2', { preserveDrawingBuffer: true });
+    window.card = gl;
+    gl?.clearColor(1, 1, 1, 1);
+    gl?.clear(gl.COLOR_BUFFER_BIT);
+    const info = gl?.getExtension('WEBGL_debug_renderer_info');
+    return gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
+  });
+}
+
+/** A driver can start and still show nothing, so what it painted white has to come back white in a picture. The page
+ * stays open: when the card stops halfway, this canvas is lost together with those of the work. */
+async function openCard(browser: Browser) {
+  const page = await browser.newPage({ viewport: { width: 64, height: 64 } });
+  const name = await whoDraws(page);
+  if (!name || SOFTWARE.test(name)) throw Error('the browser does not draw with it');
+  const brightest = (picture: Buffer) => page.evaluate(async data => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const context = Object.assign(document.createElement('canvas'), { width: 64, height: 64 })
+      .getContext('2d', { willReadFrequently: true })!;
+    context.drawImage(image, 0, 0, 64, 64);
+    return Math.max(...context.getImageData(0, 0, 64, 64).data.filter((_, index) => index % 4 < 3));
+  }, picture.toString('base64'));
+  if (await brightest(await page.screenshot()) < 250) throw Error('it shows nothing');
+  return {
+    name,
+    async vouchFor(pictures: Buffer[]): Promise<void> {
+      if (await page.evaluate(() => window.card!.isContextLost())) throw Error('it stopped halfway');
+      for (const picture of pictures) if (await brightest(picture) > 8) return;
+      throw Error('every frame came out black');
+    },
+  };
 }
 
 function previewUrl(value: string): string {
@@ -108,25 +186,28 @@ function browserInstaller(): string {
 
 /** Everything temporary goes into one directory that is removed when this process ends, also after an error or
  * Ctrl-C: Playwright leaves empty directories behind when a browser is missing. The user's own browser is never touched. */
-async function openBrowser(): Promise<Browser> {
+function browserLauncher(): (onCard: boolean) => Promise<Browser> {
   const env = { ...process.env } as Record<string, string>;
   const temporary = mkdtempSync(join(tmpdir(), 'promptframe-shot-'));
   process.once('exit', () => rmSync(temporary, { recursive: true, force: true, maxRetries: 3 }));
   process.env.TMPDIR = process.env.TEMP = process.env.TMP = temporary;
   const executablePath = env.PROMPTFRAME_CHROMIUM_EXECUTABLE;
-  let reason = '';
-  for (const choice of executablePath ? [{ executablePath }] : [{ channel: 'chrome' }, { channel: 'msedge' }, {}]) {
-    try { return await chromium.launch({ ...choice, env, headless: true, chromiumSandbox: true, timeout: 20_000 }); }
-    catch (error) {
-      const text = String(error);
-      if (!/is not found at|executable doesn't exist|ENOENT/iu.test(text))
-        reason ||= text.split('\n').filter(line => line.trim() && !/<launching>|logs?:$/iu.test(line)).slice(0, 8).join('\n');
+  return async onCard => {
+    const drawing = onCard ? { args: CARD_ARGS, env: { ...CARD_ENV, ...env } } : { env };
+    let reason = '';
+    for (const choice of executablePath ? [{ executablePath }] : [{ channel: 'chrome' }, { channel: 'msedge' }, {}]) {
+      try { return await chromium.launch({ ...choice, ...drawing, headless: true, chromiumSandbox: true, timeout: 20_000 }); }
+      catch (error) {
+        const text = String(error);
+        if (!/is not found at|executable doesn't exist|ENOENT/iu.test(text))
+          reason ||= text.split('\n').filter(line => line.trim() && !/<launching>|logs?:$/iu.test(line)).slice(0, 8).join('\n');
+      }
     }
-  }
-  if (reason) throw new PromptFrameCliError(`The browser was found but did not start: ${reason}`, 'shot.browser_failed');
-  throw new PromptFrameCliError(executablePath ? 'PROMPTFRAME_CHROMIUM_EXECUTABLE points at a file that does not exist.'
-    : 'No Chrome or Edge was found on this computer.', 'shot.browser_missing', 1,
-    `Run this once, it needs no administrator rights, then try again: node "${browserInstaller()}" install --only-shell chromium`);
+    if (reason) throw new PromptFrameCliError(`The browser was found but did not start: ${reason}`, 'shot.browser_failed');
+    throw new PromptFrameCliError(executablePath ? 'PROMPTFRAME_CHROMIUM_EXECUTABLE points at a file that does not exist.'
+      : 'No Chrome or Edge was found on this computer.', 'shot.browser_missing', 1,
+      `Run this once, it needs no administrator rights, then try again: node "${browserInstaller()}" install --only-shell chromium`);
+  };
 }
 
 async function openWork(page: Page, url: string, failures: string[]): Promise<Work> {
