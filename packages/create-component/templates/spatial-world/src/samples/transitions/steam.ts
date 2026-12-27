@@ -2,8 +2,9 @@
  * 白汽漫过镜头：一杯热茶的汽越冒越大，迎面漫过来，满眼都是白；散开时是清晨的茶山，雾正从坡上退下去。
  *
  * 什么题目用它：东西和它的来处，眼前和远方，睡着和醒来。比硬切慢，适合要喘一口气的地方。
- * 接缝在哪：shot 变号的那一帧，镜头整个在云里，两边都只剩一片白。接得住靠两样：
- *   两边白得一样。云里头照不到太阳，亮不亮全看天光，所以快盖满时把天光提到 white，换过去再放下来；
+ * 接缝在哪：shot 变号的那一帧，两边都只剩白汽。接得住靠三样：
+ *   全白只有五六帧，而且云不贴到镜头上，前后都隔着一段，看得见一团一团在动；整屏一片匀的白，观众会以为断了。
+ *   两边白得一样。云里头照不到太阳，亮不亮全看天光，所以快盖满时把天光提到 white，换过去从 open 再放下来；
  *   打开和盖上不是同一个动作。盖上是迎面漫过来，打开是云顶沉到镜头底下，山尖先露出来，最后从谷里退干净。
  * 换成别的：黑烟、沙尘、海雾，改 white 的颜色。漫得多快改 cover 和 clear 两个时刻。
  *   云由 stage/billow.ts 画。layer 的 cover 写到 1 以上就一条缝都不留，盖满镜头的那一段要这样写。
@@ -18,9 +19,10 @@ import {clay, lacquer, velvet, wood, woven} from '../../stage/surfaces';
 import {sunAt, type Timeline} from '../../stage/timeline';
 import type {AirSettings, CameraPose, Light, Path, World} from '../../stage/types';
 
-/** 屋里的光从左边的窗进来，山上的太阳也在左后方。中间的 white 是人在云里时的天光 */
+/** 屋里的光从左边的窗进来，山上的太阳也在左后方。white 和 open 是换的那一刻两边的光：盖上时在云深处，全靠天光；打开时在云顶底下，晒得到太阳，天光就给少些 */
 const room: Light = {sun: sunAt(24, -64), sunColor: [3.4, 2.5, 1.6], zenith: [0.03, 0.036, 0.045], horizon: [0.11, 0.1, 0.09], glow: [0.2, 0.13, 0.07], fog: 0};
-const white: Light = {sun: sunAt(22, -52), sunColor: [4.2, 3.1, 1.9], zenith: [0.92, 0.88, 0.82], horizon: [1.9, 1.75, 1.55], glow: [0.3, 0.2, 0.1], fog: 0};
+const white: Light = {sun: sunAt(22, -52), sunColor: [5.4, 4.1, 2.8], zenith: [0.72, 0.7, 0.67], horizon: [1.5, 1.4, 1.27], glow: [0.3, 0.2, 0.1], fog: 0};
+const open: Light = {...white, sunColor: [3.3, 2.6, 1.8], zenith: [0.42, 0.42, 0.42], horizon: [0.86, 0.82, 0.76]};
 const hill: Light = {sun: sunAt(19, -44), sunColor: [4.6, 3.3, 1.95], zenith: [0.06, 0.13, 0.27], horizon: [0.5, 0.47, 0.42], glow: [0.8, 0.5, 0.22], fog: 0.004};
 const blend = (a: Light, b: Light, u: number): Light => ({
   sun: mix3(a.sun, b.sun, u), sunColor: mix3(a.sunColor, b.sunColor, u), zenith: mix3(a.zenith, b.zenith, u),
@@ -42,23 +44,23 @@ const createPath = (timeline: Timeline): Tea => {
   };
   return {
     timeline, change, cameraAt,
-    lightAt: t => (t < change ? blend(room, white, ease(cover + 0.12, change - 0.2, t)) : blend(white, hill, ease(change + 0.1, change + 0.8, t))),
+    lightAt: t => (t < change ? blend(room, white, ease(cover + 0.12, change - 0.2, t)) : blend(open, hill, ease(change, change + 0.6, t))),
     subjectAt: () => CUP,
     weather(t) {
       const {eye, shot} = cameraAt(t);
       if (shot === 0) {
         // 没有云的圆球往后退，云的边从茶杯后面漫过茶杯，再漫过镜头
         const u = Math.max(0, t - cover) / (change - 0.1 - cover);
-        const [R, ahead] = [16, mix(10, 0.25, Math.min(1, u) ** 1.2)];
+        const [R, ahead] = [16, mix(10, 1.7, Math.min(1, u) ** 1.2)];
         return {
           wind: [0.25, 0, 0.55],
           layer: {bottom: -30, top: 6, cover: 1.5, puff: 1, shift: [3, 7], hole: {at: add(eye, scale([0.3, 0.12, 0.95], R - ahead)), radius: R}},
           plumes: [{from: [CUP[0], 0.7, CUP[2]], since: -20, width: mix(0.065, 0.2, ease(0.3, change, t)), rise: 0.95, spread: mix(0.17, 0.3, ease(0.3, change, t)), tint: [0.75, 0.75, 0.75], fade: mix(0.62, 1.6, ease(0.3, change, t))}],
         };
       }
-      // 云顶沉下去，山尖先露出来
+      // 一开头镜头前面也空着一段，看得见云团；云顶马上沉下去，山尖先露出来
       const u = (t - change) / (clear - change);
-      return {wind: [1.4, 0, 1.8], layer: {bottom: -60, top: mix(23, 1.6, 1 - Math.max(0, 1 - u) ** 2.2) - 2.4 * Math.max(0, t - clear), cover: mix(1.5, 1.2, ease(0.25, 1, u)), puff: 5, shift: [40, 12]}};
+      return {wind: [1.4, 0, 1.8], layer: {bottom: -60, top: mix(17.5, 1.6, 1 - Math.max(0, 1 - u) ** 3) - 2.4 * Math.max(0, t - clear), cover: mix(1.5, 1.2, ease(0.25, 1, u)), puff: 5, shift: [40, 12], hole: {at: eye, radius: 9}}};
     },
   };
 };

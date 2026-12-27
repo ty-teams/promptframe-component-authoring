@@ -1,16 +1,16 @@
 /**
- * 撞上去：天没亮，撞木荡回来撞在铜钟上。镜头跟着它一起冲到钟面那朵铜莲花跟前，满屏的金，从正中间炸开，是云海上的日出；钟声推着一圈云往外走。
+ * 撞上去：天没亮，撞木荡回来撞在铜钟上。镜头跟着它一起冲到钟面那朵铜莲花跟前，满屏发亮的铜，弹开是云海上的日出；钟声推着一圈云往外走。
  *
  * 什么题目用它：一锤定音，一件事落下去，后面全变了；开场、点题、宣布结果。
- * 接缝在哪：shot 变号的那一帧。满屏都是钟的铜金色，太阳也是这个颜色，又正好在刚才撞的地方，所以是“撞出来的”。
- *   震一下四分之一秒就收住，亮的那几帧留着颜色，不会全白。
- * 换成别的：槌子敲鼓、球踢进网、印章盖下去都行。撞的东西改 build 里 hall 那一组，撞在哪改 SPOT，满屏的颜色照那个面改 GOLD；
+ * 接缝在哪：shot 变号的那一帧。前一帧是铜莲花自己糊开、过曝，后一帧是朝霞和太阳一样糊、一样亮，太阳又正好在刚才撞的地方，所以是“撞出来的”。
+ *   没有另外画光，亮和糊都是画面自己的；六七帧里落回正常，震一下四分之一秒收住。
+ * 换成别的：槌子敲鼓、球踢进网、印章盖下去都行。撞的东西改 build 里 hall 那一组，撞在哪改 SPOT，挑花纹最密、最亮的一处；
  *   新画面里把同样颜色的一样东西放在画面正中。冲多快、怎么震都在 stage/joins.ts 的 crashInto 里，不用自己写。
  */
 import type * as THREE from 'three';
 import {createBillow} from '../../stage/billow';
 import {cinema, studio} from '../../stage/cinema';
-import {crashInto, createFlash, type Crash} from '../../stage/joins';
+import {crashInto, type Crash} from '../../stage/joins';
 import {curve, ease, hex, mix, seededRandom, softEase, type V3} from '../../stage/maths';
 import {createSky} from '../../stage/sky';
 import {createShadow, createSolids, type Solids} from '../../stage/solids';
@@ -21,7 +21,6 @@ import type {AirSettings, CameraPose, Grade, Light, Path, World} from '../../sta
 /** 钟面的莲花座在哪；镜头撞在它右上角的花瓣上，撞木从旁边过，谁也不挡谁 */
 const SEAT: V3 = [0, 1.25, 0.89];
 const SPOT: V3 = [0.19, 1.4, 0.93];
-const GOLD = hex('#df8c30');
 /** 绳子多长 */
 const ROPE = 2.15;
 
@@ -45,7 +44,7 @@ const createPath = (timeline: Timeline): Bell => {
     const eye: V3 = [0.6 * s, 20 + 0.9 * s, 24 + 1.1 * s];
     return {eye, look: [eye[0], eye[1] + 40 * Math.sin(pitch), eye[2] - 40 * Math.cos(pitch)], up: [0, 1, 0], fov: 42, near: 0.1, far: 3000};
   };
-  const hit = crashInto({from: hall, to: hills, at, spot: SPOT, color: GOLD});
+  const hit = crashInto({from: hall, to: hills, at, spot: SPOT});
   return {
     timeline, hit, home, cameraAt: hit.cameraAt,
     backAt: t => (t < from ? pull(t) : 1.2 * Math.cos((Math.PI / 2) * Math.min(1, (t - from) / (at - from)))),   // 荡到最低点时最快，正好撞上
@@ -76,7 +75,7 @@ export const world: World<Bell> = {
   },
   air, createPath,
   look: cinema<Bell>({
-    grade: (t, path) => (t < path.hit.when ? base : {...base, exposure: 0.92, saturation: 1.16, contrast: 1.16, bloom: 0.34}), air,
+    grade: (t, path) => (t < path.hit.when ? {...base, exposure: path.hit.over(t)} : {...base, exposure: 0.92 * path.hit.over(t), saturation: 1.16, contrast: 1.16, bloom: 0.34}), air,
     extras: stage => ({
       volume: createBillow<Bell>(stage, (path, t) => {
         const s = t - path.hit.when;
@@ -96,7 +95,6 @@ export const world: World<Bell> = {
     const {three} = stage;
     const random = seededRandom(stage.seed);
     const sky = createSky(three, stage.noise, stage.air);
-    const flash = createFlash(stage);
     const [hall, hills] = [new three.Group(), new three.Group()];
     const parts: Solids[] = [];
     const add = (group: THREE.Group, matter: Parameters<typeof createSolids>[1], ...spots: [at: V3, size?: V3, turn?: V3][]) => {
@@ -230,12 +228,10 @@ export const world: World<Bell> = {
 
     return {
       objects: [shadow.mesh, sky.mesh, hall, hills],
-      front: [flash.mesh],
       update(path, t) {
         const before = t + 1e-4 < path.hit.when;
         hall.position.y = before ? 0 : -3000;
         hills.position.y = before ? -3000 : 0;
-        flash.update(path.hit, t);
 
         // 撞木用四根绳吊着，前后荡时一直是平的
         const back = path.backAt(t);
@@ -270,7 +266,7 @@ export const world: World<Bell> = {
         wings.commit();
         shadow.refresh();
       },
-      dispose() { for (const part of [...parts, sky, flash, shadow]) part.dispose(); },
+      dispose() { for (const part of [...parts, sky, shadow]) part.dispose(); },
     };
   },
 };
