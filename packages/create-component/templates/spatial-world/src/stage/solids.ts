@@ -166,7 +166,8 @@ export function createSolids(stage: Stage, input: Matter & {
   const {three, seed} = stage;
   const count = input.count ?? 1;
   const random = seededRandom(seed + count);
-  const geometry = input.geometry;
+  // 每个实例的四个数挂在几何体上。几何体已经给别的一组用过就复制一份，否则这次会按自己的个数改写它，实例多的那组读越界，画面成片发黑
+  const geometry = input.geometry.getAttribute('aPick') ? input.geometry.clone() : input.geometry;
   geometry.setAttribute('aPick', new three.InstancedBufferAttribute(
     new Float32Array(Array.from({length: count}, (_, i) => input.pick?.(i) ?? [random(), random(), random(), random()]).flat()), 4));
   const {material, depth, uniforms} = createMatter(stage, input);
