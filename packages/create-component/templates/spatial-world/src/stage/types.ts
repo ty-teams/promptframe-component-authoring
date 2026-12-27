@@ -47,7 +47,7 @@ export type LightKey = {
 export type Lamp = {at: V3; aim: V3; color: V3; power: number; size: number; beam?: number};
 
 /** cinema.ts 的调色 */
-export type Grade = {
+export interface Grade {
   exposure: number;
   bloom: number;
   vignette: number;
@@ -68,7 +68,7 @@ export type Grade = {
   /** 暗部、亮部各乘一个颜色，[1, 1, 1] 是不偏 */
   shadows?: V3;
   highlights?: V3;
-};
+}
 
 /** 声音表。sound/make_sound.py 照着它合成，时间都写成「哪一段的百分之几」。 */
 export type Moment = readonly [beat: string, at: number];
