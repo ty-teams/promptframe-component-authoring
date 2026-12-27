@@ -17,6 +17,7 @@
 import type * as THREE from 'three';
 import {AIR_GLSL, createAir} from './air';
 import {bend, crease, cut, direction, type Fold, type Point} from './crease';
+import {LAMP_GLSL} from './lamps';
 import {ease} from './maths';
 import {createShadow, SHADOW_GLSL} from './solids';
 import type {CameraPose, Stage, V3} from './types';
@@ -34,7 +35,7 @@ const TORN = /* glsl */ `
   float breadth(float y){ return .004 + .05*pow(textureLod(uNoise, vec2(y*.8, .11), 0.).r, 1.6) + (textureLod(uNoise, vec2(y*4., .43), 0.).b - .5)*.006; }
 `;
 
-const FACE = (count: number, letter: boolean, torn: boolean, input: {declare?: string; surface?: string; through?: number}) => /* glsl */ `
+const FACE = (count: number, letter: boolean, torn: boolean, input: {declare?: string; surface?: string; through?: number}, lamps: boolean) => /* glsl */ `
   uniform sampler2D uNoise; uniform vec2 uSize; uniform vec3 uRip;   // uRip：撕到多低、撕口推到哪、一个像素多大
   varying vec2 vSheet; varying vec3 vWorld; varying vec3 vFacing; varying float vHalf;
   ${torn ? /* glsl */ `
@@ -65,6 +66,7 @@ const FACE = (count: number, letter: boolean, torn: boolean, input: {declare?: s
   #ifndef DEPTH
   ${AIR_GLSL}
   ${SHADOW_GLSL}
+  ${lamps ? LAMP_GLSL : ''}
   uniform sampler2D uPicture; uniform vec3 uLamp; uniform float uFlat; uniform float uPaper; uniform vec4 uLine[${count}]; uniform vec2 uBent[${count}];   // uBent：折到几成、翻过去的那片有多长
   uniform ${letter ? 'sampler2D' : 'vec3'} uBack;
   /** 朝着 n 的那一面，新世界的天光有多亮 */
@@ -110,7 +112,10 @@ const FACE = (count: number, letter: boolean, torn: boolean, input: {declare?: s
       vec3 light = skyOn(n)*(.5 + .5*shade) + uSunColor*.8*max(dot(n, uSun), 0.);
       light += (skyOn(-n) + uSunColor*.8*max(-dot(n, uSun), 0.))*${(input.through ?? 0.4).toFixed(3)}*vec3(1., .88, .7)*(.92 + .16*cloud)*mix(vec3(1.), ink, .85);
       light *= 1.7/(1. + dot(light, vec3(.3, .6, .1)));   // 大晴天里也不会亮得发白
-      color = mix(color, throughAir(mix(body*light, color, front ? .55 : .35), cameraPosition, vWorld), uPaper);
+      color = mix(color, throughAir(mix(body*light, color, front ? .55 : .35), cameraPosition, vWorld), uPaper);${lamps ? `
+      vec3 lampLit, lampGloss, lampBack, lampRoom;
+      studioLight(vWorld, n, n, view, .9, vec3(.02), lampLit, lampGloss, lampBack, lampRoom);
+      color += (seen*(lampLit + lampBack*${(input.through ?? 0.4).toFixed(3)})*1.7 + lampGloss)*uPaper;` : ''}
     }
     gl_FragColor = vec4(color + glow, alpha);
     // 放在最后：先丢掉的话，旁边的像素取差时会读到乱数。贴着镜头的纸不该出现在水面和地面的倒影里
@@ -161,7 +166,7 @@ export function createPaper(stage: Stage, picture: THREE.Texture, input: {
     vertexShader: /* glsl */ `
       attribute vec2 aSheet; ${torn ? 'attribute float aHalf;' : 'const float aHalf = 0.;'} varying vec2 vSheet; varying vec3 vWorld; varying vec3 vFacing; varying float vHalf;
       void main(){ vSheet = aSheet; vHalf = aHalf; vFacing = mat3(modelMatrix)*normal; vWorld = (modelMatrix*vec4(position, 1.)).xyz; gl_Position = projectionMatrix*viewMatrix*vec4(vWorld, 1.); }`,
-    fragmentShader: FACE(count, letter, torn, input),
+    fragmentShader: FACE(count, letter, torn, input, Boolean(air.lamps)),
   });
   const [material, depth] = [make({}), make({DEPTH: ''})];
   const mesh = new three.Mesh<THREE.BufferGeometry, THREE.Material>(geometry, material);

@@ -76,6 +76,8 @@ export const cinema = <P extends Path>(settings: {
   const rich = typeof settings.grade === 'function' || (['bloomFrom', 'contrast', 'shadows', 'highlights'] as const).some(key => key in settings.grade);
   const taps = rich ? 16 : 8; // 运动模糊沿路取几个点
   const air = createAir(three, settings.air ?? world.air);
+  /** 有灯的片子：接触暗那一遍顺手收一下亮东西映过来的颜色。没写灯时着色器一个字都不变 */
+  const lamps = Boolean(pathFor(world, initial.beats).lampsAt);
   const noise = createNoiseTexture(three, initial.seed);
   const slope = createSlopeTexture(three, noise);
   const extras: {volume?: Volume<P>; lens?: Lens<P>; focus?: Focus<P>; follow?: Follow<P>} = settings.extras?.({three, seed: initial.seed, words: {...world.story.words, ...initial.words}, air, noise, slope, pictures: {}, clips: {}, models: {}}) ?? {};
@@ -126,7 +128,19 @@ export const cinema = <P extends Path>(settings: {
         sum += w;
         if (i%3 == 1 && w > 0.) near += min(max(texture2D(uScene, uv).rgb, vec3(0.)), vec3(3.))*w;   // 颜色只取四个点，够了
       }
-      near *= 2.6/4.;
+      near *= 2.6/4.;${lamps ? `
+      near = vec3(0.);                                     // 有灯时改收映过来的光：取得更远，只要在这块面的上方
+      for (int i = 0; i < 16; i++) {
+        float r = sqrt((float(i) + .5)/16.);
+        float a = turn*1.7 + float(i)*2.39996;
+        vec2 uv = here + vec2(cos(a), sin(a))*r*.2/uLens;
+        if (uv.x < 0. || uv.y < 0. || uv.x > 1. || uv.y > 1.) continue;
+        vec3 q = at(uv) - p;
+        float far = length(q);
+        float w = max(dot(q/max(far, 1e-5), n), 0.)*(1. - smoothstep(reach*1.5, reach*5., far));
+        near += min(max(texture2D(uScene, uv).rgb, vec3(0.)), vec3(6.))*w;
+      }
+      near *= 6./16.;` : ''}
       gl_FragColor = vec4(sqrt(near/(1. + near)), clamp(1. - sum/12.*2.6, 0., 1.));   // 压进 0 到 1，画布用 8 位的就行
     }`);
 
@@ -159,10 +173,11 @@ export const cinema = <P extends Path>(settings: {
         sum.rgb = sum.rgb*sum.rgb/max(1. - sum.rgb*sum.rgb, .1);
         // 压暗的地方不是死黑：旁边的东西把自己的颜色映过来，再乘上这里自己的颜色。发光的面不压暗
         float top = max(color.r, max(color.g, color.b));
-        vec3 dim = min(color*sum.a + sum.rgb*color/(top + .02)*.45, color + sum.rgb*.05);
+        vec3 dim = ${lamps ? 'color*sum.a' : 'min(color*sum.a + sum.rgb*color/(top + .02)*.45, color + sum.rgb*.05)'};
         // 快到镜头尽头的，或者远到深度只剩一格一格台阶的，都当背景不压暗。否则自己做的天空球上会浮出一圈圈暗纹
         float backdrop = max(smoothstep(.35, .5, here/uClip.y), smoothstep(16000., 24000., here/uClip.x));
-        color = mix(color, dim, uUse.x*(1. - smoothstep(.8, 2.5, top))*(1. - backdrop));
+        color = mix(color, dim, uUse.x*(1. - smoothstep(.8, 2.5, top))*(1. - backdrop));${lamps ? `
+        color += sum.rgb*(color/(top + .25))*uUse.x*(1. - backdrop);   // 映过来的光单独加：亮处的纸也要能染上旁边的颜色` : ''}
       }
       // 低分辨率的云用九点平均放大。这种抖动图案每 3x3 格正好均匀，所以九点要等权，颗粒才会完全抹平
       vec4 c = vec4(0.);

@@ -43,6 +43,9 @@ export type LightKey = {
   fog: number;
 };
 
+/** 一盏灯，写法和各项的意思在 lamps.ts 开头 */
+export type Lamp = {at: V3; aim: V3; color: V3; power: number; size: number; beam?: number};
+
 /** cinema.ts 的调色 */
 export type Grade = {
   exposure: number;
@@ -115,6 +118,8 @@ export type Path = {
   cameraAt(t: number, seenFrom?: number): CameraPose;
   /** 用到带光的零件（solids、floor、water、sky）时才要给 */
   lightAt?(t: number): Light;
+  /** 桌面、室内、夜里的灯，最多四盏，前两盏有影子，见 lamps.ts */
+  lampsAt?(t: number): Lamp[];
   /** 主角在哪。平台上可以拿它来对齐，没有就不写 */
   subjectAt?(t: number): V3;
 };

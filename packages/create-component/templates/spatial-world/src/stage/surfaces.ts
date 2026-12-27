@@ -1,5 +1,5 @@
 /**
- * 八种现成材质，展开进 createSolids 就能用，也是自己写材质的底子：
+ * 现成材质，展开进 createSolids 就能用，也是自己写材质的底子：
  *
  *   createSolids(stage, {geometry, ...paper()});
  *   createSolids(stage, {geometry, ...wood({color: hex('#5a3420'), scale: 0.1})});       // 东西有 10 个单位大，花纹就要疏 10 倍
@@ -8,6 +8,7 @@
  *
  * 花纹粘在东西自己身上，转、动、放在缩放的 Group 里都不会滑。每个实例错开取花纹，成排的不会一模一样。
  * scale 按“东西大约 1 个单位大”定的 1，越大越密。颜色都是线性值。
+ * 毛毡直接用 velvet（scale 给 3 左右，颗粒细一些）。
  */
 import {hex, type V3} from './maths';
 
@@ -114,5 +115,48 @@ export const frost = ({color = hex('#9cc9d6'), scale = 1}: Choice = {}) => ({
     albedo += uColor*(.5*line + .5*smoothstep(.5, .8, cloud.g));
     rough += .3*smoothstep(.5, .75, cloud.g);
     n = ownBump(n, ${float(1.4 * scale)}, ${float(0.005 / scale)});
+  }`,
+});
+
+/** 织物和编织：经纬一上一下。scale 1 是一眼看得清的粗布、藤编，2 到 4 是桌布、书皮。平放和立着的面都对 */
+export const woven = ({color = hex('#8d7a5c'), scale = 1}: Choice = {}) => ({
+  color, roughness: 0.9,
+  surface: /* glsl */ `{
+    vec3 m = abs(normalize(vOwnN));
+    vec2 q = (m.y > m.x && m.y > m.z ? vOwn.xz : m.x > m.z ? vOwn.zy : vOwn.xy)*${float(28 * scale)};
+    vec2 cell = floor(q), f = fract(q) - .5;
+    float over = mod(cell.x + cell.y, 2.);                            // 这一格是横线在上还是竖线在上
+    float round = cos(3.1416*(over > .5 ? f.y : f.x)), dip = cos(3.1416*(over > .5 ? f.x : f.y));
+    float show = fadeDetail(q);
+    vec4 fuzz = ownNoise(${float(3 * scale)});
+    albedo *= mix(1., (.35 + .75*max(round, 0.))*(.75 + .35*max(dip, 0.))*(over > .5 ? 1.12 : .9), show)*(.8 + .4*fuzz.r);
+    n = ownBump(n, ${float(9 * scale)}, ${float(0.0012 / scale)});
+  }`,
+});
+
+/** 砖墙：错缝、灰缝凹进去、每块深浅不一。按面朝前（xy）铺，一块长约 0.36 个单位 */
+export const brick = ({color = hex('#8a4332'), scale = 1}: Choice = {}) => ({
+  color, roughness: 0.9,
+  surface: /* glsl */ `{
+    vec2 q = vec2(abs(vOwnN.z) > abs(vOwnN.x) ? vOwn.x : vOwn.z, vOwn.y)*vec2(${float(2.8 * scale)}, ${float(6.5 * scale)});
+    q.x += .5*mod(floor(q.y), 2.);
+    vec2 cell = floor(q), f = fract(q), e = min(f, 1. - f)*vec2(${float(1 / 2.8)}, ${float(1 / 6.5)});
+    float gap = 1. - smoothstep(.006, .014, min(e.x, e.y));
+    float own = fract(sin(dot(cell, vec2(12.9898, 78.233)))*43758.5453);
+    vec4 grit = ownNoise(${float(5 * scale)});
+    albedo *= (.65 + .7*own)*(.8 + .45*grit.b);
+    albedo = mix(albedo, vec3(.22, .2, .17)*(.8 + .4*grit.r), gap*fadeDetail(q));
+    n = ownBump(n, ${float(3 * scale)}, ${float(0.012 / scale)}*(1. - .6*gap));
+  }`,
+});
+
+/** 铸的、锻的金属：金、铜、黄铜、铁。表面有细坑，磨得到的地方亮。要有东西可照：灯，或别太黑的天光 */
+export const cast = ({color = hex('#e3b35a'), scale = 1}: Choice = {}) => ({
+  color, roughness: 0.3, metal: 1,
+  surface: /* glsl */ `{
+    vec4 pour = ownNoise(${float(1.3 * scale)}), pit = ownNoise(${float(7 * scale)});
+    albedo *= .82 + .3*pour.r - .3*smoothstep(.62, .8, pit.b);
+    rough += .3*(pit.g - .5) - .1*smoothstep(.5, .75, pour.g);
+    n = ownBump(ownBump(n, ${float(1.3 * scale)}, ${float(0.008 / scale)}), ${float(7 * scale)}, ${float(0.0015 / scale)});
   }`,
 });

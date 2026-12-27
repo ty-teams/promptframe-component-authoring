@@ -22,7 +22,7 @@ export const createSpatial = (async ({three, root, assets}, initial) => {
   const models = await load(slotsOf(world.models), name => readModel(assets, name));
   const noise = createNoiseTexture(three, initial.seed);
   const slope = createSlopeTexture(three, noise);
-  const air = createAir(three, world.air);
+  const air = createAir(three, world.air, Boolean(pathFor(world, initial.beats).lampsAt));
   setPageFrame(frameOf(story));
   const built = world.build({three, seed: initial.seed, words: {...story.words, ...initial.words}, air, noise, slope, pictures, clips, models});
 
@@ -31,7 +31,7 @@ export const createSpatial = (async ({three, root, assets}, initial) => {
   front.name = FRONT_NAME;
   if (built.front?.length) front.add(...built.front);
   front.traverse(object => object.layers.set(FRONT_LAYER));
-  const objects = [...built.objects, front];
+  const objects = [...built.objects, front, ...(air.lamps ? [air.lamps.mesh] : [])];
   root.add(...objects);
 
   let [width, height] = [0, 1080];
@@ -43,6 +43,7 @@ export const createSpatial = (async ({three, root, assets}, initial) => {
       const {lightAt, subjectAt}: Path = path; // 有的片子不写这两样
       const light = lightAt?.(t);
       if (light) air.update(light, t);
+      air.lamps?.set(path.lampsAt?.(t) ?? []);
       built.update(path, t, height);
       subject = subjectAt?.(t) ?? subject;
     },
@@ -62,6 +63,7 @@ export const createSpatial = (async ({three, root, assets}, initial) => {
     anchor: name => name === 'subject' ? new three.Matrix4().makeTranslation(...subject) : undefined,
     dispose() {
       built.dispose();
+      air.lamps?.dispose();
       noise.dispose();
       slope.dispose();
       root.remove(...objects);

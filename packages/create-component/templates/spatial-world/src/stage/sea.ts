@@ -23,6 +23,7 @@
  */
 import type * as THREE from 'three';
 import {AIR_GLSL, createWaveTexture} from './air';
+import {LAMP_GLSL} from './lamps';
 import {LAYER_GLSL, layerUniforms, type Billow} from './billow';
 import {clamp01, seededRandom} from './maths';
 import {SHADOW_GLSL} from './solids';
@@ -191,6 +192,7 @@ export function createSea(stage: Stage, input: {
       }`,
     fragmentShader: /* glsl */ `
       ${AIR_GLSL} ${SHADOW_GLSL} ${swell.glsl} ${clouds ? LAYER_GLSL : ''}
+      ${air.lamps ? LAMP_GLSL : ''}
       uniform sampler2D uNoise; uniform sampler2D uWaves; uniform sampler2D uTrail; uniform float uPix; uniform vec3 uDeep;
       uniform vec4 uBoat[${boats}]; uniform vec4 uRound[${boats}]; uniform vec4 uLamp[${LAMPS}]; uniform vec3 uLampColor[${LAMPS}];
       varying vec3 vWorld; varying vec2 vBase;
@@ -332,6 +334,9 @@ export function createSea(stage: Stage, input: {
           float mirror = pow(max(dot(reflect(-v, n), to/sqrt(d2)), 0.), mix(130., 24., smoothstep(0., .04, sigma*sigma)));
           color += uLampColor[i]*(mirror*.5*mix(smoothstep(.12, .4, spark), .35, smoothstep(.3, 4., foot)) + (.02 + .3*foam)*max(to.y, 0.)/sqrt(d2))*size*size/(size*size + d2);
         }
+        ${air.lamps ? `vec3 lampLit, lampGloss, lampBack, lampRoom;
+        studioLight(vWorld, n, vec3(0., 1., 0.), v, .2, vec3(.02), lampLit, lampGloss, lampBack, lampRoom);
+        color += (body*lampLit + lampGloss)*1.7;` : ''}
         // 站到几千米高，天边那一段海化进天里，不留一条硬边
         gl_FragColor = vec4(mix(throughAir(color, cameraPosition, vWorld), skyColor(normalize(vec3(-v.x, max(-v.y, .004), -v.z))), smoothstep(5e4, 2.2e5, far)), 1.);
       }`,

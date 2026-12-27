@@ -8,6 +8,7 @@
  * 例子见 samples/water/index.ts。
  */
 import {AIR_GLSL, createWaveTexture} from './air';
+import {LAMP_GLSL} from './lamps';
 import {createMirror} from './mirror';
 import type {Stage, V3} from './types';
 
@@ -35,6 +36,7 @@ export function createWater({three, air, noise, seed}: Stage, input: {
         gl_Position = projectionMatrix*viewMatrix*vec4(vWorld, 1.); }`,
     fragmentShader: /* glsl */ `
       ${AIR_GLSL}
+      ${air.lamps ? LAMP_GLSL : ''}
       uniform sampler2D uMirrorMap; uniform sampler2D uNoise; uniform sampler2D uWaves;
       uniform vec3 uDeep; uniform vec3 uShallow;
       varying vec3 vWorld; varying vec4 vMirror;
@@ -90,6 +92,9 @@ export function createWater({three, air, noise, seed}: Stage, input: {
         float path = exp(-dot(needed, needed)/(2.*.013));
         float broken = mix(smoothstep(-.1, .9, fineSlope.x + swell.y*.5)*1.6, .8, smoothstep(30., 140., far));
         color += uSunColor*path*broken*.95*lit*smoothstep(12., 60., far);
+        ${air.lamps ? `vec3 lampLit, lampGloss, lampBack, lampRoom;
+        studioLight(vWorld, n, vec3(0., 1., 0.), view, .12, vec3(.02), lampLit, lampGloss, lampBack, lampRoom);
+        color += (mix(uShallow, uDeep, .5)*lampLit + lampGloss)*1.7;` : ''}
         ${input.paint ?? ''}
         gl_FragColor = vec4(throughAir(color, cameraPosition, vWorld), 1.);
       }`,

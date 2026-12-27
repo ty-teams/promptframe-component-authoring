@@ -6,6 +6,7 @@
  */
 import type * as THREE from 'three';
 import type {AirSettings, Light} from './types';
+import {createLamps} from './lamps';
 import {seededRandom} from './maths';
 
 type Three = typeof THREE;
@@ -13,8 +14,11 @@ type Three = typeof THREE;
 export type Air = ReturnType<typeof createAir>;
 
 /** 一组共享的 uniform。多个材质引用同一份对象，每帧只更新一次。 */
-export function createAir(three: Three, settings: AirSettings = {haze: 0, veil: 0, disc: 0, stars: 0}) {
+export function createAir(three: Three, settings: AirSettings = {haze: 0, veil: 0, disc: 0, stars: 0}, lit = false) {
+  /** 只有写了 lampsAt 的片子才有 */
+  const lamps = lit ? createLamps(three) : undefined;
   const uniforms = {
+    ...lamps?.uniforms,
     uSun: {value: new three.Vector3()},
     uSunColor: {value: new three.Vector3()},
     uZenith: {value: new three.Vector3()},
@@ -29,7 +33,7 @@ export function createAir(three: Three, settings: AirSettings = {haze: 0, veil: 
   };
   const backdrops: THREE.Object3D[] = [];
   return {
-    uniforms,
+    uniforms, lamps,
     /** 登记背景。它要一直跟着镜头，走多远都碰不到 */
     backdrop(object: THREE.Object3D) { backdrops.push(object); },
     follow(eye: THREE.Vector3) {

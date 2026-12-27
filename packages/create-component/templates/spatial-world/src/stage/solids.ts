@@ -25,6 +25,7 @@
  */
 import type * as THREE from 'three';
 import {AIR_GLSL, DETAIL_GLSL, SLOPE_RANGE} from './air';
+import {LAMP_GLSL} from './lamps';
 import {seededRandom} from './maths';
 import type {Stage, V3} from './types';
 
@@ -293,6 +294,7 @@ export function createMatter({three, air, noise, slope}: Stage, input: Matter & 
     fragmentShader: /* glsl */ `
       ${shared}
       ${SHADOW_GLSL}
+      ${air.lamps ? LAMP_GLSL : ''}
       /** 主光进来以后，在物体里走了多远才到这里 */
       float buried(vec3 p){
         if (uShadowOn.x < .5) return 0.;
@@ -333,7 +335,13 @@ export function createMatter({three, air, noise, slope}: Stage, input: Matter & 
         vec3 above = mix(skyColor(normalize(vec3(bounce.x, max(bounce.y, 0.), bounce.z))), uHorizon*.7 + uZenith*.9, rough*.8);
         vec3 around = mix(uHorizon*.16 + uZenith*.2, above, smoothstep(-.25 - rough*.5, .15 + rough*.5, bounce.y));
         vec3 shine = base + (max(vec3(1. - rough), base) - base)*pow(1. - nv, 5.);
-        color += around*shine*(1. - rough*.35)*1.6*open + glow;
+        color += around*shine*(1. - rough*.35)*1.6*open + glow;${air.lamps ? `
+        vec3 lampLit, lampGloss, lampBack, lampRoom;
+        studioLight(vWorld, n, face, view, rough, base, lampLit, lampGloss, lampBack, lampRoom);
+        color += (matte*lampLit + lampGloss)*1.7 + base*metal*lampRoom*studioRoom(bounce, rough)*open;
+        #ifdef USE_THROUGH
+        color += through*lampBack;
+        #endif` : ''}
         gl_FragColor = vec4(throughAir(color, cameraPosition, vWorld), 1.);
         // 倒影里不该看到镜面以下的东西。放在最后：早丢掉，旁边几格求差就会取到没画过的值
         if (uMirror.x > .5 && vWorld.y < uMirror.y) discard;

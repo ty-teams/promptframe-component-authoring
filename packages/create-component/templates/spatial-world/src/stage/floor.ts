@@ -4,6 +4,7 @@
  */
 import type * as THREE from 'three';
 import {AIR_GLSL, DETAIL_GLSL} from './air';
+import {LAMP_GLSL} from './lamps';
 import {createMirror} from './mirror';
 import {SHADOW_GLSL} from './solids';
 import type {Stage, V3} from './types';
@@ -35,6 +36,7 @@ export function createFloor({three, air, noise}: Stage, input: {
       ${AIR_GLSL}
       ${SHADOW_GLSL}
       ${DETAIL_GLSL}
+      ${air.lamps ? LAMP_GLSL : ''}
       uniform sampler2D uMirrorMap; uniform sampler2D uNoise; uniform vec3 uColor; uniform float uWet; uniform float uRough;
       varying vec3 vWorld; varying vec4 vMirror;
       ${input.declare ?? ''}
@@ -50,7 +52,10 @@ export function createFloor({three, air, noise}: Stage, input: {
         { // 单独一层作用域，surface 里的变量名可以随便起
         float lit = sunlight(vWorld, vec3(0., 1., 0.));
         if (uShadowOn.z > 0.) lit = calm(lit);
-        vec3 color = albedo*(uSunColor*max(uSun.y, 0.)*lit*1.7 + uZenith*4.2 + uHorizon*.9);
+        vec3 color = albedo*(uSunColor*max(uSun.y, 0.)*lit*1.7 + uZenith*4.2 + uHorizon*.9);${air.lamps ? `
+        vec3 lampLit, lampGloss, lampBack, lampRoom;
+        studioLight(vWorld, vec3(0., 1., 0.), vec3(0., 1., 0.), view, clamp(rough, .06, 1.), vec3(.04), lampLit, lampGloss, lampBack, lampRoom);
+        color += albedo*lampLit*1.7;` : ''}
         // 倒影上下拉长：粗糙的地面就是这样把灯光拖成一条的
         vec2 uv = vMirror.xy/vMirror.w + (vec2(grain.g, fine.g) - .5)*rough*.03;
         float shift = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5;
@@ -61,7 +66,8 @@ export function createFloor({three, air, noise}: Stage, input: {
         }
         mirror /= 9.;
         float fresnel = .05 + .95*pow(1. - max(view.y, 0.), 4.);
-        color = mix(color, mirror, clamp(fresnel*wet*1.5, 0., .92)) + glow;
+        color = mix(color, mirror, clamp(fresnel*wet*1.5, 0., .92)) + glow;${air.lamps ? `
+        color += lampGloss*1.7;` : ''}
         gl_FragColor = vec4(throughAir(color, cameraPosition, vWorld), 1.);
         }
       }`,
