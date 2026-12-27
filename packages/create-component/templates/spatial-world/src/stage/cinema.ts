@@ -301,6 +301,25 @@ export const cinema = <P extends Path>(settings: {
       gl_FragColor = vec4(color, 1.);
     }`);
 
+  /** 甩镜头的长糊（机位带 whip 时才走）：先隔开取 12 点，再把两点之间填满，拉得再长也不出重影 */
+  const whipPass = stage({...view, uScene: {value: null}, uBefore: {value: new three.Matrix4()}, uMost: {value: 0}, uSpan: {value: 1}, uShift: {value: 0}}, /* glsl */ `
+    ${VIEW_GLSL}
+    uniform sampler2D uScene; uniform mat4 uBefore; uniform float uMost; uniform float uSpan; uniform float uShift;
+    void main(){
+      vec3 ray = rayAt(vUv);
+      vec4 was = uBefore*vec4(uEye + ray*distanceAt(vUv, ray), 1.);
+      vec2 move = was.w > 0. ? (vUv - (was.xy/was.w*.5 + .5)) : vec2(0.);
+      move *= min(1., uMost/max(length(move), 1e-5))*uSpan;
+      float shift = (hash_(gl_FragCoord.xy) - .5)*uShift, count = 0.;
+      vec3 sum = vec3(0.);
+      for (int i = 0; i < 12; i++) {
+        vec2 uv = vUv - move*((float(i) + .5 + shift)/12. - .5);
+        if (uv.x < 0. || uv.y < 0. || uv.x > 1. || uv.y > 1.) continue;
+        sum += texture2D(uScene, uv).rgb; count += 1.;
+      }
+      gl_FragColor = vec4(count > 0. ? sum/count : texture2D(uScene, vUv).rgb, 1.);
+    }`);
+
   const downPass = stage({uSource: {value: null}, uTexel: {value: new three.Vector2()}, uFirst: {value: 0}, uFrom: {value: 0}}, /* glsl */ `
     uniform sampler2D uSource; uniform vec2 uTexel; uniform float uFirst; uniform float uFrom; varying vec2 vUv;
     vec3 bright(vec3 c){ return ${rich ? 'uFrom > 0. ? c*smoothstep(uFrom*.6, uFrom*1.6, max(c.r, max(c.g, c.b))) : ' : ''}c; }   // 只留亮处
@@ -378,7 +397,9 @@ export const cinema = <P extends Path>(settings: {
   const ups = Array.from({length: LEVELS - 1}, hdr);
   const rays = hdr();
   const focused = hdr();
-  const targets = [contactTarget, volumeTarget, merged, focused, lensed, ...downs, ...ups, rays];
+  const whipped = [hdr(), hdr()];
+  let ready = false; // 甩镜头的那一遍备好料没有，不影响画面
+  const targets = [contactTarget, volumeTarget, merged, focused, lensed, ...downs, ...ups, rays, ...whipped];
   const resize = (target: THREE.WebGLRenderTarget, width: number, height: number) => {
     const w = Math.max(2, Math.round(width));
     const h = Math.max(2, Math.round(height));
@@ -453,8 +474,8 @@ export const cinema = <P extends Path>(settings: {
 
       // 3 透镜和运动模糊
       resize(lensed, width, height);
-      const shutter = GRADE.shutter / clock.fps;
       const now = path.cameraAt(t);
+      const shutter = (now.whip ? mix(GRADE.shutter, Math.max(GRADE.shutter, 1), now.whip) : GRADE.shutter) / clock.fps; // 甩得越猛快门开得越大，前后两帧的糊首尾相接
       const earlier = path.cameraAt(Math.max(0, t - shutter), t);
       const pose = earlier.shot === now.shot ? earlier : now; // 刚切过来的一帧，上一瞬间是别的镜头，不能拿来糊
       before.fov = pose.fov;
@@ -466,10 +487,28 @@ export const cinema = <P extends Path>(settings: {
       before.lookAt(...pose.look);
       before.updateProjectionMatrix();
       before.updateMatrixWorld(true);
-      (lensPass.uniforms.uBefore!.value as THREE.Matrix4).multiplyMatrices(before.projectionMatrix, before.matrixWorldInverse);
+      const last = lensPass.uniforms.uBefore!.value as THREE.Matrix4;
+      last.multiplyMatrices(before.projectionMatrix, before.matrixWorldInverse);
+      if (now.whip || (now.whip === 0 && !ready)) {
+        const {uScene, uBefore, uMost, uSpan, uShift} = whipPass.uniforms;
+        (uBefore!.value as THREE.Matrix4).copy(last);
+        uMost!.value = mix(0.045, 0.42, now.whip);
+        whipped.forEach((target, i) => {
+          resize(target, now.whip ? width : 2, now.whip ? height : 2);
+          uScene!.value = i ? whipped[0]!.texture : picture;
+          uSpan!.value = i ? 1 / 12 : 1;
+          uShift!.value = i;
+          draw(whipPass, target);
+        });
+        ready = true;
+        if (now.whip) {
+          picture = whipped[1]!.texture;
+          last.copy(viewProjection); // 已经糊过，下面不再糊
+        }
+      }
       if (extras.follow) {
         const hero = extras.follow(path, t);
-        const was = pose === now ? hero.at : extras.follow(path, Math.max(0, t - shutter)).at;
+        const was = pose === now || now.whip ? hero.at : extras.follow(path, Math.max(0, t - shutter)).at;
         (lensPass.uniforms.uHero!.value as THREE.Vector4).set(...hero.at, hero.radius);
         (lensPass.uniforms.uHeroMove!.value as THREE.Vector3).set(hero.at[0] - was[0], hero.at[1] - was[1], hero.at[2] - was[2]);
       }

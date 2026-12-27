@@ -180,13 +180,13 @@ const bend = poses.map((pose, f) => {
 const jumps = bend.map((value, f) => {
   const around = bend.slice(Math.max(0, f - 8), f + 9);
   return {f, value, ratio: value / (around.reduce((sum, one) => sum + one, 0) / around.length + 1e-6)};
-}).filter(one => one.value > 0.03 && one.ratio > 4);
+}).filter(one => one.value > 0.03 && one.ratio > 4 && !(poses[one.f].whip > 0.2)); // 写了 whip 是有意甩、有意撞
 for (const jump of jumps.slice(0, 5)) problems.push(`第 ${jump.f} 帧机位突跳。不是有意的，就检查这一刻前后两个机位；有意的硬切，让 cameraAt 返回的 shot 换一个数。`);
 
 const picks = story.beats.map(beat => frame(timeline.when(beat.id, 0.6)));
 console.log(`\n看图先取每段一帧：[${picks.join(', ')}]`);
 const changes = poses.flatMap((pose, f) => f && pose.shot !== poses[f - 1].shot ? [f] : []);
-if (changes.length) console.log(`硬切在第 ${changes.join('、')} 帧，每处取切前一帧和切后一帧，看接得上接不上。`);
+console.log(changes.length ? `直接切 ${changes.length} 处：${changes.map(f => `${(f / FPS).toFixed(1)} 秒`).join('、')}。每处切前一帧、切后一帧并排看，接得上接不上：\n  npx promptframe shot . --frames ${changes.flatMap(f => [f - 1, f]).join(',')}` : '整片没有直接切。');
 const soft = story.beats.slice(1).filter(beat => !changes.some(f => Math.abs(f - frame(timeline.when(beat.id))) <= 1));
 if (soft.length) console.log('连着走的交接，看前、中、后：');
 for (const beat of soft) {
