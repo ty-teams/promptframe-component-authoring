@@ -5,7 +5,7 @@
   python3 sound/make_sound.py dist/cues.json dist/sound.wav
 
 时间都从 cues.json 读，和画面是同一份节拍，改了停留时长，声音跟着顺延。
-旁白说话时自动压低约 5 分贝。随机数固定了种子，同一份时间表每次结果一样。
+旁白说话时自动压低约 8 分贝，和人声撞在一起的那段频率再多让一点，说完再回来。随机数固定了种子，同一份时间表每次结果一样。
 想换声音，改片子的 sound 表；这里只有「每种声音怎么发出来」。
 """
 import json
@@ -390,21 +390,33 @@ for kind, (seconds, keep, level, late, combs, passes, hums) in SPACES.items():
 
 
 # ---------------------------------------------------------------- 给旁白让位、首尾淡入淡出、留峰值余量
-def duck(t):
-    depth = 0.0
-    for line in cues['narration']:
-        a, b = line['start'], line['start'] + line['seconds']
-        depth = max(depth, smooth(a - 0.35, a, t) * (1 - smooth(b, b + 0.6, t)))
-    return 1 - 0.44 * depth
+SPEECH = []  # 隔得很近的两句并成一段，不然音乐会一抽一抽
+for line in sorted(cues['narration'], key=lambda line: line['start']):
+    a, b = line['start'], line['start'] + line['seconds']
+    if SPEECH and a - SPEECH[-1][1] < 1.0:
+        SPEECH[-1][1] = max(b, SPEECH[-1][1])
+    else:
+        SPEECH.append([a, b])
 
 
-master = controls(lambda t: duck(t) * smooth(-0.05, 0.9, t) * (1 - smooth(TOTAL - 1.6, TOTAL - 0.03, t)))
+def speaking(t):
+    return max((smooth(a - 0.35, a, t) * (1 - smooth(b, b + 0.6, t)) for a, b in SPEECH), default=0.0)
+
+
+talk = controls(speaking)
+master = controls(lambda t: smooth(-0.05, 0.9, t) * (1 - smooth(TOTAL - 1.6, TOTAL - 0.03, t)))
+VOICE = 2 * math.pi * 1850 / RATE  # 人声最要紧的 900 到 3800Hz
+WIDE = math.sin(VOICE) / 1.28
+B0, A1, A2 = WIDE / (1 + WIDE), -2 * math.cos(VOICE) / (1 + WIDE), (1 - WIDE) / (1 + WIDE)
 mixed = []
 for side in (0, 1):
     channel = array('f', bytes(4 * N))
-    before = held = 0.0
+    before = held = x1 = x2 = y1 = y2 = 0.0
     for i in range(N):  # 去掉 28Hz 以下听不见却占余量的部分
-        v = (dry[side][i] + echo[side][i] * 0.8) * master[i]
+        x = dry[side][i] + echo[side][i] * 0.8
+        y = B0 * (x - x2) - A1 * y1 - A2 * y2
+        x1, x2, y1, y2 = x, x1, y, y1
+        v = (x - 0.45 * talk[i] * y) * (1 - 0.58 * talk[i]) * master[i]
         held = 0.9963 * (held + v - before)
         before = v
         channel[i] = held
