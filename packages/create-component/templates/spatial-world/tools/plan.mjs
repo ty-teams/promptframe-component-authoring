@@ -9,7 +9,7 @@
  *   node --import ./tools/ts.mjs tools/plan.mjs --component ref.json --audio asset-proxy://asset_xxx
  *   node --import ./tools/ts.mjs tools/plan.mjs --component ref.json --audio asset-proxy://asset_xxx --final   # 直接按 1080p 写
  *
- * 在工程目录里运行，要 Node 22.18 以上。
+ * 在工程目录里运行。Node 22.18 以上不用装依赖，旧一些的先 npm install。
  * --component 是构建成功后返回的 componentRef，原样存成文件或直接写成 JSON。
  */
 import {existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';

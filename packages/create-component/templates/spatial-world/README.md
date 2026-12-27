@@ -144,7 +144,7 @@ createSolids(stage, {geometry: new three.BoxGeometry(1, 1, 1), color: hex('#ffff
 
 `.glb` 放 `public/`，`world` 里写 `models: ['car.glb']`，`build` 里 `createModel(stage, {model: stage.models.car, height: 1.4})`，自动量大小、居中、落地，吃这个世界的光、影子和倒影。去哪找、多大合适、太大怎么瘦身，都写在 `../stage/model.ts` 开头；漆面和电镀怎么打光看 `samples/toycar`。
 
-机器、家具、仪表、工具用 `../stage/workshop.ts` 拼：圆角盒、车件、弯管、放样，几行一件。先立外形，再各加一行铆钉、螺栓、板缝，磨损和油渍自带，镜头推到跟前也耐看。写法在文件开头，样子看 `samples/compressor.ts`，8 秒，从整台机器推到一颗铆钉。
+机器、家具、仪表、工具用 `../stage/workshop.ts` 拼：圆角盒、车件、弯管、放样，几行一件。先立外形，再各加一行铆钉、螺栓、板缝，磨损和油渍自带，镜头推到跟前也耐看。车件加 `open` 就是剖开，能看见里面和壁厚。写法在文件开头，样子看 `samples/compressor.ts`，8 秒，从整台机器推到一颗铆钉。
 
 ## 手
 
@@ -209,7 +209,7 @@ look: cinema({grade, air, extras: () => ({focus: (path, t) => {
 
 ```bash
 npm install && npm run build                                # 查类型并打包；会清空 dist/，之后要重跑下面两条
-node --import ./tools/ts.mjs tools/plan.mjs                 # 不用装依赖，要 Node 22.18 以上
+node --import ./tools/ts.mjs tools/plan.mjs                 # Node 22.18 以上不用装依赖，旧一些的先 npm install
 python3 sound/make_sound.py dist/cues.json dist/sound.wav
 npx promptframe validate . && npx promptframe check .       # 实时看用 npx promptframe dev .
 ```
