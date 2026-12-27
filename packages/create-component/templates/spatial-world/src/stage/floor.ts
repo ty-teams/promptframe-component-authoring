@@ -14,7 +14,8 @@ export function createFloor({three, air, noise}: Stage, input: {
   declare?: string; surface?: string; uniforms?: Record<string, {value: unknown}>;
 }) {
   const height = input.height ?? 0;
-  const geometry = new three.PlaneGeometry(4200, 4200, 1, 1).rotateX(-Math.PI / 2);
+  // 切成小块：只用两个极大的三角形时，没有显卡会把地上的花纹和影子算偏几个像素，偶尔还会算错远近、闪一帧
+  const geometry = new three.PlaneGeometry(4200, 4200, 48, 48).rotateX(-Math.PI / 2);
   const mesh = new three.Mesh(geometry);
   mesh.position.y = height;
   mesh.frustumCulled = false;

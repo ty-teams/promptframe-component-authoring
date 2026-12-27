@@ -263,9 +263,6 @@ export const world: World<Relay> = {
         vec3 sand = vec3(.56, .31, .165)*(.68 + .3*wide.r + .26*ripple*fadeDetail(vec2(p.y*1.6)) + .22*(fine.b - .5)*grainy);
         albedo = uPlace < .5 ? vec3(.012, .008, .006) : uPlace < 1.5 ? snow : sand; wet = 0.; rough = 1.;`,
     });
-    // 地面原本是两个极大的三角形，没有显卡时偶尔会算错远近，闪一帧；切成小块就准了
-    floor.mesh.geometry.dispose();
-    floor.mesh.geometry = new three.PlaneGeometry(4200, 4200, 96, 96).rotateX(-Math.PI / 2);
     const casters = [...slabs, books, mug, pencils, pines, people];
     const shadow = createShadow(stage, casters, {center: [0, 0.5, 0], reach: 5, size: 2048, soft: 0.02});
     shadow.cover(floor, desk, ...casters);
