@@ -2,6 +2,9 @@
  * 成片体检：把草稿或成片从头看到尾，列出肉眼容易漏的地方。只说看到了什么，是有意的还是出了错，你来判断。
  *
  *   node tools/checkup.mjs 草稿.mp4
+ *   node tools/checkup.mjs 草稿.mp4 --pace                  # 多列节奏：每个镜头多长，每隔两秒多亮、动多少、声音多大
+ *   node tools/checkup.mjs 草稿.mp4 --pace 3.2,5.87         # 再看这几个时刻，画面最大的一跳和声音最陡的一下各差几帧
+ *   node tools/checkup.mjs 草稿.mp4 --phone 3.2,8,15        # 这几个时刻缩到手机那么大拼成一张图，看字幕和画面里的字读不读得清
  *
  * 列出：一闪而过的画面、忽明忽暗的段落、黑白和没内容的帧、几乎不动的段落、硬切和突变的位置、声音的响度和最长的一段无声。
  * 帧号从 0 数，和拍图的帧号一致。只用机器上的 ffmpeg，两三分钟的片子十几秒看完。
@@ -12,7 +15,13 @@ import {spawn} from 'node:child_process';
 
 const stop = text => { console.error(text); process.exit(1); };
 const file = process.argv[2];
-if (!file) stop('用法：node tools/checkup.mjs 草稿.mp4');
+if (!file) stop('用法：node tools/checkup.mjs 草稿.mp4 [--pace [秒,秒]] [--phone 秒,秒]');
+/** 没写是 undefined，写了就是后面那串秒数 */
+const moments = name => {
+  const at = process.argv.indexOf(`--${name}`), list = process.argv[at + 1] ?? '';
+  return at < 0 ? undefined : list.startsWith('--') ? [] : list.split(',').filter(Boolean).map(Number).filter(Number.isFinite);
+};
+const [pace, phone] = [moments('pace'), moments('phone')];
 
 /** 跑一条命令。take 一块块接住画面，不写就把打印的字收回来 */
 const run = (name, args, take) => new Promise(done => {
@@ -91,6 +100,17 @@ const see = () => {
   still.push(!!moved && rough.filter((x, i) => x > 2.5 && moved[i] > 1.2).length < things * 0.15);
   count += 1;
 };
+const power = [];   // 每帧声音的能量，只有量节奏时才算
+const [RATE, HOP] = [24000, Math.round(24000 / fps)];
+let [energy, got, spare] = [0, 0, Buffer.alloc(0)];
+const listen = part => {
+  const all = Buffer.concat([spare, part]), bytes = all.length - (all.length % 4);
+  for (let i = 0; i < bytes; i += 4) {
+    energy += all.readFloatLE(i) ** 2;
+    if ((got += 1) === HOP) { power.push(energy / HOP); [energy, got] = [0, 0]; }
+  }
+  spare = all.subarray(bytes);
+};
 const [seen, heard] = await Promise.all([
   run('ffmpeg', ['-nostdin', '-v', 'error', '-i', file, '-map', '0:v:0', '-vf', `scale=${wide}:${tall}:flags=area,setpts=N/${fps}/TB`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], part => {
     for (let at = 0; at < part.length;) {
@@ -103,6 +123,7 @@ const [seen, heard] = await Promise.all([
     }
   }),
   audio && run('ffmpeg', ['-nostdin', '-hide_banner', '-i', file, '-map', '0:a:0', '-af', 'silencedetect=noise=-60dB:d=0.3,ebur128=framelog=verbose', '-f', 'null', '-']),
+  audio && pace && run('ffmpeg', ['-nostdin', '-v', 'error', '-i', file, '-map', '0:a:0', '-f', 'f32le', '-ac', '1', '-ar', String(RATE), '-'], listen),
 ]);
 if (!count) stop(`画面读不出来。${lastLine(seen.log)}`);
 
@@ -259,3 +280,30 @@ if (heard) {
 if (seen.code || Number(video.duration) * fps - count > 2) lines.push(`只读到第 ${count - 1} 帧，后面读不出来，文件可能没下完：${lastLine(seen.log)}`);
 
 console.log(`${total.toFixed(1)} 秒，${count} 帧，${video.width}×${video.height}，每秒 ${Number(fps.toFixed(2))} 帧\n${lines.join('\n')}`);
+
+if (pace) {
+  const decibel = list => (list.length ? (10 * Math.log10(mean(list) + 1e-12)).toFixed(0) : '无');
+  const cuts = [0, ...jumps.filter(isCut), count];
+  console.log(`\n每个镜头几秒：${cuts.slice(1).map((to, i) => ((to - cuts[i]) / fps).toFixed(1)).join(' ')}`);
+  const every = Math.max(2, Math.ceil(total / 40));   // 片子长就放宽一些，最多四十行
+  console.log(`每 ${every} 秒：多亮（0 到 255）、动多少（平常／最大，0 到 255）、声音（dB）`);
+  for (let from = 0; from < count; from += every * second) {
+    const to = Math.min(count, from + every * second), moves = whole.slice(Math.max(1, from), to).sort((a, b) => a - b);
+    console.log(`  ${at(from).padStart(5)}  亮 ${mean(glow.slice(from, to)).toFixed(0).padStart(3)}  动 ${(moves[moves.length >> 1] ?? 0).toFixed(1).padStart(4)}／${(moves.at(-1) ?? 0).toFixed(0).padStart(3)}  声 ${decibel(power.slice(from, to))}`);
+  }
+  const sharpest = (t, rise) => {
+    let best = Math.max(1, t - 12);
+    for (let k = best; k <= Math.min(count - 1, t + 12); k += 1) if (rise(k) > rise(best)) best = k;
+    return `${best < t ? '早' : best > t ? '晚' : '正好'}${best === t ? '' : ` ${Math.abs(best - t)} 帧`}`;
+  };
+  for (const time of pace) {
+    const t = Math.min(count - 1, Math.max(1, Math.round(time * fps))), loud = k => 10 * Math.log10((power[k] ?? 0) + 1e-9);
+    console.log(`${time} 秒前后：画面最大的一跳${sharpest(t, k => whole[k] + Math.abs(glow[k] - glow[k - 1]))}${power.length ? `，声音最陡的一下${sharpest(t, k => loud(k) - loud(k - 1))}` : ''}`);
+  }
+}
+if (phone?.length) {
+  const frames = [...new Set(phone.map(x => Math.min(count - 1, Math.max(0, Math.round(x * fps)))))].sort((a, b) => a - b), across = Math.min(3, frames.length);
+  const sheet = `${file.replace(/\.[^.]*$/, '')}-手机大小.jpg`;
+  const made = await run('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-i', file, '-vf', `select='${frames.map(t => `eq(n\\,${t})`).join('+')}',scale=390:-2:flags=area,tile=${across}x${Math.ceil(frames.length / across)}:padding=8`, '-frames:v', '1', '-q:v', '2', sheet]);
+  console.log(made.code ? `手机大小的图没拼成：${lastLine(made.log)}` : `手机大小的图：${sheet}，从左到右是第 ${frames.join('、')} 帧，一格宽 390，按原尺寸看`);
+}
