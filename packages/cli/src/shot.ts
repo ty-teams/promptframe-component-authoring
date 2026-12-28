@@ -38,17 +38,38 @@ interface ShotOptions { url: string; frames: number[]; targets: ShotTarget[]; ou
 export async function takeShots(options: ShotOptions) {
   const url = previewUrl(options.url);
   const launch = browserLauncher();
-  let why = 'the browser found no graphics card it could use';
-  if (process.env.PROMPTFRAME_SHOT_SOFTWARE) why = 'PROMPTFRAME_SHOT_SOFTWARE is set';
-  else if (process.platform === 'linux' && (existsSync('/dev/dxg') || existsSync('/dev/dri'))) {
+  let why = process.env.PROMPTFRAME_SHOT_SOFTWARE ? 'PROMPTFRAME_SHOT_SOFTWARE is set' : NO_CARD;
+  if (mayUseCard()) {
     try { return await capture(await launch(true), url, options, true, ''); }
     catch (error) {
       // These are about the request, not about the picture: a second round would only say the same later.
       if (error instanceof PromptFrameCliError && /^shot\.(?:component_|frame_outside)/u.test(error.code)) throw error;
-      why = `the graphics card was tried and given up, ${(error as Error).message.split('\n')[0]!.slice(0, 300).replace(/\.+$/u, '')}`;
+      why = givenUp(error);
     }
   }
   return capture(await launch(false), url, options, false, why);
+}
+
+const NO_CARD = 'the browser found no graphics card it could use';
+const mayUseCard = () => !process.env.PROMPTFRAME_SHOT_SOFTWARE && process.platform === 'linux' && (existsSync('/dev/dxg') || existsSync('/dev/dri'));
+const givenUp = (error: unknown) => `the graphics card was tried and given up, ${(error as Error).message.split('\n')[0]!.slice(0, 300).replace(/\.+$/u, '')}`;
+
+/** The browser that draws a film from its source. `software` says why the card is not used, and is empty when it is.
+ * Passing a reason leaves the card alone from the start. */
+export async function openLocalBrowser(software = ''): Promise<{ browser: Browser; name: string; software: string }> {
+  const launch = browserLauncher();
+  let why = software || (process.env.PROMPTFRAME_SHOT_SOFTWARE ? 'PROMPTFRAME_SHOT_SOFTWARE is set' : NO_CARD);
+  if (!software && mayUseCard()) {
+    const browser = await launch(true);
+    try {
+      const { name, page } = await Promise.race([openCard(browser), tooSlow()]);
+      await page.close();
+      return { browser, name, software: '' };
+    } catch (error) { await browser.close(); why = givenUp(error); }
+  }
+  const browser = await launch(false), page = await browser.newPage(), name = await whoDraws(page);
+  await page.close();
+  return { browser, name, software: !name || SOFTWARE.test(name) ? why : '' };
 }
 
 async function capture(browser: Browser, url: string, options: ShotOptions, onCard: boolean, why: string) {
@@ -161,6 +182,7 @@ async function openCard(browser: Browser) {
   if (await brightest(await page.screenshot()) < 250) throw Error('it shows nothing');
   return {
     name,
+    page,
     async vouchFor(pictures: Buffer[]): Promise<void> {
       if (await page.evaluate(() => window.card!.isContextLost())) throw Error('it stopped halfway');
       for (const picture of pictures) if (await brightest(picture) > 8) return;

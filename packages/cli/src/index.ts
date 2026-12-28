@@ -281,15 +281,15 @@ async function run(name: string, argv: string[]): Promise<void> {
   // configuration. Arguments after `--` belong to an explicitly launched tool.
   const ownArgs = argv.slice(0, argv.includes('--') ? argv.indexOf('--') : argv.length);
   const valueOptions = new Set([
-    '--account', '--reference-id', '--allowed-upload-target', '--asset-ref', '--auth-permissions', '--auth-roles',
+    '--account', '--reference-id', '--allowed-upload-target', '--asset-ref', '--at', '--auth-permissions', '--auth-roles',
     '--component-id', '--component-path', '--config', '--cursor', '--description',
     '--display-name', '--endpoint', '--expected-identity', '--expires-at', '--file', '--frames', '--host', '--id',
-    '--idle-timeout', '--level', '--limit', '--name', '--out', '--page-size',
+    '--idle-timeout', '--cols', '--level', '--limit', '--name', '--out', '--page-size',
     '--poll-interval-seconds', '--port', '--project-context', '--project-id',
     '--project-namespace', '--prop', '--provider', '--provider-kind', '--provider-name',
     '--reason', '--release-notes', '--scope', '--session-id', '--status', '--studio-origin', '--studio-slot', '--target',
     '--request-id', '--source-sha256', '--url', '--zip',
-    '--tenant-id', '--timeout-seconds', '--token', '--token-id', '--upload-target',
+    '--tenant-id', '--timeout-seconds', '--token', '--token-id', '--upload-target', '--width',
     '--user-id', '--version-notes', '--workspace-component', '--workspace-config', '--workspace-source-receipt',
   ]);
   const flagOptions = new Set([
@@ -948,6 +948,18 @@ async function dev(argv: string[]): Promise<void> {
 
 async function shot(argv: string[]): Promise<void> {
   const directories = positionalArgs(argv).map(path => resolve(path));
+  // Without an address there is no work to draw into, so a film project draws itself.
+  if (!valueAfter(argv, '--url')) {
+    const root = directories[0] ?? resolve('.');
+    const { drawsItself, takeLocalShots } = await import('./local-shot.js');
+    if (!drawsItself(root)) fail('Without --url only a whole-film project (create-promptframe-component --spatial-entry world) can be drawn, and this directory is not one.',
+      'cli.url.missing', 2);
+    const items = [valueAfter(argv, '--at') ?? '', (valueAfter(argv, '--frames') ?? '').replace(/\d+/g, 'f$&')].join(',').split(',').map(item => item.trim()).filter(Boolean);
+    const size = (flag: string) => Number(valueAfter(argv, flag)) || undefined;
+    printJson({command: 'shot', ...await takeLocalShots(root, {items: items.length ? items : ['all'], width: size('--width'), columns: size('--cols'),
+      out: resolve(valueAfter(argv, '--out') ?? join(root, '.promptframe/shots'))})});
+    return;
+  }
   const frames = (valueAfter(argv, '--frames') ?? '').split(',').map(value => /^\d+$/.test(value.trim()) ? Number(value) : NaN);
   if (frames.some(Number.isNaN)) fail('Name the frames to capture, for example --frames 0,60,120.', 'shot.frames_invalid', 2);
   const targets = directories.flatMap(root => existsSync(workspaceConfigPath(root))
@@ -2553,6 +2565,7 @@ function buildVersionNotesHeaders(versionNotes: string | undefined): Record<stri
 }
 
 const POSITIONAL_VALUE_FLAGS = new Set([
+  '--at', '--width', '--cols',
   '--expected-identity', '--account', '--reference-id',
   '--prop', '--file', '--asset-ref', '--studio-slot',
   '--allowed-upload-target',
@@ -5765,6 +5778,9 @@ Commands:
     --replace                       Normally close this workspace's existing instance, then start
   dev stop [dir]                    Normally close this workspace's instance
   dev status [dir]                  List live Studio development instances without credentials
+  shot [dir]                        Draw a whole-film project from its source, no work or build needed: one labelled picture with a frame of every beat
+    --at storm,rain:0.2,storm:0.1:0.9:4,all:3,12.5   A beat at its middle, at a fraction, four frames across a range, three per beat, a second
+    --width <pixels> --cols <n>     Size of one frame and frames per row (default: as large as fits)
   shot [dir...] --url <address> --frames 0,60,120   Save frames of a work as PNG files, drawing the components in dir from their current source
     --out <dir>                     Where to save (default <dir>/.promptframe/shots); the address comes from studio_preview, action shot_link
   package <dir> --out <zip>        Validate and package a component source zip

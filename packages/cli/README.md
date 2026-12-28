@@ -303,6 +303,17 @@ CLI 输出当前用户可读的 `connectionFile` 路径。用这个路径、`pag
 
 上传组件后，用准确的正式 `componentRef` 替换作品节点引用并移除该节点的 `componentSource`。仅上传成功不会自动改变作品的选源。确认作品已使用正式引用且不再需要本地预览后，可执行 `promptframe dev stop .`。
 
+## 在本机看整片工程
+
+`create-promptframe-component --spatial-entry world` 建的工程，不用构建、不用作品，就能从源码拍图：
+
+```bash
+promptframe shot .                                   # 每段中间一帧，拼成一张，格子上写着段名、秒数和帧号
+promptframe shot . --at storm:0.1:0.9:4,rain:0.2,12.5   # 「storm」从一成到九成取四帧，「rain」的两成处，第 12.5 秒
+```
+
+拼图存成 `.promptframe/shots/sheet.jpg`，旁边是单帧。浏览器会在后台留五分钟，这期间改了代码再拍，只重搭场景；没改就只画新要的那几帧，到时间自己退出。
+
 ## 在本机给作品拍图
 
 组件构建过一次、作品节点上有 `componentRef` 之后，改代码不用再构建就能看它在作品里的样子：
