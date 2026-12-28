@@ -140,7 +140,8 @@ float studioShadow(sampler2D map, mat4 M, vec4 lens, float radius, vec3 p){
   float turn = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))))*6.2832;
   float wide = clamp(radius*2./(lens.z*z), lens.w*3., .07), sum = 0., found = 0.;
   for (int i = 0; i < 8; i++) {
-    float blocker = studioDepth(map, c.xy + studioSpread(float(i), 8., turn)*wide, lens);
+    float a = turn + float(i)*2.39996;                    // 正中间一定看一眼，越往里越密：手指、细杆这样的东西，随机看八眼会全落空，影子里就漏出一颗颗亮点
+    float blocker = studioDepth(map, c.xy + vec2(cos(a), sin(a))*wide*float(i)/7., lens);
     if (blocker < z - bias) { sum += blocker; found += 1.; }
   }
   if (found < .5) return 1.;
