@@ -6,7 +6,6 @@ import { dirname, join, resolve } from 'node:path';
 import { chromium, type Browser, type Page } from 'playwright-core';
 import { PromptFrameCliError } from './cli-error.js';
 import { buildDevelopmentContents } from './development-build.js';
-import { unsupportedDependencyHint } from './development-process.js';
 import { validateDevelopmentContents } from './development-validation.js';
 import { captureDevelopmentModule } from './development-workspace.js';
 
@@ -232,12 +231,11 @@ async function compile(targets: ShotTarget[], used: string[]) {
         artifactRevision: artifacts.revision, entries, runtimeImports,
         files: artifacts.readFiles().map(file => ({ path: file.path, base64: Buffer.from(file.bytes).toString('base64') })) });
     } catch (error) {
-      const { diagnosticCode, code, message, dependency } = error as
-        { diagnosticCode?: string; code?: string; message?: string; dependency?: string };
+      const { diagnosticCode, code, message, dependency, detail } = error as
+        { diagnosticCode?: string; code?: string; message?: string; dependency?: string; detail?: string };
       throw new PromptFrameCliError(`Component ${moduleId} did not compile: ${diagnosticCode ?? code ?? message}`
         + (dependency ? ` (${dependency})` : ''), 'shot.component_not_compiled', 1,
-        dependency ? unsupportedDependencyHint(dependency)
-          : 'Run promptframe check and the type check in that directory to see the line.');
+        detail ?? 'Run promptframe check and the type check in that directory to see the line.');
     }
   }
   if (targets.length && !bundles.length) throw new PromptFrameCliError(

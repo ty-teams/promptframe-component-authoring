@@ -39,6 +39,7 @@ import { cliBearerToken, readCliConfiguration } from './configuration.js';
 import ignore from 'ignore';
 import { ComponentFileSelectionError, selectComponentSourceFiles } from './component-file-selection.js';
 import {captureRegisteredComponentSource,capturedComponentSourceModule,componentSourceWorkspaceContext,registerComponentSourceWorkspace,validComponentLockEvidence,WorkspaceSourceError} from './workspace-source.js';
+import {largestFiles} from './development-revisions.js';
 import {capturePnpmWorkspaceLock} from './workspace-lockfile.js';
 import { selectWorkspaceCi } from './workspace-ci.js';
 import { workspaceCiWorkflow } from './workspace-ci-workflow.js';
@@ -4932,7 +4933,8 @@ function evaluateDirectoryPublicResources(dir: string): PublicResourceReport {
     diagnostics.push(publicResourceDiagnostic(
       'component_resources.public.total_bytes_exceeded',
       'error',
-      `public/ resources total ${megabytes(totalBytes)}, above the ${megabytes(PROMPTFRAME_PUBLIC_RESOURCE_LIMITS.maxTotalBytes)} limit.`,
+      `public/ resources total ${megabytes(totalBytes)}, above the ${megabytes(PROMPTFRAME_PUBLIC_RESOURCE_LIMITS.maxTotalBytes)} limit. `
+        + largestFiles(entries.map(({ sourcePath: path, sizeBytes }) => ({ path, sizeBytes }))),
       'Reduce bundled resources or move large media to platform-managed assets.',
     ));
   }

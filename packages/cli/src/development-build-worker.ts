@@ -1,8 +1,9 @@
 import { createRequire } from 'node:module';
 import nodePath, { posix } from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 import ts from 'typescript';
 import { build, version, type Plugin } from 'vite';
-import { DevelopmentContents } from './development-revisions.js';
+import { DevelopmentContents, DevelopmentContentsError } from './development-revisions.js';
 import { compileDevelopmentCssModule } from './development-css.js';
 import {componentSourceEntryPath,componentSourceLocalName} from '@promptframe/contracts/source-layout';
 import {componentSourceRequestCandidates,validateComponentSourceLayoutFiles} from '@promptframe/contracts/source-layout-evaluator';
@@ -27,8 +28,18 @@ const threeAddon = /^three\/(?:addons|examples\/jsm)\//u;
 const requireHere = createRequire(import.meta.url);
 const addonRoot = nodePath.resolve(requireHere.resolve('three/addons/loaders/GLTFLoader.js'), '../..') + nodePath.sep;
 let diagnosticCode = 'development.build.failed';
-let diagnosticDependency: string | undefined;
-function fail(code: string): never { diagnosticCode = code; throw new Error(code); }
+let diagnosticDependency: string | undefined, diagnosticDetail: string | undefined;
+function fail(code: string, detail?: string): never { diagnosticCode = code; diagnosticDetail = detail; throw new Error(code); }
+/** The compiler's first message as "file:line:column: reason", without the source drawing around it, our own module
+ * ids or a path on this computer. */
+function compilerMessage(error: unknown): string | undefined {
+  const first = (error as { errors?: { message?: string; loc?: { file?: string; line: number; column: number } }[] } | null)?.errors?.[0];
+  if (!first?.message) return undefined;
+  const plain = (text: string) => stripVTControlCharacters(text).replaceAll(/(?:\\0|\0)promptframe-(?:captured|css|entry):/gu, '')
+    .replaceAll(addonRoot, 'three/addons/').replaceAll(process.cwd() + nodePath.sep, '');
+  const place = first.loc?.file ? `${plain(first.loc.file)}:${first.loc.line}:${first.loc.column + 1}: ` : '';
+  return place + plain(first.message).split('\n', 1)[0]!.replace(/^\[\w+\] Error:\s*/u, '');
+}
 function unsupported(id: string): never {
   // Only a package-like name is repeated back; never a local path or an address.
   if (/^(?![./])[\w@./-]{1,200}$/u.test(id)) diagnosticDependency = id;
@@ -46,12 +57,11 @@ async function main() {
   const request = JSON.parse(Buffer.concat(input).toString('utf8')) as {
     sourceRevision: string; files: Array<{ path: string; base64: string }>;
   };
-  const captured = new DevelopmentContents(request.files.map(file => ({
-    path: file.path, bytes: Buffer.from(file.base64, 'base64'),
-  })), { maximumFiles: 2048, maximumBytes: 16 * 1024 * 1024 });
-  if (captured.revision !== request.sourceRevision || version !== '8.0.10') fail('development.build.input_mismatch');
-  const files = new Map(captured.readFiles().map(file => [file.path, file.bytes]));
-  const layout=validateComponentSourceLayoutFiles(captured.readFiles());
+  if (version !== '8.0.10') fail('development.build.input_mismatch');
+  const { sourceRevision } = request;
+  const captured = request.files.map(file => ({ path: file.path, bytes: Buffer.from(file.base64, 'base64') }));
+  const files = new Map(captured.map(file => [file.path, file.bytes]));
+  const layout=validateComponentSourceLayoutFiles(captured);
   const manifestBytes = files.get(componentSourceEntryPath(layout,'manifest.json'));
   if (!manifestBytes) fail('development.build.manifest_missing');
   const manifest = JSON.parse(Buffer.from(manifestBytes).toString('utf8')) as {
@@ -60,7 +70,7 @@ async function main() {
   };
   const entries = { component: componentSourceEntryPath(layout,manifest.entry.sourcePath),
     schema: componentSourceEntryPath(layout,manifest.entry.propsSchemaPath), index: componentSourceEntryPath(layout,'src/index.ts') };
-  const cssPlaceholder = `__PROMPTFRAME_CAPTURED_CSS_${captured.revision}__`;
+  const cssPlaceholder = `__PROMPTFRAME_CAPTURED_CSS_${sourceRevision}__`;
   const styles = new Map<string, string>();
   // Normalize the manifest's real component export and both supported schema
   // spellings to the Player's existing three-entry identity contract. Original
@@ -90,7 +100,8 @@ async function main() {
   const source = (path: string) => {
     const bytes = files.get(path);
     if (!bytes) fail('development.build.uncaptured_import');
-    if (!/\.(?:[cm]?[jt]sx?|json)$/u.test(path) && !path.endsWith('.module.css')) fail('development.build.unsupported_source_type');
+    if (!/\.(?:[cm]?[jt]sx?|json)$/u.test(path) && !path.endsWith('.module.css')) fail('development.build.unsupported_source_type',
+      `${path} cannot be imported. Source can import code, JSON and .module.css; keep pictures, sound and models in public/ and read them with staticFile().`);
     const text = Buffer.from(bytes).toString('utf8');
     if (!path.endsWith('.json') && !path.endsWith('.module.css')) {
       const parsed = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
@@ -98,11 +109,11 @@ async function main() {
         // These Vite features would discover files outside the closed import
         // graph. They need an explicit captured-resource contract first.
         if (ts.isMetaProperty(node) && node.keywordToken === ts.SyntaxKind.ImportKeyword) {
-          fail('development.build.import_meta_unsupported');
+          fail('development.build.import_meta_unsupported', `${path} uses import.meta, which the local preview does not support.`);
         }
         if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword
           && (node.arguments.length !== 1 || !(ts.isStringLiteral(node.arguments[0]!) || ts.isNoSubstitutionTemplateLiteral(node.arguments[0]!)))) {
-          fail('development.build.dynamic_import_unsupported');
+          fail('development.build.dynamic_import_unsupported', `${path} computes the address of an import(). Write it as a plain string.`);
         }
         ts.forEachChild(node, visit);
       };
@@ -141,10 +152,11 @@ async function main() {
       if (!importer?.startsWith(prefix)) return fail('development.build.uncaptured_import');
       if (!id.startsWith('.') || /[\\?#\0]/u.test(id)) return unsupported(id);
       const path = posix.normalize(posix.join(posix.dirname(importer.slice(prefix.length)), id));
-      if (path === '..' || path.startsWith('../') || posix.isAbsolute(path)) return fail('development.build.uncaptured_import');
+      const missing = `${importer.slice(prefix.length)} imports "${id}", and the component has no such file.`;
+      if (path === '..' || path.startsWith('../') || posix.isAbsolute(path)) return fail('development.build.uncaptured_import', missing);
       const resolved = componentSourceRequestCandidates(importer.slice(prefix.length),id)
         .find(candidate => files.has(candidate));
-      if (!resolved) return fail('development.build.uncaptured_import');
+      if (!resolved) return fail('development.build.uncaptured_import', missing);
       source(resolved);
       // This loader already compiled the CSS Module to JS. A JS virtual ID
       // keeps Vite's later CSS plugin from parsing that mapping as a stylesheet.
@@ -157,8 +169,9 @@ async function main() {
       const path = id.startsWith(cssPrefix) ? id.slice(cssPrefix.length, -4) : id.slice(prefix.length), text = source(path);
       if (path.endsWith('.module.css')) {
         let compiled;
-        try { compiled = await compileDevelopmentCssModule({ path, text, sourceRevision: captured.revision }); }
-        catch { return fail('development.build.unsupported_css'); }
+        try { compiled = await compileDevelopmentCssModule({ path, text, sourceRevision }); }
+        catch { return fail('development.build.unsupported_css', `${path} has a style the local preview does not support. `
+          + 'Use plain class selectors, without url(), @keyframes, animation or transition.'); }
         styles.set(path, compiled.css);
         return `export default ${JSON.stringify(compiled.classes)};`;
       }
@@ -174,7 +187,7 @@ async function main() {
       build: { write: false, target: 'es2022', minify: false, sourcemap: false, modulePreload: false,
         lib: { entry, formats: ['es'] },
         rolldownOptions: { input: entry, output: { entryFileNames: '[name].mjs', chunkFileNames: 'chunks/[name]-[hash].mjs',
-          assetFileNames: 'assets/[name]-[hash][extname]', ...(standalone && {inlineDynamicImports: true}) } },
+          assetFileNames: 'assets/[name]-[hash][extname]', ...(standalone && {codeSplitting: false}) } },
       },
     });
     const built = Array.isArray(result) && result.length === 1 ? result[0] : result;
@@ -205,11 +218,10 @@ async function main() {
   output.push({path:'preview-resource-slots.json',bytes:Buffer.from(JSON.stringify({contractVersion:'promptframe-local-model-slots/v1',slots}))});
   for (const [path, bytes] of files) {
     const local=componentSourceLocalName(layout,path);
-    if (local?.startsWith('public/')) output.push({ path: 'resources/public/' + local.slice(7), bytes: Buffer.from(bytes) });
     if (local === 'src/preview-props.json') output.push({ path: 'preview.json', bytes: Buffer.from(bytes) });
   }
   const artifacts = new DevelopmentContents(output, { maximumFiles: 512, maximumBytes: 8 * 1024 * 1024 });
-  process.stdout.write(JSON.stringify({ sourceRevision: captured.revision, builder: `vite/${version}/captured-v1`,
+  process.stdout.write(JSON.stringify({ sourceRevision, builder: `vite/${version}/captured-v1`,
     entries: Object.fromEntries(Object.keys(entries).map(key => [key, `${key}.mjs`])),
     runtimeImports: [...importedRuntimes].sort(),
     files: artifacts.readFiles().map(file => ({ path: file.path, base64: Buffer.from(file.bytes).toString('base64') })),
@@ -217,4 +229,10 @@ async function main() {
 }
 
 try { await main(); }
-catch { process.stderr.write(JSON.stringify({ code: diagnosticCode, dependency: diagnosticDependency })); process.exitCode = 1; }
+catch (error) {
+  if (error instanceof DevelopmentContentsError) { diagnosticCode = error.message; diagnosticDetail = error.detail; }
+  // A line of its own: the bundler may already have printed notices here.
+  process.stderr.write('\n' + JSON.stringify({ code: diagnosticCode, dependency: diagnosticDependency,
+    detail: diagnosticDetail ?? compilerMessage(error) }));
+  process.exitCode = 1;
+}

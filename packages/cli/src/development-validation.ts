@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { mkdir,writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { DevelopmentContents } from './development-revisions.js';
 import {createDevelopmentTemporary,type DevelopmentTemporaryRoot} from './development-temporary.js';
@@ -14,7 +14,7 @@ export interface DevelopmentValidationReceipt {
 }
 
 export class DevelopmentValidationError extends Error {
-  constructor(readonly code: string, readonly diagnosticCode?: string) {
+  constructor(readonly code: string, readonly diagnosticCode?: string, readonly detail?: string) {
     super(code); this.name = 'DevelopmentValidationError';
   }
 }
@@ -95,20 +95,26 @@ function runCapturedValidation(directory: string, timeoutMs: number, signal?: Ab
     child.stderr.on('data', chunk => receive(stderr, chunk));
     const abort = () => fail(signal!.reason);
     signal?.addEventListener('abort', abort, { once: true });
-    const timeout = setTimeout(() => fail(new DevelopmentValidationError('development.validation.timeout')), timeoutMs);
+    const timeout = setTimeout(() => fail(new DevelopmentValidationError('development.validation.timeout', undefined,
+      `The component check did not finish in ${timeoutMs / 1000} seconds.`)), timeoutMs);
     child.once('error', error => {spawnError=true; if (!failed) { failed = true; firstError = error; } });
-    child.once('close', code => {
+    child.once('close', (code, exitSignal) => {
       clearTimeout(timeout); signal?.removeEventListener('abort', abort);
       try{temporary?.joined({notStarted:spawnError&&child.pid===undefined});}catch(error){if(!failed){failed=true;firstError=error;}}
       if (failed) return reject(firstError);
       if (code === 0) return resolve(Buffer.concat(stdout).toString('utf8'));
-      let diagnosticCode: string | undefined;
+      let diagnosticCode: string | undefined, detail: string | undefined;
       try {
-        const output = JSON.parse(Buffer.concat(stderr).toString('utf8')) as { diagnostic?: { code?: unknown } };
-        const candidate = output.diagnostic?.code;
+        const output = JSON.parse(Buffer.concat(stderr).toString('utf8')) as { diagnostic?: { code?: unknown; message?: unknown; repairHint?: unknown } };
+        const { code: candidate, message, repairHint } = output.diagnostic ?? {};
         if (typeof candidate === 'string' && /^[a-z0-9_]+(?:\.[a-z0-9_]+)+$/u.test(candidate) && candidate.length <= 256) diagnosticCode = candidate;
-      } catch { /* Unstructured child output is not a diagnostic contract. */ }
-      reject(new DevelopmentValidationError('development.validation.rejected', diagnosticCode));
+        // The check ran on a private copy: name the component's own file, not where the copy was.
+        detail = [message, repairHint].filter(text => typeof text === 'string').join(' ').replaceAll(directory + sep, '') || undefined;
+      } catch {
+        // Unstructured child output is not a diagnostic contract; how the check ended still is worth saying.
+        detail = `The component check stopped without a report (${exitSignal ?? `exit code ${code}`}).`;
+      }
+      reject(new DevelopmentValidationError('development.validation.rejected', diagnosticCode, detail));
     });
     try{temporary?.spawned(child.pid);}catch(error){fail(error);}
     if (signal?.aborted) abort();

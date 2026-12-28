@@ -1,6 +1,5 @@
 import { PROMPTFRAME_PUBLIC_SECURITY_POLICY_DIGEST } from '@promptframe/contracts';
 import { buildDevelopmentContents, type DevelopmentBuildReceipt } from './development-build.js';
-import { unsupportedDependencyHint } from './development-process.js';
 import { validateDevelopmentContents, type DevelopmentValidationReceipt } from './development-validation.js';
 import { DevelopmentContents, DevelopmentRevisionGate, type CheckedDevelopmentModule } from './development-revisions.js';
 
@@ -71,7 +70,8 @@ export class DevelopmentModuleCoordinator {
           if (current.revision !== source.revision) {
             source = current; this.#gate.begin(moduleId, current); continue;
           }
-          this.#gate.reject(check, current, diagnostic(error)); return false;
+          if (this.#gate.reject(check, current, diagnostic(error), detail(error))) report(moduleId, error);
+          return false;
         }
         if (!currentRequest()) return false;
         signal.throwIfAborted();
@@ -87,10 +87,8 @@ export class DevelopmentModuleCoordinator {
       return false;
     } catch (error) {
       if (currentRequest()) {
-        const dependency = (error as { dependency?: unknown } | null)?.dependency;
-        if (typeof dependency === 'string') process.stderr.write(JSON.stringify({
-          code: diagnostic(error), moduleId, dependency, hint: unsupportedDependencyHint(dependency) }) + '\n');
-        this.#gate.invalidate(moduleId, signal.aborted ? 'development.check.aborted' : diagnostic(error));
+        this.#gate.invalidate(moduleId, signal.aborted ? 'development.check.aborted' : diagnostic(error), detail(error));
+        report(moduleId, error);
       }
       return false;
     } finally {
@@ -102,6 +100,17 @@ export class DevelopmentModuleCoordinator {
     this.#active.get(moduleId)?.abort(new Error('development.check.removed'));
     this.#active.delete(moduleId); this.#gate.remove(moduleId);
   }
+}
+
+function detail(error: unknown): string | undefined {
+  const value = (error as { detail?: unknown } | null)?.detail;
+  return typeof value === 'string' ? value.slice(0, 600) : undefined;
+}
+
+/** Whoever runs the command in a terminal reads the same reason as the Studio page. */
+function report(moduleId: string, error: unknown): void {
+  const reason = detail(error);
+  if (reason) process.stderr.write(JSON.stringify({ code: diagnostic(error), moduleId, detail: reason }) + '\n');
 }
 
 function diagnostic(error: unknown): string {

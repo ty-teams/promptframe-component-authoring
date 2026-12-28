@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, stat, rm, symlink, unlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, stat, rm, symlink, truncate, unlink, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { request as httpRequest } from 'node:http';
 import { spawn } from 'node:child_process';
@@ -41,8 +41,9 @@ test('unignored real excess remains bounded and required inputs or public resour
   const root=await mkdtemp(join(tmpdir(),'pf-root-ignore-guards-'));
   try {
     const [module]=await workspace(root,1),directory=join(root,module.path);
-    await writeFile(join(directory,'large.bin'),Buffer.alloc(17*1024*1024));
-    assert.throws(()=>captureDevelopmentModule(root,module),/development.contents.byte_limit/);
+    await writeFile(join(directory,'large.bin'),'');await truncate(join(directory,'large.bin'),167*1024*1024);
+    assert.throws(()=>captureDevelopmentModule(root,module),error=>{assert.equal(error.message,'development.contents.byte_limit');
+      assert.match(error.detail,/at most 166\.0 MB/);assert.match(error.detail,/large\.bin \(167\.0 MB\)/);assert(!error.detail.includes(root));return true;});
     await unlink(join(directory,'large.bin'));await mkdir(join(directory,'public'));
     await writeFile(join(directory,'public/image.png'),'image');await writeFile(join(directory,'pnpm-lock.yaml'),'lockfileVersion: "9.0"\n');
     for(const pattern of ['manifest.json','src/Component.tsx','public/*.png','pnpm-lock.yaml']) {

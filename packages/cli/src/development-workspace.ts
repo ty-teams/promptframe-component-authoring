@@ -6,14 +6,15 @@ import { createServer as createViteServer } from 'vite';
 import { buildDevelopmentContents } from './development-build.js';
 import { DevelopmentModuleCoordinator } from './development-coordinator.js';
 import { captureDevelopmentFiles } from './development-files.js';
-import { DevelopmentContents } from './development-revisions.js';
-import { PROMPTFRAME_PUBLIC_STANDARD_POLICY } from '@promptframe/contracts';
+import { DevelopmentContents, DevelopmentContentsError, largestFiles } from './development-revisions.js';
+import { PROMPTFRAME_PUBLIC_RESOURCE_LIMITS, PROMPTFRAME_PUBLIC_STANDARD_POLICY } from '@promptframe/contracts';
 import { isComponentSourcePathIgnored, selectComponentSourceFiles } from './component-file-selection.js';
 import {captureComponentWorkspaceSource,readSharedSourceWorkspace} from './workspace-source.js';
 import {capturePnpmWorkspaceLock} from './workspace-lockfile.js';
 import {DevelopmentPreviewResources,studioFilePagePattern} from './development-preview-resources.js';
 
-const limits = { maximumFiles: 2048, maximumBytes: 16 * 1024 * 1024 };
+/** 16 MB of source, plus everything an upload would take from public/. */
+const limits = { maximumFiles: 2048, maximumBytes: 16 * 1024 * 1024 + PROMPTFRAME_PUBLIC_RESOURCE_LIMITS.maxTotalBytes };
 const lockfiles = ['package-lock.json', 'npm-shrinkwrap.json', 'pnpm-lock.yaml', 'yarn.lock', 'bun.lock', 'bun.lockb'];
 export interface DevelopmentWorkspaceModule { id: string; path: string }
 
@@ -53,26 +54,26 @@ export function captureDevelopmentModule(root: string, module: DevelopmentWorksp
   const paths = names.map(name => prefix + name);
   if (sharedLock) paths.push('pnpm-workspace.yaml', 'pnpm-lock.yaml');
   if (!standalone) paths.push('promptframe-workspace.json');
-  const captured = captureDevelopmentFiles(base, paths, limits);
-  const capturedFiles = new Map(captured.readFiles().map(file => [file.path, file.bytes]));
+  const captured = captureDevelopmentFiles(base, paths, limits).readFiles();
+  const capturedFiles = new Map(captured.map(file => [file.path, file.bytes]));
   if (!manifestBytes.equals(Buffer.from(capturedFiles.get(prefix + 'manifest.json')!)) || selection.ignoreInputs.some(file =>
     'sha256:' + createHash('sha256').update(capturedFiles.get(prefix + file.path)!).digest('hex') !== file.sha256)) {
     throw new Error('development.capture.changed_during_read');
   }
   inheritedLock?.verifyUnchanged();
-  const normalized = new DevelopmentContents([...captured.readFiles().map(file => ({
+  const normalized = new DevelopmentContents([...captured.map(file => ({
     path: file.path.startsWith(prefix) ? file.path.slice(prefix.length)
       : file.path === 'promptframe-workspace.json' ? 'promptframe-workspace.captured.json' : file.path,
     bytes: file.bytes,
   })), ...(inheritedLock ? [{path: 'pnpm-workspace.yaml', bytes: inheritedLock.workspaceBytes},
     {path: 'pnpm-lock.yaml', bytes: inheritedLock.lockBytes}] : [])], limits);
-  const manifest = normalized.readFiles().find(file => file.path === 'manifest.json');
+  const [manifest] = normalized.readFiles(path => path === 'manifest.json');
   if (!manifest || JSON.parse(Buffer.from(manifest.bytes).toString()).id !== module.id) {
     throw new Error('development.workspace.manifest_id_mismatch');
   }
   if (standalone) return normalized;
-  const declaration = normalized.readFiles().find(file => file.path === 'promptframe-workspace.captured.json')!;
-  const workspace = JSON.parse(Buffer.from(declaration.bytes).toString()) as {
+  const [declaration] = normalized.readFiles(path => path === 'promptframe-workspace.captured.json');
+  const workspace = JSON.parse(Buffer.from(declaration!.bytes).toString()) as {
     schemaVersion?: string; components?: DevelopmentWorkspaceModule[];
   };
   if (workspace.schemaVersion !== 'promptframe-workspace.v0.1.0' || !Array.isArray(workspace.components)
@@ -120,7 +121,9 @@ export async function startDevelopmentWorkspace(options: {
   const controller = new AbortController(), listeners = new Map<ServerResponse,string|undefined>();
   const pending = new Set<string>(), resident = new Map<string, number>();
   let pumping: Promise<void> | undefined, checkingId: string | undefined;
-  let closed = false, expectedHost = '', responseBytes = 0, watcherDiagnostic: string | undefined;
+  let closed = false, expectedHost = '', watcherDiagnostic: string | undefined;
+  // Every page reading one version is sent the same bytes, so another open page costs no memory and is never turned away.
+  const bundles = new WeakMap<object, Buffer>();
   const selectedPaths=new Set<string>();
   const localResources=new DevelopmentPreviewResources(root,[...modules.values()],paths=>{
     const external=paths.filter(path=>{const name=relative(root,path);return name==='..'||name.startsWith('..'+sep)||isAbsolute(name);});
@@ -136,9 +139,11 @@ export async function startDevelopmentWorkspace(options: {
     },
     async build(source, compilerOptions) {
       const built = await buildDevelopmentContents(source, compilerOptions);
-      // Include the old checked output while a replacement is still pending.
-      if ([...resident.values()].reduce((a, b) => a + b, 0) + built.artifacts.byteLength > 64 * 1024 * 1024) {
-        throw new Error('development.workspace.artifact_budget');
+      // Include the old checked output while a replacement is still pending: room for two of the largest component.
+      const held = [...resident].map(([path, sizeBytes]) => ({ path, sizeBytes }));
+      if (held.reduce((sum, item) => sum + item.sizeBytes, 0) + built.artifacts.byteLength > 2 * limits.maximumBytes) {
+        throw new DevelopmentContentsError('development.workspace.artifact_budget',
+          `The components open in this preview are too large to keep in memory together. ${largestFiles(held)} Open fewer of them at once.`);
       }
       return built;
     },
@@ -149,7 +154,7 @@ export async function startDevelopmentWorkspace(options: {
       const checking = pending.has(id) || checkingId === id;
       return { moduleId: id, status: checking ? 'checking' : state?.status ?? 'checking',
         sourceRevision: !checking || state?.status === 'checking' ? state?.sourceRevision : undefined,
-        diagnostic: state?.diagnostic, ...(state?.lastChecked && receipt ? { lastChecked: {
+        diagnostic: state?.diagnostic, detail: state?.detail, ...(state?.lastChecked && receipt ? { lastChecked: {
           sourceRevision: state.lastChecked.sourceRevision, artifactRevision: receipt.artifacts.revision,
           checkerKey: state.lastChecked.checkerKey, entries: receipt.entries, runtimeImports: receipt.runtimeImports,
         } } : {}) };
@@ -172,6 +177,8 @@ export async function startDevelopmentWorkspace(options: {
         const job = coordinator.refresh(id, { signal: controller.signal });
         notify();
         if (await job) resident.set(id, coordinator.buildReceipt(id)!.artifacts.byteLength);
+        // Edits outran every attempt, and notices of them were skipped meanwhile: check the last one too.
+        else if (coordinator.state(id)?.status === 'checking') pending.add(id);
         checkingId = undefined;
         notify();
       }
@@ -182,7 +189,9 @@ export async function startDevelopmentWorkspace(options: {
     if(localResources.observe())notify();
     const revisions = new Map<string, string>();
     for (const [id, module] of modules) {
-      if (onlyId && onlyId !== id) continue;
+      // A check captures the source again before its result counts. Reading every image here as well,
+      // for each status poll meanwhile, only makes that check slower.
+      if (onlyId ? onlyId !== id : pending.has(id) || checkingId === id) continue;
       try {
         const current = captureDevelopmentModule(root, module), state = coordinator.state(id);
         revisions.set(id, current.revision);
@@ -240,6 +249,15 @@ export async function startDevelopmentWorkspace(options: {
     }
     const resourceMatch=/^\/__promptframe\/local-resources\/([a-f0-9]{64})\/([a-f0-9]{64})$/u.exec(path);
     if(resourceMatch){
+      // A large output is read as its bundle plus these files: the first part of the address is that exact output.
+      const receipt=[...modules.keys()].map(id=>coordinator.buildReceipt(id)).find(item=>item?.artifacts.revision==='sha256:'+resourceMatch[1]);
+      const separate=receipt?.separateFiles.find(file=>file.sha256==='sha256:'+resourceMatch[2]);
+      if(separate){
+        const [file]=receipt!.artifacts.readFiles(name=>name===separate.path);
+        response.writeHead(200,{'Content-Type':'application/octet-stream','Content-Length':separate.sizeBytes,
+          'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
+        response.end(file!.bytes);return;
+      }
       localResources.observe();
       const resource=localResources.read(resourceMatch[1]!,'sha256:'+resourceMatch[2]!,Date.now(),pageId);
       if(!resource)return reject(409,'preview.resource.selection_changed');
@@ -258,19 +276,21 @@ export async function startDevelopmentWorkspace(options: {
       || receipt.artifacts.revision !== 'sha256:' + match[2]) {
       return reject(409, 'development.workspace.bundle_not_current');
     }
-    const reservation = receipt.artifacts.byteLength * 5 + 4 * 1024 * 1024;
-    if (responseBytes + reservation > 48 * 1024 * 1024) return reject(503, 'development.connection.response_budget');
-    responseBytes += reservation;
-    let released = false;
-    const release = () => { if (!released) { released = true; responseBytes -= reservation; } };
-    response.once('finish', release); response.once('close', release);
-    try {
+    let bundle = bundles.get(receipt);
+    if (!bundle) {
       // A single exact bundle contains all chunks/resources: no live source or
       // credential is passed into component ESM. The consumer still isolates it.
-      json(response, 200, { connectionId, moduleId: id, sourceRevision: receipt.sourceRevision,
+      // Files listed without bytes are read next from local-resources/<this output>/<their digest>.
+      const separate = new Set(receipt.separateFiles.map(file => file.path));
+      const inline = receipt.artifacts.readFiles(name => !separate.has(name));
+      bundle = Buffer.from(JSON.stringify({ connectionId, moduleId: id, sourceRevision: receipt.sourceRevision,
         artifactRevision: receipt.artifacts.revision, entries: receipt.entries, runtimeImports: receipt.runtimeImports,
-        files: receipt.artifacts.readFiles().map(file => ({ path: file.path, base64: Buffer.from(file.bytes).toString('base64') })) });
-    } catch { response.destroy(); }
+        files: [...inline.map(file => ({ path: file.path, base64: Buffer.from(file.bytes).toString('base64') })), ...receipt.separateFiles] }));
+      bundles.set(receipt, bundle);
+    }
+    response.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': bundle.length,
+      'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    response.end(bundle);
   });
   http.maxConnections = 64; http.headersTimeout = 5000; http.requestTimeout = 5000; http.keepAliveTimeout = 3000;
   http.on('upgrade', (_request, socket) => socket.destroy());

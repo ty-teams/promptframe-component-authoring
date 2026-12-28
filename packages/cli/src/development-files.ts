@@ -1,6 +1,6 @@
 import { constants, closeSync, fstatSync, lstatSync, openSync, readSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
-import { DevelopmentContents, type DevelopmentLimits } from './development-revisions.js';
+import { contentsTooLarge, DevelopmentContents, type DevelopmentLimits } from './development-revisions.js';
 
 /** Capture declared workspace inputs, never a live path for a compiler to reopen.
  * Generated output and node_modules are not discovered by this reader. The
@@ -40,7 +40,8 @@ export function captureDevelopmentFiles(
       const before = fstatSync(descriptor, { bigint: true });
       if (!before.isFile()) throw new Error('development.capture.not_file');
       const remaining = limits.maximumBytes - total;
-      if (before.size > BigInt(remaining)) throw new Error('development.contents.byte_limit');
+      if (before.size > BigInt(remaining)) throw contentsTooLarge(names.map(path => ({ path,
+        sizeBytes: lstatSync(resolve(base, ...path.split('/')), { throwIfNoEntry: false })?.size ?? 0 })), limits.maximumBytes);
       // Read at most the observed size plus one probe byte. A concurrently
       // growing file cannot cause an unbounded readFile allocation.
       const bytes = Buffer.alloc(Number(before.size) + 1);

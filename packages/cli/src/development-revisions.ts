@@ -11,11 +11,27 @@ export interface DevelopmentLimits {
   maximumBytes: number;
 }
 
+/** A failure that also says in words what to change. It repeats component paths, never an absolute one. */
+export class DevelopmentContentsError extends Error {
+  constructor(code: string, readonly detail: string) { super(code); }
+}
+
+const megabytes = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+export function largestFiles(files: readonly { path: string; sizeBytes: number }[]): string {
+  return 'The largest: ' + [...files].sort((a, b) => b.sizeBytes - a.sizeBytes).slice(0, 3)
+    .map(file => `${file.path} (${megabytes(file.sizeBytes)})`).join(', ') + '.';
+}
+export function contentsTooLarge(files: readonly { path: string; sizeBytes: number }[], maximumBytes: number) {
+  return new DevelopmentContentsError('development.contents.byte_limit',
+    `${files.length} files add up to ${megabytes(files.reduce((sum, file) => sum + file.sizeBytes, 0))}, `
+    + `the local preview takes at most ${megabytes(maximumBytes)} here. ${largestFiles(files)}`);
+}
+
 /** A private copy of one complete input set, including declared dependencies. */
 export class DevelopmentContents {
   readonly revision: string;
   readonly byteLength: number;
-  readonly #files: ReadonlyArray<Readonly<{ path: string; base64: string }>>;
+  readonly #files: ReadonlyArray<Readonly<DevelopmentFile>>;
 
   constructor(files: readonly DevelopmentFile[], limits: DevelopmentLimits) {
     if (!Number.isSafeInteger(limits.maximumFiles) || limits.maximumFiles < 1
@@ -23,7 +39,8 @@ export class DevelopmentContents {
       throw new Error('development.contents.invalid_limits');
     }
     if (!files.length || files.length > limits.maximumFiles) {
-      throw new Error('development.contents.file_count');
+      throw new DevelopmentContentsError('development.contents.file_count',
+        `${files.length} files, the local preview takes 1 to ${limits.maximumFiles}.`);
     }
     const names = new Set<string>();
     let total = 0;
@@ -37,7 +54,7 @@ export class DevelopmentContents {
       }
       names.add(name);
       if (!(file.bytes instanceof Uint8Array) || file.bytes.byteLength > limits.maximumBytes - total) {
-        throw new Error('development.contents.byte_limit');
+        throw contentsTooLarge(files.map(({ path, bytes }) => ({ path, sizeBytes: bytes.byteLength })), limits.maximumBytes);
       }
       total += file.bytes.byteLength;
       // Copy now: a caller's Buffer must not change what was checked later.
@@ -47,7 +64,7 @@ export class DevelopmentContents {
     this.#files = Object.freeze(captured.map(file => {
       hash.update(`${Buffer.byteLength(file.path)}:`).update(file.path)
         .update(`${file.bytes.length}:`).update(file.bytes);
-      return Object.freeze({ path: file.path, base64: file.bytes.toString('base64') });
+      return Object.freeze(file);
     }));
     this.revision = `sha256:${hash.digest('hex')}`;
     this.byteLength = total;
@@ -55,8 +72,8 @@ export class DevelopmentContents {
   }
 
   /** Consumers receive independent bytes; the checked capture remains immutable. */
-  readFiles(): DevelopmentFile[] {
-    return this.#files.map(file => ({ path: file.path, bytes: Buffer.from(file.base64, 'base64') }));
+  readFiles(wanted: (path: string) => boolean = () => true): DevelopmentFile[] {
+    return this.#files.filter(file => wanted(file.path)).map(file => ({ path: file.path, bytes: Buffer.from(file.bytes) }));
   }
 }
 
@@ -79,6 +96,8 @@ export interface DevelopmentModuleState {
   readonly sourceRevision?: string;
   readonly status: 'checking' | 'checked' | 'failed';
   readonly diagnostic?: string;
+  /** The same failure in words: which file, how large, what to change. */
+  readonly detail?: string;
   /** Passed checks, not an assertion that a Player has loaded this revision. */
   readonly lastChecked?: CheckedDevelopmentModule;
 }
@@ -114,11 +133,11 @@ export class DevelopmentRevisionGate {
     return check;
   }
 
-  invalidate(moduleId: string, diagnostic: string): void {
+  invalidate(moduleId: string, diagnostic: string, detail?: string): void {
     this.assertIdentity(moduleId);
     const previous = this.#states.get(moduleId);
     this.#states.set(moduleId, { state: Object.freeze({ moduleId, status: 'failed',
-      diagnostic: diagnostic.slice(0, 1024) || 'development.capture.failed',
+      diagnostic: diagnostic.slice(0, 1024) || 'development.capture.failed', ...(detail && { detail }),
       ...(previous?.state.lastChecked ? { lastChecked: previous.state.lastChecked } : {}),
     }) });
   }
@@ -142,11 +161,11 @@ export class DevelopmentRevisionGate {
     return true;
   }
 
-  reject(check: DevelopmentCheck, current: DevelopmentContents, diagnostic: string): boolean {
+  reject(check: DevelopmentCheck, current: DevelopmentContents, diagnostic: string, detail?: string): boolean {
     const entry = this.currentCheck(check, current);
     if (!entry) return false;
     entry.state = Object.freeze({ ...entry.state, status: 'failed',
-      diagnostic: diagnostic.slice(0, 1024) || 'development.check.failed' });
+      diagnostic: diagnostic.slice(0, 1024) || 'development.check.failed', ...(detail && { detail }) });
     return true;
   }
 
