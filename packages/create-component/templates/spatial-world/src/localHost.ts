@@ -5,12 +5,13 @@
 import * as three from 'three';
 import type {ComponentProps} from './schema';
 import {createHdrPass, createSpatial} from './spatial';
+import {buildOnDemand} from './stage/sets';
 import {slotsOf} from './stage/slots';
 import {world as film} from './world';
 
-/** fileOf 把 public/ 里的文件名变成能读的地址 */
-export async function createLocalHost(canvas: HTMLCanvasElement | undefined, width: number, height: number, initial: ComponentProps, fileOf = (file: string) => `/${file}`) {
-  const renderer = new three.WebGLRenderer({canvas, alpha: true, antialias: true, preserveDrawingBuffer: true});
+/** fileOf 把 public/ 里的文件名变成能读的地址。kept 是上一次留下的画笔：接着用它，编好的着色器不用重来 */
+export async function createLocalHost(canvas: HTMLCanvasElement | undefined, width: number, height: number, initial: ComponentProps, fileOf = (file: string) => `/${file}`, kept?: three.WebGLRenderer) {
+  const renderer = kept ?? new three.WebGLRenderer({canvas, alpha: true, antialias: true, preserveDrawingBuffer: true});
   renderer.setPixelRatio(1);
   renderer.setSize(width, height, false);
   renderer.setClearColor(0, 0);
@@ -100,6 +101,7 @@ export async function createLocalHost(canvas: HTMLCanvasElement | undefined, wid
     },
     assets: {bytes, texture, videoTexture, model, font: unavailable},
   };
+  buildOnDemand();
   const world = await createSpatial(host, initial);
   const pass = createHdrPass(host, initial);
 
@@ -116,6 +118,14 @@ export async function createLocalHost(canvas: HTMLCanvasElement | undefined, wid
   const copy = new three.Mesh(new three.PlaneGeometry(2, 2), copyMaterial);
   copy.frustumCulled = false;
 
+  /** 换个尺寸接着画，不用重搭 */
+  const resize = (wide: number, tall: number) => {
+    [width, height] = [wide, tall];
+    renderer.setSize(width, height, false);
+    linear.setSize(width, height);
+    output.setSize(width, height);
+    camera.aspect = width / height;
+  };
   const paint = (frame: number, fps: number, props: ComponentProps) => {
     const clock = {frame, fps, worldFrame: frame, localFrame: frame, seconds: frame / fps, progress: 0, seed: 1, props, beat: null};
     world.sample(clock);
@@ -141,7 +151,7 @@ export async function createLocalHost(canvas: HTMLCanvasElement | undefined, wid
 
   let queue = Promise.resolve();
   return {
-    renderer, camera,
+    renderer, camera, resize,
     /** 没有视频时当场画完；有视频时等它对到这一帧，返回的 Promise 结束才算画好 */
     draw(frame: number, fps: number, props: ComponentProps): Promise<void> {
       if (!seeks.length) {
@@ -153,7 +163,8 @@ export async function createLocalHost(canvas: HTMLCanvasElement | undefined, wid
         if (!abort.signal.aborted) paint(frame, fps, props);
       });
     },
-    dispose() {
+    /** keep 是把画笔留给下一次 */
+    dispose(keep = false) {
       abort.abort();
       pass.dispose();
       world.dispose();
@@ -162,7 +173,7 @@ export async function createLocalHost(canvas: HTMLCanvasElement | undefined, wid
       copyMaterial.dispose();
       copy.geometry.dispose();
       for (const release of owned) release();
-      renderer.dispose();
+      if (!keep) renderer.dispose();
     },
   };
 }

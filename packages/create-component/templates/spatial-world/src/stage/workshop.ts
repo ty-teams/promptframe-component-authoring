@@ -545,15 +545,14 @@ function crowding(three: typeof THREE, position: number[], faces: number[]) {
   let grid = new Float32Array(w * h * d);
   const at = (i: number): V3 => [position[i * 3]!, position[i * 3 + 1]!, position[i * 3 + 2]!];
   for (let i = 0; i < faces.length; i += 3) {
-    const [a, b, c] = [at(faces[i]!), at(faces[i + 1]!), at(faces[i + 2]!)];
-    const [ab, ac] = [gap(a, b), gap(a, c)];
+    const a = at(faces[i]!), ab = gap(a, at(faces[i + 1]!)), ac = gap(a, at(faces[i + 2]!));
     const cover = Math.hypot(...cross(ab, ac)) / 2 / (cell * cell);
     const n = Math.max(1, Math.ceil(Math.sqrt(cover) * 1.6), Math.ceil(Math.max(Math.hypot(...ab), Math.hypot(...ac)) / cell));
     for (let u = 0; u < n; u += 1) for (let v = 0; v < n; v += 1) {
-      const [x, y] = [(u + 0.5) / n, (v + 0.5) / n];
-      if (x + y > 1) continue;
-      const p = gap(from, move(a, ab, x, ac, y)).map(q => Math.floor(q / cell)) as V3;
-      grid[p[0] + p[1] * w + p[2] * w * h]! += (cover * 2) / (n * n);
+      const x = (u + 0.5) / n, y = (v + 0.5) / n;
+      if (x + y > 1) break;
+      const p = Math.floor((a[0] + ab[0] * x + ac[0] * y - from[0]) / cell), q = Math.floor((a[1] + ab[1] * x + ac[1] * y - from[1]) / cell);
+      grid[p + (q + Math.floor((a[2] + ab[2] * x + ac[2] * y - from[2]) / cell) * h) * w]! += (cover * 2) / (n * n);
     }
   }
   for (const [step, many] of [[1, w], [w, h], [w * h, d]] as const) for (let pass = 0; pass < 2; pass += 1) {

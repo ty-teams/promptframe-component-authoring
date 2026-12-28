@@ -11,25 +11,25 @@ export const unit = (a: V3): V3 => { const l = Math.hypot(...a) || 1; return [a[
 export type Lump = (x: number, y: number, z: number) => number;
 /** 两头粗细不同的圆柱 */
 export const cone = (a: V3, b: V3, ra: number, rb = ra): Lump => {
-  const d: V3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-  const k = 1 / (dot(d, d) || 1);
+  const ax = a[0], ay = a[1], az = a[2], dx = b[0] - ax, dy = b[1] - ay, dz = b[2] - az;
+  const k = 1 / (dx * dx + dy * dy + dz * dz || 1);
   return (x, y, z) => {
-    const [px, py, pz] = [x - a[0], y - a[1], z - a[2]];
-    const t = clamp01((px * d[0] + py * d[1] + pz * d[2]) * k);
-    const [ex, ey, ez] = [px - d[0] * t, py - d[1] * t, pz - d[2] * t];
+    const px = x - ax, py = y - ay, pz = z - az;
+    const t = clamp01((px * dx + py * dy + pz * dz) * k);
+    const ex = px - dx * t, ey = py - dy * t, ez = pz - dz * t;
     return Math.sqrt(ex * ex + ey * ey + ez * ez) - ra - (rb - ra) * t;
   };
 };
 /** 椭球，r 是三个方向的半径 */
 export const egg = (c: V3, r: V3): Lump => (x, y, z) => {
-  const [px, py, pz] = [(x - c[0]) / r[0], (y - c[1]) / r[1], (z - c[2]) / r[2]];
+  const px = (x - c[0]) / r[0], py = (y - c[1]) / r[1], pz = (z - c[2]) / r[2];
   const far = Math.sqrt(px * px + py * py + pz * pz);
-  const [qx, qy, qz] = [px / r[0], py / r[1], pz / r[2]];
+  const qx = px / r[0], qy = py / r[1], qz = pz / r[2];
   return far < 1e-6 ? -Math.min(...r) : (far * (far - 1)) / Math.sqrt(qx * qx + qy * qy + qz * qz);
 };
 /** 平放的圈：领口、袖口、裤脚 */
 export const ring = (c: V3, wide: number, deep: number, thick: number): Lump => (x, y, z) => {
-  const [px, pz] = [x - c[0], ((z - c[2]) * wide) / deep];
+  const px = x - c[0], pz = ((z - c[2]) * wide) / deep;
   const off = Math.sqrt(px * px + pz * pz) - wide;
   return Math.sqrt(off * off + (y - c[1]) ** 2) - thick;
 };
@@ -38,17 +38,59 @@ export const merge = (a: number, b: number, k: number) => { const h = Math.max(k
 export const carve = (a: number, b: number, k: number) => -merge(-a, b, k);
 
 export type Skin = {position: number[]; normal: number[]; faces: number[]};
+/**
+ * 每个格点离表面多远。隔四格先探一遍，八个角都离得远的整块只记里外，表面附近才逐点算。
+ * 函数给的远近不准也不怕漏：算到表面挨着没算的块，就把那块也补上。
+ */
+function probe(field: Lump, low: V3, count: V3, step: number) {
+  const [nx, ny, nz] = count, near = step * 5.2;           // 块里的点离最近的角不超过 3.5 格，再留一半余量
+  const [bx, by, bz] = count.map(n => Math.ceil(n / 4)) as V3;
+  const value = new Float32Array(nx * ny * nz), corner = new Float32Array((bx + 1) * (by + 1) * (bz + 1));
+  for (let z = 0, i = 0; z <= bz; z += 1) for (let y = 0; y <= by; y += 1) for (let x = 0; x <= bx; x += 1, i += 1) {
+    corner[i] = field(low[0] + Math.min(x * 4, nx - 1) * step, low[1] + Math.min(y * 4, ny - 1) * step, low[2] + Math.min(z * 4, nz - 1) * step);
+  }
+  const side = new Int8Array(bx * by * bz), todo: number[] = [];   // 1 整块在外，-1 整块在里，0 逐点算
+  for (let z = 0, i = 0; z < bz; z += 1) for (let y = 0; y < by; y += 1) for (let x = 0; x < bx; x += 1, i += 1) {
+    let least = Infinity, most = -Infinity;
+    for (let c = 0; c < 8; c += 1) {
+      const v = corner[x + (c & 1) + (bx + 1) * (y + ((c >> 1) & 1) + (by + 1) * (z + (c >> 2)))]!;
+      least = Math.min(least, v);
+      most = Math.max(most, v);
+    }
+    side[i] = least > near ? 1 : most < -near ? -1 : 0;
+    if (!side[i]) todo.push(i);
+  }
+  const fill = (block: number, one?: number) => {
+    const x0 = (block % bx) * 4, y0 = (Math.floor(block / bx) % by) * 4, z0 = Math.floor(block / (bx * by)) * 4;
+    let inside = false, outside = false;
+    for (let z = z0; z < Math.min(z0 + 4, nz); z += 1) for (let y = y0; y < Math.min(y0 + 4, ny); y += 1) for (let x = x0; x < Math.min(x0 + 4, nx); x += 1) {
+      const v = one ?? field(low[0] + x * step, low[1] + y * step, low[2] + z * step);
+      value[x + nx * (y + ny * z)] = v;
+      if (v < 0) inside = true; else outside = true;
+    }
+    const next: [boolean, number][] = [[x0 > 0, -1], [x0 + 4 < nx, 1], [y0 > 0, -bx], [y0 + 4 < ny, bx], [z0 > 0, -bx * by], [z0 + 4 < nz, bx * by]];
+    return {inside, outside, next: next.filter(([there]) => there).map(([, jump]) => block + jump)};
+  };
+  for (const block of todo) {                              // 边走边往后添，添进来的也会走到
+    const {inside, outside, next} = fill(block);
+    for (const one of next) if (side[one] === 1 ? inside : side[one] === -1 && outside) { side[one] = 0; todo.push(one); }
+  }
+  side.forEach((one, block) => { if (one) fill(block, one); });
+  return value;
+}
 /** 把空间切成小格，表面穿过的格子各放一个点，相邻的连成面，再推到真正的表面上 */
 export function sculpt(field: Lump, low: V3, high: V3, step: number): Skin {
   const count = [0, 1, 2].map(k => Math.ceil((high[k]! - low[k]!) / step) + 1) as V3;
   const stride: V3 = [1, count[0], count[0] * count[1]];
-  const value = new Float32Array(count[0] * count[1] * count[2]);
-  for (let z = 0, i = 0; z < count[2]; z += 1) for (let y = 0; y < count[1]; y += 1) for (let x = 0; x < count[0]; x += 1, i += 1) value[i] = field(low[0] + x * step, low[1] + y * step, low[2] + z * step);
+  const value = probe(field, low, count, step);
   const index = new Int32Array(value.length).fill(-1);
   const [position, normal, faces]: number[][] = [[], [], []];
   const e = step * 0.2;
   for (let z = 1; z < count[2] - 1; z += 1) for (let y = 1; y < count[1] - 1; y += 1) for (let x = 1; x < count[0] - 1; x += 1) {
     const here = x + y * stride[1] + z * stride[2];
+    let inside = 0;
+    for (let c = 0; c < 8; c += 1) if (value[here + (c & 1) + ((c >> 1) & 1) * stride[1] + (c >> 2) * stride[2]]! < 0) inside += 1;
+    if (inside % 8 === 0) continue;                        // 八个角都在同一边，表面没穿过这一格
     const sum: V3 = [0, 0, 0];
     let hits = 0;
     for (let c = 0; c < 8; c += 1) for (let k = 0; k < 3; k += 1) {
@@ -59,7 +101,6 @@ export function sculpt(field: Lump, low: V3, high: V3, step: number): Skin {
       for (let m = 0; m < 3; m += 1) sum[m]! += ((c >> m) & 1) + (m === k ? a / (a - b) : 0);
       hits += 1;
     }
-    if (!hits) continue;
     index[here] = position.length / 3;
     let [px, py, pz] = [low[0] + (x + sum[0] / hits) * step, low[1] + (y + sum[1] / hits) * step, low[2] + (z + sum[2] / hits) * step];
     let slope: V3 = [0, 0, 1];
