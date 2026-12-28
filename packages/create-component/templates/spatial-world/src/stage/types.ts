@@ -12,6 +12,14 @@ import type {Timeline} from './timeline';
 
 export type {V3};
 
+/**
+ * 一个时刻，机位、光、动作、声音这些表里都是这两种写法：
+ *   beat: 'stay', at: 0.3             「stay」这一段走到三成
+ *   beat: 3, at: '碎了', later: -0.2   第 3 句旁白念到「碎」的那一刻，再早 0.2 秒。at 写 1 是这一句念完
+ * 句子从 1 数。配好音之前照字数估，存下逐字时间以后照录音，见 README 的「跟着旁白的字走」。
+ */
+export type When = {beat: string | number; at: number | string; /** 再晚几秒，负数是提前 */ later?: number};
+
 /** 一段。seconds 改了，后面的镜头、动作、光线、旁白和声音都会自己顺延。 */
 export type Beat = {id: string; seconds: number; label: string};
 
@@ -19,19 +27,17 @@ export type Beat = {id: string; seconds: number; label: string};
  * 连续镜头的一个机位：在哪一段的百分之几，眼睛和视线相对「主角」偏多少，视角多大。
  * 机位之间速度连续；两行写成一样的值就是停住。配 timeline.ts 的 createRig 用。
  */
-export type CameraKey = {beat: string; at: number; eye: V3; look: V3; fov: number; /** 机身往右压多少度，不写是 0 */ roll?: number};
+export type CameraKey = When & {eye: V3; look: V3; fov: number; /** 机身往右压多少度，不写是 0 */ roll?: number};
 
 /**
  * 硬切镜头的一条：从哪一刻切进来，一直用到下一条。写了 to 就从 from 匀速走到 to，不写就是锁死。
  * 配 timeline.ts 的 createShots 用。
  */
 export type Framing = {eye: V3; look: V3; fov: number; /** 画面的上方朝哪，不写就是正上方 */ up?: V3};
-export type Shot = {beat: string; at: number; from: Framing; to?: Framing; /** 画面的上方朝哪，正俯视时要写 */ up?: V3};
+export type Shot = When & {from: Framing; to?: Framing; /** 画面的上方朝哪，正俯视时要写 */ up?: V3};
 
 /** 某一刻的天光，中间平滑过渡。颜色是线性值，可以大于 1。 */
-export type LightKey = {
-  beat: string;
-  at: number;
+export type LightKey = When & {
   /** 主光的高度角，度 */
   sun: number;
   sunColor: V3;
@@ -70,8 +76,8 @@ export interface Grade {
   highlights?: V3;
 }
 
-/** 声音表。sound/make_sound.py 照着它合成，时间都写成「哪一段的百分之几」。 */
-export type Moment = readonly [beat: string, at: number];
+/** 声音表里的时刻：['stay', 0.3]，或者 [3, '碎了', -0.2]，意思和上面的 When 一样 */
+export type Moment = readonly [beat: string | number, at: number | string, later?: number];
 /**
  * 声音响在哪里，只换直达声后面垫的回声：
  *   ear    贴着耳朵，一点回声没有。凑近看、屏住气、心里话
@@ -81,6 +87,7 @@ export type Moment = readonly [beat: string, at: number];
  *   hall   大屋子，一秒半。不写就是它
  */
 export type Space = 'ear' | 'cabin' | 'tube' | 'field' | 'hall';
+/** 声音表。sound/make_sound.py 照着它合成一条，只有 recordings 例外：那是现成的声音，tools/plan.mjs 直接排进 spec.json */
 export type Sound = {
   /** 从某一刻起人在哪里，到下一行为止。已经响起的声音在原来的地方拖完；pads 是配乐，不跟着变 */
   spaces?: {from: Moment; kind: Space}[];
@@ -92,7 +99,15 @@ export type Sound = {
   sprinkles: {kind: 'sparkle' | 'bubbles' | 'ticks' | /** 撕纸的一粒一粒，要自己定快慢时用，perSecond 二三十到七十；只要一声撕，hits 里排一个 rip */ 'rip'; from: Moment; to: Moment; perSecond: number; gain: number}[];
   /** 很淡的长音，把各段连成一口气。notes 是音高，单位 Hz */
   pads: {from: Moment; to: Moment; notes: number[]; gain: number}[];
+  /**
+   * 现成的录音和配乐，asset 写素材地址，gain 最大是 1。
+   * 短的一声写 at。onset 是「那一下」在录音里的第几秒，写了，它就正好落在 at 上，前面的起势照样听得到。
+   * 一直铺着的写 from、to，不够长会循环，两头各用 fade 秒淡入淡出（不写是 0.5）。skip 是从录音的第几秒放起；duck 是念旁白时压到几成，不写是 0.35，写 1 就不让。
+   */
+  recordings?: ({asset: string; gain: number} & ({at: Moment; onset?: number} | {from: Moment; to: Moment; fade?: number; skip?: number; loop?: boolean; duck?: number}))[];
 };
+/** 一句旁白的录音，由 tools/plan.mjs 写在 film/voice.ts 里：多长，每个字从第几秒念起 */
+export type Voice = {text: string; seconds: number; words: [word: string, at: number][]};
 
 export type Story = {
   title: string;
@@ -102,8 +117,10 @@ export type Story = {
   beats: Beat[];
   /** 画面里的字。键名随意，在作品 props 的 words 里可以改 */
   words: Record<string, string>;
-  /** seconds 先写预估；配好音后照抄返回的 durationSeconds，别四舍五入，差一两帧画面就跟旁白错开 */
+  /** seconds 先写预估。voice 里有这一句的录音就照录音，不用回来改；没有的，照抄配音返回的 durationSeconds，别四舍五入 */
   narration: {beat: string; offset: number; seconds: number; text: string}[];
+  /** 配好的旁白，照文字和 narration 对上 */
+  voice?: Voice[];
   sound: Sound;
 };
 

@@ -5,6 +5,7 @@
  * 动手前把这几句换成你自己的：主角是什么，观众该看见什么，镜头为什么这样走，光从哪来，哪里停下来读。
  */
 import type {AirSettings, CameraKey, LightKey, Story, V3} from '../stage/types';
+import {voice} from './voice';
 
 export const story: Story = {
   title: '起点',
@@ -14,7 +15,7 @@ export const story: Story = {
     {id: 'settle', seconds: 2.4, label: '停住，光照到主角身上'},
   ],
   words: {note: '从这里开始'},
-  narration: [],
+  narration: [], voice,
   sound: {layers: [], hits: [], sprinkles: [], pads: []},
 };
 

@@ -116,8 +116,7 @@ export function compare<P extends Path>(film: World<P>, versions: Record<string,
           const [x, y] = [(i % across) * w, (rows.length > 1 ? row : Math.floor(i / across)) * h];
           paste.uniforms.uFill!.value = 0;
           stamp(quad, x, y, w, h);
-          if (captions) for (const {beat, offset, seconds, text} of world.story.narration) {
-            const from = path.timeline.when(beat) + offset;
+          if (captions) for (const {start: from, seconds, text} of path.timeline.lines) {
             if (t < from || t >= from + seconds) continue;
             const size = 48 * unit, letters = Math.floor((w * 0.8) / size), lines = Array.from({length: Math.ceil([...text].length / letters)}, (_, k) => [...text].slice(k * letters, (k + 1) * letters).join(''));
             const line = write(lines.join('\n'), size, {align: 'center', lineHeight: 1.4});

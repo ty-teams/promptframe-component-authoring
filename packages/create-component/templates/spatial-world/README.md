@@ -29,7 +29,7 @@ export const story: Story = {
   title: '片名', description: '一句话',
   beats: [{id: 'in', seconds: 3, label: '看见主角'}, {id: 'stay', seconds: 4, label: '停下来读'}],
   words: {title: '标题'},
-  narration: [{beat: 'in', offset: 0.3, seconds: 2, text: '第一句旁白。'}],   // 都是秒。seconds 填录音真实长度，前一句录音放完就能接下一句
+  narration: [{beat: 'in', offset: 0.3, seconds: 2, text: '第一句旁白。'}], voice,   // 都是秒。seconds 先估，配好音以后照录音走。前一句放完就能接下一句
   sound: {
     layers: [{kind: 'air', from: ['in', 0], to: ['stay', 1], gain: 0.5}],
     hits: [{kind: 'thud', at: ['stay', 0], gain: 0.6}],
@@ -96,6 +96,7 @@ export const world: World = {
 换别的做法：
 
 - **硬切**：`cameraAt: createShots(timeline, [{beat, at, from: {eye, look, fov}, to}])`，坐标是世界坐标，不写 `to` 就锁死。先推近再硬切：`t => t < timeline.when('b', 0) ? push(t) : {eye, look, up: [0, 1, 0], fov, shot: 1}`，`push` 是上面的 `follow(…)`，`shot` 换数就是硬切。
+- **布景多**：每个布景写成 `stage => ({objects, update, dispose})`，用 `../stage/sets.ts` 的 `createSets` 装起来，`show(名字)` 换景。看图时只搭要看的那个，不用等全片搭完。
 - **第一视角**：在找、在跑、在躲时用。`cameraAt: createEyes(timeline, {body, gaze, breath, steps, hits})`，身体走到哪、眼睛看什么分两张表写，身体再颠，眼睛也钉在看着的那样东西上；抖动只来自呼吸、脚步和碰撞，不写就不抖。写法在 `../stage/eyes.ts` 开头，照 `samples/hallway.ts` 改最快。
 - **光会变**：`lightAt: createDaylight(timeline, keys, 方位角)`，每行 `{beat, at}` 加 `light` 那些项，`sun` 只写高度角。`lightAt` 的返回值里加 `air: {haze: 1/800}`，雾就能起能散。
 - **灯**（桌面、书房、夜里的戏）：`createPath` 里写 `lampsAt: t => [{at, aim, color, power, size, beam}]`，最多四盏，近亮远暗，影子和金属上的倒影自动有。写法在 `../stage/lamps.ts` 开头，样子看 `samples/desk.ts`。
@@ -119,6 +120,14 @@ export const world: World = {
 - 没有 three 的灯，`MeshStandardMaterial` 会全黑；`.glb` 模型用 `createModel` 放进来就正常。颜色是线性值。
 
 声音默认要有：先铺底噪或长音，再给关键动作配短声；用户要静音才不交。layers：wind stream waves rumble hum rain air；hits：splash drop thud chime click whoosh knock slide drum paper fold crease rip pluck tine（fold 是纸翻过来，crease 是压出折痕，rip 是撕开，都是真纸录的；最后两个是弦和八音盒钢片，用 `note` 写音高）；sprinkles（多一项 `perSecond`）：sparkle bubbles ticks rip（撕纸的小粒，要跟着画面一段快一段慢地撕才用它，平时用上面那个完整的一声）。`spaces` 写从哪一刻起人在哪里：贴耳、小屋、长筒、旷野还是大屋子，回声跟着变；单个短声响在别处，另写 `space`，各种什么脾气见 `types.ts`。脚步、关门、动物这类一听就知道真假的，现成录音多半更像，另外放进作品的声音里。
+
+## 跟着旁白的字走
+
+配好旁白，用 `read_voiceover_words` 读整份，返回原样存成 `.promptframe/voice.json`（一次给不完就接着存 `voice-2.json`），再跑 `plan.mjs`。各句的长度从此照录音走，不用填回 `narration`。
+
+写时刻的地方都能写成「第几句的哪个字」，句子从 1 数：声音表里 `at: [3, '碎了', -0.2]` 是念到「碎」之前 0.2 秒；机位、硬切、光、动作的表里写 `beat: 3, at: '碎了', later: -0.2`；`update` 里用 `timeline.when(3, '碎了')`。配音之前先照字数估，换了录音自己跟着变。
+
+现成的录音和配乐写进 `sound.recordings`：`{asset: 'asset-proxy://…', at: [3, '碎了'], gain: 0.6, onset: 0.2}` 让录音里第 0.2 秒的那一下正好落在字上；`{asset, from, to, gain}` 是一直铺着，念旁白时自己让开。`plan.mjs` 直接排进 `spec.json`。
 
 ## 照片和视频
 
@@ -215,7 +224,14 @@ python3 sound/make_sound.py dist/cues.json dist/sound.wav
 npx promptframe validate . && npx promptframe check .       # 实时看用 npx promptframe dev .
 ```
 
-`plan.mjs` 会列出该看哪几帧。每一轮看四样：
+看图用这一条，不用先构建，也不用作品：
+
+```bash
+npx promptframe shot .                               # 每段一帧，拼成 .promptframe/shots/sheet.jpg，格子上写着段名和秒数
+npx promptframe shot . --at in:0.1:0.9:4,stay:0.2    # 「in」从一成到九成取四帧，加上「stay」的两成处。--width 1280 看大图
+```
+
+浏览器在后台留五分钟，改完接着拍会快很多，要看的几帧也尽量一次拍完。`plan.mjs` 会列出该看哪几帧。每一轮看四样：
 
 1. 每段一帧：不看字，看得出讲的是什么吗？主角在画面里吗？
 2. 硬切的前后两帧、交接的前中后：认得出在哪里吗？有没有跳？
@@ -224,7 +240,7 @@ npx promptframe validate . && npx promptframe check .       # 实时看用 npx p
 
 机位、光、快慢拿不准，用 `../stage/compare.ts` 把几版并排画进一帧，拍一张就能比；也能往下排成隔几拍一行，或叠上字幕看清不清楚。
 
-导出草稿以后跑 `node tools/checkup.mjs 草稿.mp4`（要有 ffmpeg），列出错了一两帧的画面、黑帧、忽明忽暗、不动的段落、硬切和无声的地方。加 `--pace` 列出每个镜头多长、动多少、声音多大，加 `--phone 3.2,8` 把这几秒缩到手机那么大看字。`plan.mjs` 还会把每帧顺着、倒着、打乱各算一遍，对不上就说出是哪一帧的哪个数；`build` 里的 `update` 它查不到，写的时候每帧从头赋值，别在上一帧的值上加减。
+导出草稿以后跑 `node tools/checkup.mjs 草稿.mp4`（要有 ffmpeg），列出错了一两帧的画面、黑帧、忽明忽暗、不动的段落、硬切和无声的地方。有旁白时还会一句一行列出旁白比底声高多少。加 `--pace` 列出每个镜头多长、动多少、声音多大，加 `--phone 3.2,8` 把这几秒缩到手机那么大看字。`plan.mjs` 还会把每帧顺着、倒着、打乱各算一遍，对不上就说出是哪一帧的哪个数；`build` 里的 `update` 它查不到，写的时候每帧从头赋值，别在上一帧的值上加减。
 
 常见的毛病：
 
@@ -235,15 +251,9 @@ npx promptframe validate . && npx promptframe check .       # 实时看用 npx p
 
 1. 上传 `dist/sound.wav`；构建一次组件，把返回的 `componentRef` 存成 `ref.json`。用命令行上传的，`npx promptframe status <构建号> --wait --json > ref.json` 会等到构建好，整份直接能用。
 2. 再跑 `plan.mjs`，末尾加 `--component ref.json --audio <声音的地址>`，把 `dist/spec.json` 整个交给 `set_spec`，不用自己抄，怎么交看它的说明。
-3. **接下来反复改，不用再构建，`componentRef` 留着**。改完代码就在本机拍图看：
-
-   ```bash
-   npx promptframe shot . --frames 0,60,120 --url '<预览地址>'    # 地址用 studio_preview 的 shot_link 取，一小时内有效
-   ```
-
-   它用本机的 Chrome 或 Edge 在后台画，不用打开 Studio；画的是这个目录的最新源码，图存在 `.promptframe/shots/`。平台内置导演不用这条命令，照自己的工具说明看图。没拿到图，就别说看过效果。
+3. **接下来反复改，不用再构建，`componentRef` 留着**。改完代码照旧用 `npx promptframe shot .` 看。要连同作品里的字幕一起看，加 `--frames 0,60 --url '<预览地址>'`，地址用 `studio_preview` 的 `shot_link` 取，一小时内有效。平台内置导演不用这条命令，照自己的工具说明看图。没拿到图，就别说看过效果。
 4. 改到满意再构建一次，换上新的 `componentRef`；写过 `componentSource` 就去掉。
 5. 最后按 `plan.mjs` 列出的场景绑定旁白，录音都从场景第 0 帧放起。用 `bind_timed_voiceover` 时照抄它给的 `tailPaddingSeconds`，不然场景长度会变，和画面对不上。整份重交 `spec.json` 会冲掉旁白和写过的 `componentSource`，要重新放。
-6. 换了录音，就把真实长度填回 `narration[].seconds` 再跑一次。定稿时加 `--final`，按 1080p 写。
+6. 换了录音，重存 `voice.json` 再跑一次。定稿时加 `--final`，按 1080p 写。
 
 只改字或时长，改作品里组件的 `props.words`、`props.beats`，不用重新构建。

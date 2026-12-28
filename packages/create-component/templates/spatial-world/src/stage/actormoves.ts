@@ -208,7 +208,7 @@ export function createActing(timeline: Timeline, look: ActorLook, keys: ActorKey
   const arms = (['left', 'right'] as const).map((name, side) => column<Reach>(key => {
     const reach = key[name];
     if (!reach || reach === 'rest') return reach && REST;
-    const now = timeline.when(key.beat, key.at);
+    const now = timeline.when(key.beat, key.at, key.later);
     const holding = takes.find(one => one.side === side && now >= one.from - 0.75 && now < one.to);
     return holding && !reach.hand ? {hand: 'grip', thick: holding.thick, ...reach} : reach; // 手里有东西就一直握着
   }, REST, 0.75, true));

@@ -7,11 +7,13 @@
  *   node tools/checkup.mjs 草稿.mp4 --phone 3.2,8,15        # 这几个时刻缩到手机那么大拼成一张图，看字幕和画面里的字读不读得清
  *
  * 列出：一闪而过的画面、忽明忽暗的段落、黑白和没内容的帧、几乎不动的段落、硬切和突变的位置、声音的响度和最长的一段无声。
+ * 片里有旁白时，再一行一句列出旁白比底下的音乐和环境声高多少，句子的时间从 dist/cues.json 读，出草稿前跑过 plan.mjs 就有。
  * 帧号从 0 数，和拍图的帧号一致。只用机器上的 ffmpeg，两三分钟的片子十几秒看完。
  *
  * 它看不出来的：很小的东西没了几帧（1080p 里不到两百个像素宽）；小东西冒出来一下，雨点、枪火也这样，分不开；镜头正在猛甩时的闪；整幅只忽闪一点点（亮度差不到百分之三）；颜色慢慢变错。
  */
 import {spawn} from 'node:child_process';
+import {existsSync, readFileSync} from 'node:fs';
 
 const stop = text => { console.error(text); process.exit(1); };
 const file = process.argv[2];
@@ -100,13 +102,20 @@ const see = () => {
   still.push(!!moved && rough.filter((x, i) => x > 2.5 && moved[i] > 1.2).length < things * 0.15);
   count += 1;
 };
-const power = [];   // 每帧声音的能量，只有量节奏时才算
-const [RATE, HOP] = [24000, Math.round(24000 / fps)];
-let [energy, got, spare] = [0, 0, Buffer.alloc(0)];
+const cuesFile = new URL('../dist/cues.json', import.meta.url);
+const cues = existsSync(cuesFile) ? JSON.parse(readFileSync(cuesFile, 'utf8')) : undefined;
+const spoken = cues?.narration ?? [];
+const power = [];   // 每帧声音的能量，量节奏时才用
+const fine = [];    // 每 20 毫秒声音的能量，量旁白时才用
+const [RATE, HOP, FINE] = [24000, Math.round(24000 / fps), 480];
+let [energy, got, spare, sip, sipped] = [0, 0, Buffer.alloc(0), 0, 0];
 const listen = part => {
   const all = Buffer.concat([spare, part]), bytes = all.length - (all.length % 4);
   for (let i = 0; i < bytes; i += 4) {
-    energy += all.readFloatLE(i) ** 2;
+    const loud = all.readFloatLE(i) ** 2;
+    energy += loud;
+    sip += loud;
+    if ((sipped += 1) === FINE) { fine.push(sip / FINE); [sip, sipped] = [0, 0]; }
     if ((got += 1) === HOP) { power.push(energy / HOP); [energy, got] = [0, 0]; }
   }
   spare = all.subarray(bytes);
@@ -123,7 +132,7 @@ const [seen, heard] = await Promise.all([
     }
   }),
   audio && run('ffmpeg', ['-nostdin', '-hide_banner', '-i', file, '-map', '0:a:0', '-af', 'silencedetect=noise=-60dB:d=0.3,ebur128=framelog=verbose', '-f', 'null', '-']),
-  audio && pace && run('ffmpeg', ['-nostdin', '-v', 'error', '-i', file, '-map', '0:a:0', '-f', 'f32le', '-ac', '1', '-ar', String(RATE), '-'], listen),
+  audio && (pace || spoken.length) && run('ffmpeg', ['-nostdin', '-v', 'error', '-i', file, '-map', '0:a:0', '-f', 'f32le', '-ac', '1', '-ar', String(RATE), '-'], listen),
 ]);
 if (!count) stop(`画面读不出来。${lastLine(seen.log)}`);
 
@@ -278,6 +287,25 @@ if (heard) {
   lines.push(loud <= -69 ? '声音：整片没有声音' : `声音：整片响度 ${loud} LUFS，${most ? `最长一段完全没声音 ${(most.to - most.from).toFixed(1)} 秒（${most.from.toFixed(1)}–${most.to.toFixed(1)} 秒）` : '没有断声'}`);
 } else lines.push('声音：没有声音轨');
 if (seen.code || Number(video.duration) * fps - count > 2) lines.push(`只读到第 ${count - 1} 帧，后面读不出来，文件可能没下完：${lastLine(seen.log)}`);
+
+// 旁白比底声高多少：念字的时候有多响，减去这一句字与字之间停顿时有多响。停顿里只剩音乐和环境声，而且正被旁白压着
+if (audio && spoken.length && Math.abs(cues.seconds - total) > 0.5) lines.push(`旁白没量：dist/cues.json 是 ${cues.seconds.toFixed(1)} 秒，和这份片子不一样长。重跑 plan.mjs 再出草稿就能量。`);
+else if (audio && spoken.length) {
+  const between = (from, to) => fine.slice(Math.max(0, Math.ceil(from * 50)), Math.max(0, Math.floor(to * 50)));
+  const db = x => 10 * Math.log10(x + 1e-9);
+  const rows = spoken.map(({start, seconds, words = [], text: line = ''}, i) => {
+    const text = line.length > 16 ? `${line.slice(0, 15)}…` : line;
+    const end = start + seconds, gaps = words.slice(1).map(([, from], k) => [words[k][2] ?? from, from]).filter(([a, b]) => b - a > 0.16).map(([a, b]) => [start + a, start + b]);
+    // 句子里没有停顿，就看开口前和念完后的一小会儿。那时底声可能已经松开一点，量出来的差会偏小
+    const near = gaps.length ? gaps : [[Math.max(i ? spoken[i - 1].start + spoken[i - 1].seconds : 0, start - 0.25), start], [end, Math.min(spoken[i + 1]?.start ?? total, end + 0.25)]].filter(([a, b]) => b - a > 0.12);
+    const under = near.flatMap(([a, b]) => between(a + 0.06, b - 0.02)), voice = words.length ? words.flatMap(([, a, b]) => between(start + a, start + (b ?? a + 0.15))) : between(start, end);
+    const name = `${String(i + 1).padStart(4)}  ${start.toFixed(1).padStart(5)} 秒`;
+    if (!under.length || !voice.length) return `${name}  前后都没有空，量不出  ${text}`;
+    const [said, rest] = [mean(voice), under.sort((a, b) => a - b)[under.length >> 1]], over = db(Math.max(1e-9, said - rest)) - db(rest);
+    return `${name}  ${rest < 1e-7 ? '底下没有声音' : over < -6 ? '被底声盖住了' : `${over < -0.5 ? '低' : '高'} ${Math.abs(over).toFixed(0).padStart(2)} 分贝`}${gaps.length ? '' : '（没有句中停顿，取前后）'}  ${text}`;
+  });
+  lines.push([`旁白比底声高多少，${rows.length} 句：`, ...rows].join('\n  '));
+}
 
 console.log(`${total.toFixed(1)} 秒，${count} 帧，${video.width}×${video.height}，每秒 ${Number(fps.toFixed(2))} 帧\n${lines.join('\n')}`);
 

@@ -1,5 +1,5 @@
 /**
- * 把 story.ts 里的节拍换算成「第几秒」，再按片子的需要选镜头的走法：
+ * 把 story.ts 里的节拍和旁白换算成「第几秒」，再按片子的需要选镜头的走法：
  *   createRig    一组机位连成一条不断的线
  *   createShots  一张镜头表，到点硬切
  *   也可以都不用，自己写 cameraAt(t)
@@ -8,7 +8,7 @@
  * 渲染会从任意一帧开始，也会把一部片拆成几段同时渲染，存了状态就会对不上。
  */
 import {add, clamp01, curve, curve3, mix, mix3, scale, type V3} from './maths';
-import type {CameraKey, CameraPose, Framing, Light, LightKey, Path, Shot, Story, World} from './types';
+import type {CameraKey, CameraPose, Framing, Light, LightKey, Path, Shot, Story, When, World} from './types';
 
 export type Timeline = ReturnType<typeof createTimeline>;
 
@@ -22,16 +22,44 @@ export function createTimeline(story: Story, changes: Record<string, number> = {
     seconds[beat.id] = changes[beat.id] ?? beat.seconds;
     total += seconds[beat.id]!;
   }
-  /** 某一段走到百分之 u 时是第几秒 */
-  const when = (id: string, u = 0) => {
+  /**
+   * 某一段走到百分之 u 时是第几秒。id 写数字就是第几句旁白，u 写字就是念到它的那一刻：when('stay', 0.3)、when(3, '碎了')、when(3, 1)
+   * later 是再晚几秒，负数是提前
+   */
+  const when = (id: string | number, u: number | string = 0, later = 0): number => {
+    if (typeof id === 'number') return spoken(id, u) + later;
     if (start[id] === undefined) throw new Error(`story.ts 的 beats 里没有「${id}」这一段`);
-    return start[id] + seconds[id]! * u;
+    if (typeof u === 'string') throw new Error(`「${id}」是一段，不是一句旁白。要写到字，beat 写第几句：${u}`);
+    return start[id] + seconds[id]! * u + later;
   };
-  return {story, start, seconds, total, when};
+  /** 每句旁白第几秒开口、多长。有录音的照录音，没有的照 story.ts 里估的 */
+  const lines = story.narration.map((line, i, all) => {
+    const same = (one: {text: string}) => plain(one.text) === plain(line.text);
+    const takes = story.voice?.filter(same) ?? [], made = takes[takes.length - all.slice(i).filter(same).length];   // 同一句话说了几遍就按先后对；录音比句子多，是重配过，取后面的
+    return {...line, start: when(line.beat) + line.offset, seconds: made?.seconds ?? line.seconds, words: made?.words};
+  });
+  const spoken = (n: number, u: number | string): number => {
+    const line = lines[n - 1];
+    if (!line) throw new Error(`旁白没有第 ${n} 句，一共 ${lines.length} 句，从 1 数`);
+    if (typeof u === 'number') return line.start + line.seconds * u;
+    let said = '';
+    const at: number[] = [];   // 每个字从第几秒念起。还没有录音，就当匀速念
+    for (const [word, from] of line.words ?? [[line.text, 0] as const]) {
+      const letters = plain(word);
+      said += letters;
+      for (let i = 0; i < letters.length; i += 1) at.push(line.words ? from : (line.seconds * i) / letters.length);
+    }
+    const found = plain(u) ? said.indexOf(plain(u)) : -1;
+    if (found < 0) throw new Error(`第 ${n} 句里没有「${u}」。这一句念的是：${said}`);
+    return line.start + at[found]!;
+  };
+  return {story, start, seconds, total, lines, when};
 }
+/** 比对文字时不看标点、空格和大小写 */
+const plain = (text: string) => text.replace(/[\s\p{P}]/gu, '').toLowerCase();
 
-export const keyTimes = (timeline: Timeline, keys: {beat: string; at: number}[], name: string) => {
-  const list = keys.map(key => timeline.when(key.beat, key.at));
+export const keyTimes = (timeline: Timeline, keys: When[], name: string) => {
+  const list = keys.map(key => timeline.when(key.beat, key.at, key.later));
   list.forEach((time, i) => {
     if (i && time <= list[i - 1]!) throw new Error(`${name} 第 ${i + 1} 行没有排在上一行后面`);
   });

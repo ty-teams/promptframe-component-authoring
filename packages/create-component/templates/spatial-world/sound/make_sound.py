@@ -26,6 +26,8 @@ rng = random.Random(20261223)
 
 
 def at(moment):
+    if not isinstance(moment, list):  # 写成某句旁白某个字的，plan.mjs 已经换成第几秒
+        return moment
     beat, part = moment
     return BEAT[beat]['start'] + BEAT[beat]['seconds'] * part
 

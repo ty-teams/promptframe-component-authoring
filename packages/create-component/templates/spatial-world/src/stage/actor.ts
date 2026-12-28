@@ -45,7 +45,7 @@ import {createCarry} from './hand';
 import {hex, scale, type V3} from './maths';
 import {createMatter, type Matter} from './solids';
 import {clay} from './surfaces';
-import type {Stage} from './types';
+import type {Stage, When} from './types';
 
 type Cloth = Partial<Omit<Matter, 'geometry'>>;
 export type ActorLook = {
@@ -79,8 +79,8 @@ export type Reach = {
   curl?: number;
   take?: string; drop?: string;
 };
-export type ActorKey = {
-  beat: string; at: number; takes?: number;
+export type ActorKey = When & {
+  takes?: number;
   go?: V3; turn?: number | V3; sit?: V3 | false;
   look?: Spot | 'ahead';
   left?: Reach | 'rest'; right?: Reach | 'rest';

@@ -28,11 +28,11 @@ import {along, cross, unit} from './sculpt';
 import {createMatter, createSolids, type Matter} from './solids';
 import {clay} from './surfaces';
 import {keyTimes, type Timeline} from './timeline';
-import type {Stage} from './types';
+import type {Stage, When} from './types';
 
 /** 手势：张开、放松、捏、握、指。curl 是在这个手势上每个关节再弯几度，负数是松开 */
 type Pose = {shape: 'open' | 'loose' | 'pinch' | 'grip' | 'point'; curl?: number};
-export type HandKey = Pose & {beat: string; at: number; to: V3; fingers: V3; palm: V3};
+export type HandKey = Pose & When & {to: V3; fingers: V3; palm: V3};
 /** 某一刻手在哪、什么手势。从 from 到 into 走了 u */
 export type Grasp = {to: V3; fingers: V3; palm: V3; from: Pose; into: Pose; u: number};
 

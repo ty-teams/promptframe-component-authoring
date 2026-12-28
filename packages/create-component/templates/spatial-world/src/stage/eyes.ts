@@ -41,17 +41,16 @@
  */
 import {curve, curve3, ease, mix, softEase, type V3} from './maths';
 import {keyTimes, smoothed, type Timeline} from './timeline';
-import type {CameraPose} from './types';
+import type {CameraPose, When} from './types';
 
 /** 朝哪，度 */
 export type Aim = {yaw: number; pitch: number};
-type Key = {beat: string; at: number};
 export type Eyes = {
-  body: (Key & {eye: V3})[];
-  gaze: (Key & {to: V3 | Aim | ((t: number) => V3); takes?: number; way?: 'left' | 'right'; fov?: number; roll?: number})[];
-  breath?: (Key & {much: number})[];
-  steps?: (Key & {to: number; count: number; much?: number})[];
-  hits?: (Key & {much: number; takes?: number})[];
+  body: (When & {eye: V3})[];
+  gaze: (When & {to: V3 | Aim | ((t: number) => V3); takes?: number; way?: 'left' | 'right'; fov?: number; roll?: number})[];
+  breath?: (When & {much: number})[];
+  steps?: (When & {to: number; count: number; much?: number})[];
+  hits?: (When & {much: number; takes?: number})[];
 };
 
 const DEG = Math.PI / 180;
@@ -96,8 +95,8 @@ export function createEyes(timeline: Timeline, {body, gaze, breath, steps = [], 
   const [fovs, rolls] = [carried('fov', FOV), carried('roll', 0)];
 
   const breathing = breath?.length ? curve(keyTimes(timeline, breath, '呼吸表'), breath.map(one => one.much)) : () => 0;
-  const runs = steps.map(one => ({from: timeline.when(one.beat, one.at), to: timeline.when(one.beat, one.to), count: one.count, much: one.much ?? 1}));
-  const knocks = hits.map(one => ({at: timeline.when(one.beat, one.at), much: one.much, takes: one.takes ?? 0.2}));
+  const runs = steps.map(one => ({from: timeline.when(one.beat, one.at, one.later), to: timeline.when(one.beat, one.to, one.later), count: one.count, much: one.much ?? 1}));
+  const knocks = hits.map(one => ({at: timeline.when(one.beat, one.at, one.later), much: one.much, takes: one.takes ?? 0.2}));
 
   return t => {
     const still = place(t);

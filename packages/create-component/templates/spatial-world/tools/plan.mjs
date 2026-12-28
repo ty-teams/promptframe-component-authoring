@@ -9,6 +9,7 @@
  *   node --import ./tools/ts.mjs tools/plan.mjs --component ref.json --audio asset-proxy://asset_xxx
  *   node --import ./tools/ts.mjs tools/plan.mjs --component ref.json --audio asset-proxy://asset_xxx --final   # 直接按 1080p 写
  *
+ * 配好旁白以后，把 read_voiceover_words 的返回存成 .promptframe/voice.json，它会写进 src/film/voice.ts，各句的长度和每个字的时间都照录音走。
  * 在工程目录里运行。Node 22.18 以上不用装依赖，旧一些的先 npm install。
  * --component 是构建成功后返回的 componentRef，原样存成文件或直接写成 JSON。
  */
@@ -16,8 +17,8 @@ import {existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync} from 'n
 import {frameOf} from '../src/stage/frame';
 import {slotOf, slotsOf} from '../src/stage/slots';
 import {createTimeline} from '../src/stage/timeline';
-import {world} from '../src/world';
 import {unsteady} from './steady.mjs';
+import {readVoice} from './voice.mjs';
 
 const flag = name => {
   const at = process.argv.indexOf(`--${name}`);
@@ -27,6 +28,8 @@ const root = new URL('../', import.meta.url);
 const manifest = JSON.parse(readFileSync(new URL('manifest.json', root), 'utf8'));
 
 const FPS = 30;
+const recorded = readVoice(root);
+const {world} = await import('../src/world');   // 等 voice.ts 写好了再读片子
 const {story} = world;
 const timeline = createTimeline(story);
 const path = world.createPath(timeline);
@@ -38,7 +41,9 @@ const wobble = unsteady(); // 另开线程，和下面的一起算
 // ---------------------------------------------------------------- 场景：每句旁白开口的那一帧切一刀，录音都从场景第 0 帧放起；没有旁白的地方自成一个场景。画面是同一个世界连着演，分在哪里都看不出来
 const GAP = 2 / FPS; // 只防取整差一两帧。录音自己带一点句尾静音，不用另外留空
 const MOST = 10; // 平台允许的最长留白，秒
-const lines = story.narration.map(line => ({...line, start: timeline.when(line.beat) + line.offset}));
+const {lines} = timeline;
+if (recorded.length && !story.voice) problems.push('录音的时间写在 src/film/voice.ts 里了，story.ts 还没用上：开头加 import {voice} from \'./voice\'，story 里加一项 voice。');
+else if (recorded.length) for (const [i, line] of lines.entries()) if (!line.words) problems.push(`第 ${i + 1} 句「${line.text}」没有对上录音，时间还是估的。story.ts 里的文字要和配音的稿子一样。`);
 const starts = [0];
 lines.forEach((line, i) => {
   const next = lines[i + 1];
@@ -98,6 +103,26 @@ for (const [kind, [files, types]] of Object.entries(media)) {
 // 字体这类手写进 manifest 的槽，public/ 里有同名文件就留着
 const byHand = (manifest.spatialEntry.assets ?? []).filter(name => !slots.includes(name) && shipped.some(file => slotOf(file) === name));
 
+// ---------------------------------------------------------------- 声音表里的时刻换成第几秒；现成的录音不进 sound.wav，直接排进作品
+const second = moment => Number(timeline.when(...moment).toFixed(4));
+const {recordings = [], ...made} = story.sound;
+const [hits, beds] = [[], []];
+for (const [i, {asset, gain, at, onset = 0, from, to, skip = 0, fade = 0.5, loop = true, duck = 0.35}] of recordings.entries()) {
+  const one = {id: `recording-${i + 1}`, audioUrl: asset, volume: Math.min(1, gain)};
+  if (at) {
+    const start = frame(second(at) - onset);
+    if (start < 0) beds.push({...one, startFrame: 0, trimBefore: -start, loop: false});   // 片头放不下起势，就从录音中间放起，那一下还落在原处
+    else hits.push({...one, startFrame: start, loop: false});
+    continue;
+  }
+  const [first, last] = [frame(second(from)), Math.min(total, frame(second(to)))], long = Math.max(1, last - first), soft = Math.min(frame(fade), Math.floor(long / 2));
+  beds.push({
+    ...one, startFrame: first, durationInFrames: long, loop, ...(skip ? {trimBefore: frame(skip)} : {}),
+    ...(soft ? {gainKeyframes: [{frame: 0, gain: 0}, {frame: soft, gain: 1}, ...(long - soft > soft ? [{frame: long - soft, gain: 1}] : []), {frame: long, gain: 0}]} : {}),
+    ...(duck < 1 && lines.length ? {narrationDucking: {gain: duck, attackFrames: 8, releaseFrames: 22}} : {}),
+  });
+}
+
 const spec = {
   meta: {title: story.title, description: story.description, fps: FPS, width: width * scale, height: height * scale, totalDurationInFrames: total},
   theme: {},
@@ -125,8 +150,8 @@ const spec = {
     },
   },
   audio: {
-    ttsSegments: [], sfxSegments: [],
-    ambientTracks: audio ? [{id: 'world-sound', startFrame: 0, durationInFrames: total, volume: 1, audioUrl: audio}] : [],
+    ttsSegments: [], sfxSegments: hits,
+    ambientTracks: [...audio ? [{id: 'world-sound', startFrame: 0, durationInFrames: total, volume: 1, audioUrl: audio}] : [], ...beds],
   },
 };
 
@@ -141,9 +166,10 @@ const speed = Array.from({length: total + 1}, (_, f) => {
   return Number((Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * FPS).toFixed(4));
 });
 const cues = {
-  fps: FPS, seconds: timeline.total, speed, sound: story.sound,
+  fps: FPS, seconds: timeline.total, speed,
+  sound: Object.fromEntries(Object.entries(made).map(([kind, rows]) => [kind, rows.map(row => ({...row, ...Object.fromEntries(['at', 'from', 'to'].filter(name => typeof row[name]?.[0] === 'number' || row[name]?.[2]).map(name => [name, second(row[name])]))}))])),
   beats: story.beats.map(beat => ({id: beat.id, start: timeline.when(beat.id), seconds: timeline.seconds[beat.id]})),
-  narration: lines.map(line => ({start: line.start, seconds: line.seconds})),
+  narration: lines.map(({start, seconds, text, words}) => ({start, seconds, text, words: words && (recorded[story.voice.findIndex(one => one.words === words)]?.words ?? words)})),
 };
 mkdirSync(new URL('dist/', root), {recursive: true});
 writeFileSync(new URL('dist/spec.json', root), `${JSON.stringify(spec, null, 2)}\n`);
