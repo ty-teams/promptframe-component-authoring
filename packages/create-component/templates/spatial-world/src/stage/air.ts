@@ -50,6 +50,9 @@ export function createAir(three: Three, settings: AirSettings = {haze: 0, veil: 
       uniforms.uGlow.value.set(...light.glow);
       uniforms.uFog.value = light.fog;
       uniforms.uTime.value = time;
+      const {haze, veil, disc, stars, thick = 0} = {...settings, ...light.air};
+      uniforms.uAir.value.set(haze, veil, disc, stars);
+      uniforms.uAirThick.value = thick;
     },
   };
 }

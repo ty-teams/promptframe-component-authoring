@@ -9,6 +9,9 @@
  *   const {at, turn} = swell.ride(boat, 12, t); hull.place(0, at, [1, 1, 1], turn);   // 船头朝 -z 建模，坐在浪上，跟着颠
  *   sea.update({boats: [{track: boat, length: 12, beam: 4}], weather: path.weather(t)}, t);
  *
+ * 船头的浪花：createSea 里写 spray: true，船头就翻起一道白浪，甩出水花和水雾，水面上多一片泡沫。多大跟着船速走（6 米每秒约一米高），
+ * 船头扎进浪里时更猛；船停下来就没有。要紧贴船身，船在水线处的形状照 halfBeam 建，或者用 entry 调到差不多。例子 samples/freighter.ts。
+ *
  * 另外三样配着用：
  *   几点钟    lightAt: t => hourLight(17.5, 60)（timeline.ts），清晨 5.8、正午 12.5、日落 18.4、月夜 21
  *   能见度    air: {haze: 1/30000, thick: 1500, …}，前一个数是能看多远；贴着水的薄雾写 {haze: 1/700, thick: 55}，水上看不见岸，升高就看见了
@@ -18,7 +21,7 @@
  * 远处的岛和船要写 far，同时 near 跟着高度加大（near: Math.max(.2, eye[1]*.02)），不然远处会闪。
  * 从低处一路升上去，高度按倍数走才匀：Math.exp(curve(时刻, 高度.map(Math.log))(t))。
  *
- * 多花多少：1080p 一片海一条船，几年前的游戏显卡每帧多 2 毫秒，没有显卡每帧多 0.3 秒；船每多一条，没有显卡时再多不到 0.1 秒。
+ * 多花多少：1080p 一片海一条船，几年前的游戏显卡每帧多 2 毫秒，没有显卡每帧多 0.3 秒；船每多一条，没有显卡时再多不到 0.1 秒；开 spray 再多 2 到 4 毫秒，没有显卡多 0.4 秒。
  * 镜头要沉到水下：createSea 里写 under: true，从底下仰看也是对的；水里的雾、光柱、水花、气泡见 underwater.ts。
  * 不合适：湖、河、岸边、要看见清楚倒影的静水，用 water.ts。没有拍岸的浪，也没有暴风雨里迎面立起来的浪墙。
  */
@@ -31,7 +34,10 @@ import {SHADOW_GLSL} from './solids';
 import type {Stage, V3} from './types';
 
 export type Track = (t: number) => [x: number, z: number];
-export type Boat = {track: Track; length: number; /** 船宽 */ beam: number; /** 白沫几秒散掉，不写按船的大小算：小船半分钟，大船三分钟 */ fade?: number};
+export type Boat = {track: Track; length: number; /** 船宽 */ beam: number; /** 白沫几秒散掉，不写按船的大小算：小船半分钟，大船三分钟 */ fade?: number;
+  /** 下面两样配 spray 用。entry 是船头多尖：.5 圆钝（不写就是它），.75 货轮，1 是直削的楔子；spray 是浪花多大，1 照船速算 */ entry?: number; spray?: number};
+/** 离船头 q 米处，水线上半边有多宽。浪花和白沫照它贴着船身走 */
+export const halfBeam = (q: number, {length, beam, entry = 0.5}: Pick<Boat, 'length' | 'beam' | 'entry'>) => (beam / 2) * clamp01(q / (length * 0.3)) ** entry;
 
 const LENGTHS = [173, 124, 86, 59, 41, 28, 19, 12.7, 8.4];
 const HEIGHTS = [0.46, 0.38, 0.33, 0.27, 0.2, 0.145, 0.1, 0.066, 0.042];
@@ -153,9 +159,11 @@ export function createSea(stage: Stage, input: {
   deep?: V3;
   /** 镜头会不会沉到水下。写了，从底下仰看，头顶一圈是天，再往外水面像镜子 */
   under?: boolean;
+  /** 船头要不要翻起白浪、甩出水花 */
+  spray?: boolean;
 }) {
   const {three, air, noise, seed} = stage;
-  const {swell, boats = 1, clouds = false, deep = [0.0024, 0.018, 0.04], under = false} = input;
+  const {swell, boats = 1, clouds = false, deep = [0.0024, 0.018, 0.04], under = false, spray = false} = input;
   const waves = createWaveTexture(three, seed + 5);
   waves.anisotropy = 8;
   // 一圈圈往外放大的网格，跟着镜头走，从半米铺到两百多公里。y 里存这一圈有多稀
@@ -187,7 +195,7 @@ export function createSea(stage: Stage, input: {
   const vectors = (n: number) => ({value: Array.from({length: n}, () => new three.Vector4())});
   const uniforms = {
     ...air.uniforms, ...layers?.uniforms, uNoise: {value: noise}, uWaves: {value: waves}, uPix: {value: 0.001}, uDeep: {value: new three.Vector3(...deep)},
-    uTrail: {value: trails}, uBoat: vectors(boats), uRound: vectors(boats), uLamp: vectors(LAMPS), uLampColor: {value: Array.from({length: LAMPS}, () => new three.Vector3())},
+    ...(spray ? {uBow: vectors(boats)} : {}), uTrail: {value: trails}, uBoat: vectors(boats), uRound: vectors(boats), uLamp: vectors(LAMPS), uLampColor: {value: Array.from({length: LAMPS}, () => new three.Vector3())},
     uShadowMap: {value: null as THREE.Texture | null}, uShadowMatrix: {value: new three.Matrix4()}, uShadowOn: {value: new three.Vector3()},
   };
   const material = new three.ShaderMaterial({
@@ -207,7 +215,7 @@ export function createSea(stage: Stage, input: {
       ${AIR_GLSL} ${SHADOW_GLSL} ${swell.glsl} ${clouds ? LAYER_GLSL : ''}
       ${air.lamps ? LAMP_GLSL : ''}${under ? WATER_GLSL : ''}
       uniform sampler2D uNoise; uniform sampler2D uWaves; uniform sampler2D uTrail; uniform float uPix; uniform vec3 uDeep;
-      uniform vec4 uBoat[${boats}]; uniform vec4 uRound[${boats}]; uniform vec4 uLamp[${LAMPS}]; uniform vec3 uLampColor[${LAMPS}];
+      ${spray ? `uniform vec4 uBow[${boats}];` : ''}uniform vec4 uBoat[${boats}]; uniform vec4 uRound[${boats}]; uniform vec4 uLamp[${LAMPS}]; uniform vec3 uLampColor[${LAMPS}];
       varying vec3 vWorld; varying vec2 vBase;
       vec2 ripple(vec2 p, float size, float turn, vec2 flow){
         float c = cos(turn), s = sin(turn); mat2 m = mat2(c, s, -s, c);
@@ -249,7 +257,7 @@ export function createSea(stage: Stage, input: {
           vec3 at; if (!besideTrail(i, p, B, at)) continue;
           float a = at.x, b = at.y, old = uTime - at.z, run = clamp(v*v/(9.81*L)*6., 0., 1.), small = clamp(L/130., .1, 1.);   // run：船跑得有多猛
           if (abs(b) > B*2. + .42*max(a + L*.5, 0.)) continue;
-          float along = at.z*max(uRound[i].w, .5)/small, lat = b/small + (texture2D(uNoise, vec2(at.z*.021, float(i)*.17)).g - .5)*min(max(a, 0.)*.05/small, 16.);
+          float along = ${spray ? '(at.z*max(uRound[i].w, .5) - min(a, 0.))' : 'at.z*max(uRound[i].w, .5)'}/small, lat = b/small + (texture2D(uNoise, vec2(at.z*.021, float(i)*.17)).g - .5)*min(max(a, 0.)*.05/small, 16.);
           vec4 coarse = texture2D(uNoise, vec2(along/230., lat/52. + float(i)*.37)), fine = texture2D(uNoise, vec2(along/47., lat/15. + float(i)*.21)), lacy = texture2D(uNoise, vec2(along/13.5, lat/6.1 + float(i)*.11));
           float s = a - L*.46, age = exp(-old/fade), blur = smoothstep(1.2*small, 8.*small, foot);
           if (s > -L*.06) {                                                       // 船尾搅出来的一条
@@ -262,17 +270,27 @@ export function createSea(stage: Stage, input: {
           }
           float q = a + L*.5;                                                      // 从船头往后量
           if (q > -B*.2 && q < L*1.05) {
-            float shell = B*.5*sqrt(clamp(q/(L*.3), 0., 1.))*sqrt(clamp((L*1.02 - q)/(L*.14), 0., 1.)), skirt = B*(.05 + .22*q/L)*(.5 + coarse.g);
-            foam += (.2 + .8*run)*(1. - smoothstep(shell + skirt*.35, shell + skirt, abs(b)))*smoothstep(shell - B*.12, shell - B*.02, abs(b))*smoothstep(.3, .66, fine.b*.6 + lacy.b*.4);
-            hull = max(hull, 1. - smoothstep(0., B*.8, abs(b) - shell));
+            float shell = B*.5*${spray ? 'pow(clamp(q/(L*.3), 1e-4, 1.), uBow[i].y)' : 'sqrt(clamp(q/(L*.3), 0., 1.))'}*sqrt(clamp((L*1.02 - q)/(L*.14), 0., 1.)), skirt = B*(.05 + .22*q/L)*(.5 + coarse.g);
+            foam += (.2 + .8*run)*(1. - smoothstep(shell + skirt*.35, shell + skirt, abs(b)))*smoothstep(shell - B*.12, shell - B*.02, abs(b))*smoothstep(.3, .66, fine.b*.6 + lacy.b*.4)${spray ? '*smoothstep(-B*.2, B*.1, q)' : ''};
+            hull = max(hull, (1. - smoothstep(0., B*.8, abs(b) - shell))${spray ? '*smoothstep(-B*.2, B*.3, q)' : ''});
           }
           if (run > .02 && q > 0.) {                                               // 船头劈开的两道斜浪，还有船后一道道的横浪
             float arm = B*.3 + .315*q, thick = B*.06 + .04*q, off = (abs(b) - arm)/thick, near = exp(-q/(L*(.25 + .6*run))), k = 9.81/max(v*v, 1.);
-            foam += run*.86*exp(-off*off)*near*smoothstep(.4 - .22*near, .74 - .1*near, fine.b*.55 + lacy.b*.45);
+            foam += run*.86*exp(-off*off)*near*smoothstep(.4 - .22*near, .74 - .1*near, fine.b*.55 + lacy.b*.45)${spray ? '*smoothstep(0., B*.8, q)' : ''};
             vec2 way = normalize(texelFetch(uTrail, ivec2(1, i*2 + 1), 0).xy);
             slope += way*smoothstep(arm*1.05, arm*.8, abs(b))*exp(-q/(L*(1.2 + 2.*run)))*run*.1*sin(q*k + abs(b)*k*1.5)*(1. - smoothstep(.4, 2., foot*k));
           }
-        }
+${spray ? /* glsl */ `          float H = uBow[i].x;
+          if (H > .02 && q > -H*1.5 && q < L) {                                     // 船头翻起来的浪落回水面：外面一条翻滚的白边，里面是搅碎的网状泡沫，一路拖到船身中间
+            float away = abs(b) - B*.5*pow(clamp(q/(L*.3), 1e-4, 1.), uBow[i].y), wide = H*1.5 + .17*max(q, 0.), back = max(q, 0.)/H, much = min(H*1.5, 1.);
+            vec4 net = texture2D(uNoise, p/(H*5.3 + 2.)), web = texture2D(uNoise, p.yx/(H*1.9 + .8) + .3), bits = texture2D(uNoise, p/(H*.6 + .3));
+            float lace = (1. - abs(net.g - .5)*2.6)*.42 + (1. - abs(web.g - .5)*2.4)*.34 + bits.b*.24;
+            wide *= .72 + .56*net.r;
+            float roll = exp(-pow((away - wide)/(H*.5 + .05*max(q, 0.)), 2.)), inside = smoothstep(wide*1.2, wide*.75, away)*smoothstep(-H, 0., away), ahead_ = smoothstep(-H*1.5, H*.3, q);
+            foam += much*ahead_*(roll*exp(-back/13.)*smoothstep(.45, .85, lace)*1.2 + inside*smoothstep(.5 + .3*(1. - exp(-back/16.)), .86 + .06*(1. - exp(-back/16.)), lace)*exp(-back/42.)*1.1 + inside*exp(-back/6.)*.6);
+            milk += much*ahead_*inside*exp(-back/22.)*.7;
+          }
+` : ''}        }
         return foam;
       }
 
@@ -367,6 +385,8 @@ ${under ? `        if (!gl_FrontFacing) {                                       
   const mesh = new three.Mesh(geometry, material);
   mesh.frustumCulled = false;
   mesh.renderOrder = 1.6;   // 排在天后面画：几十公里外的海和天深度一样，后画的才压得住
+  const bows = spray ? Array.from({length: boats}, (_, i) => createBow(stage, swell, uniforms, i)) : [];
+  if (bows.length) mesh.add(...bows.flatMap(one => one.meshes));
   const pixels = new three.Vector2();
   mesh.onBeforeRender = (renderer, _scene, camera) => {
     const height = renderer.getRenderTarget()?.height ?? renderer.getDrawingBufferSize(pixels).y;
@@ -378,7 +398,7 @@ ${under ? `        if (!gl_FrontFacing) {                                       
     update(now: {boats?: Boat[]; weather?: Pick<Billow, 'wind' | 'layer'>; lamps?: {at: V3; color: V3; reach: number}[]}, t: number) {
       for (let i = 0; i < boats; i += 1) {
         const boat = now.boats?.[i];
-        if (!boat) { uniforms.uBoat.value[i]!.set(0, 0, 0, 0); continue; }
+        if (!boat) { uniforms.uBoat.value[i]!.set(0, 0, 0, 0); bows[i]?.update(undefined, t); continue; }
         const {track, length, beam, fade = 12 * Math.sqrt(length)} = boat;
         const here = headingAt(track, t);
         const put = (k: number, x: number, z: number, away: number, when: number, dx: number, dz: number) => {
@@ -398,6 +418,8 @@ ${under ? `        if (!gl_FrontFacing) {                                       
           put(k, x, z, away, when, then.dx, then.dz);
         }
         uniforms.uBoat.value[i]!.set(length, beam, here.speed, fade);
+        const rise = bows[i]?.update(boat, t);
+        if (rise !== undefined) uniforms.uBow!.value[i]!.set(rise, boat.entry ?? 0.5, 0, 0);
         uniforms.uRound.value[i]!.set((low[0] + high[0]) / 2, (low[1] + high[1]) / 2, Math.hypot(high[0] - low[0], high[1] - low[1]) * 0.55 + length * 2, headingAt(track, 0).speed || here.speed);
       }
       trails.needsUpdate = true;
@@ -408,6 +430,170 @@ ${under ? `        if (!gl_FrontFacing) {                                       
         uniforms.uLampColor.value[i]!.set(...(lamp?.color ?? [0, 0, 0] as V3));
       }
     },
-    dispose() { geometry.dispose(); material.dispose(); waves.dispose(); trails.dispose(); layers?.uniforms.uPuff.value.dispose(); },
+    dispose() { geometry.dispose(); material.dispose(); waves.dispose(); trails.dispose(); layers?.uniforms.uPuff.value.dispose(); for (const one of bows) one.dispose(); },
+  };
+}
+
+/** 白水的颜色，和海面上的白沫同一套光 */
+const WHITE_GLSL = /* glsl */ `
+vec3 whiteWater(float sunny){ return vec3(.78, .825, .84)*(uSunColor*sunny*.5 + (uZenith*1.5 + uHorizon*.55)*.8); }
+`;
+
+/**
+ * 一条船的船头浪：贴着船身翻起来的一道白浪（一张皮），加上甩出去的水花和水雾（一片片朝着镜头的小方块）。
+ * 哪一刻甩出多少，由那一刻的船速和船头扎进浪里多深算出来，所以跳到任意一帧都一样。
+ */
+function createBow(stage: Stage, swell: Swell, sea: Record<string, {value: unknown}>, which: number) {
+  const {three} = stage;
+  const [ALONG, ACROSS, DROPS, STEP, KEPT] = [56, 12, 4200, 0.1, 40];
+  const uniforms = {...sea, uStem: {value: new three.Vector4()}, uHull: {value: new three.Vector4()}, uSide: {value: new three.Vector2(1, 1)}, uTall: {value: 720}};
+  const shared = `${AIR_GLSL} ${WHITE_GLSL} uniform sampler2D uNoise; uniform vec4 uStem; uniform vec4 uHull; uniform vec2 uSide;`;   // uStem：船头 x、z 和朝向；uHull：浪多高、船长、船宽、多尖；uSide：左右两边各晒到多少太阳
+
+  // ---- 翻起来的那道浪。x 沿船身，y 从船身往外，z 是哪一边
+  const spots: number[] = [], faces: number[] = [];
+  for (const side of [-1, 1]) for (let i = 0; i <= ALONG; i += 1) for (let j = 0; j <= ACROSS; j += 1) spots.push(i / ALONG, j / ACROSS, side);
+  for (let k = 0; k < 2; k += 1) for (let i = 0; i < ALONG; i += 1) for (let j = 0; j < ACROSS; j += 1) { const a = k * (ALONG + 1) * (ACROSS + 1) + i * (ACROSS + 1) + j, b = a + ACROSS + 1; faces.push(a, b, a + 1, b, b + 1, a + 1); }
+  const skin = new three.BufferGeometry();
+  skin.setAttribute('position', new three.Float32BufferAttribute(spots, 3));
+  skin.setIndex(faces);
+  const curl = new three.ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false, side: three.DoubleSide,
+    vertexShader: /* glsl */ `
+      ${shared} ${swell.glsl}
+      varying vec3 vWorld; varying vec3 vOut; varying vec4 vAt; varying float vSun;
+      vec3 crest(vec2 at, float side, out vec2 far){
+        float H = uHull.x, q = at.x*at.x*min(H*15., uHull.y*.4) - H*.12, back = max(q, 0.)/H;
+        float half_ = uHull.z*.5*pow(clamp(q/(uHull.y*.3), 1e-4, 1.), uHull.w);
+        vec2 way = uStem.zw, off = vec2(-way.y, way.x)*side, root = uStem.xy - way*q + off*half_;
+        float run = dot(root, way);                                                 // 水从船边流过去，花纹跟着水走，不跟船走
+        float lump = textureLod(uNoise, vec2(run/(H*13.), side*.31 + float(${which})*.17), 0.).g, chop = textureLod(uNoise, vec2(run/(H*4.1), at.y*.21 + side*.13), 0.).g;
+        float tall = H*(.12 + .88*smoothstep(-.1, 1., back))*exp(-back/6.5)*(.5 + 1.*lump);
+        float v = at.y, lift = pow(1. - smoothstep(.16, 1., v), 1.35)*(.8 + .2*smoothstep(0., .18, v));
+        vec2 base = root + off*(v*(H*1.35 + .17*max(q, 0.))*(.7 + .6*lump) - H*.05 + H*.3*exp(-back*.9));                   // 船头往前倾，浪从尖上起就要往外让一点，不然埋在船壳里
+        base -= swellAt(base, .7).xz;                                               // 浪会把水面横着推，先倒推回去，才贴着船
+        vec3 o = swellAt(base, .7);
+        far = vec2(q, half_);
+        return vec3(base.x + o.x, o.y - .04*H + tall*lift*(.72 + .56*chop), base.y + o.z);
+      }
+      void main(){
+        vec2 far, none;
+        vWorld = crest(position.xy, position.z, far);
+        vec3 a = crest(position.xy + vec2(.02, 0.), position.z, none) - vWorld, b = crest(position.xy + vec2(0., .06), position.z, none) - vWorld;
+        vOut = cross(a, b)*position.z; if (vOut.y < 0.) vOut = -vOut;
+        vAt = vec4(position.xy, far.x/uHull.x, dot(vWorld.xz, uStem.zw));
+        vSun = position.z > 0. ? uSide.y : uSide.x;
+        gl_Position = projectionMatrix*viewMatrix*vec4(vWorld, 1.);
+      }`,
+    fragmentShader: /* glsl */ `
+      ${shared}
+      varying vec3 vWorld; varying vec3 vOut; varying vec4 vAt; varying float vSun;
+      void main(){
+        float H = uHull.x, rise = vWorld.y/H;
+        vec2 p = vec2(vAt.w, (vAt.y*1.6 + rise*.7)*H);
+        vec4 big = texture2D(uNoise, p/(H*4.7)), mid = texture2D(uNoise, p/(H*1.7) + .37), fine = texture2D(uNoise, p*vec2(1., .55)/(H*.55) + .11);
+        float body = 1. - smoothstep(.45, 1., vAt.y + (big.g - .5)*.7), tail = (1. - smoothstep(.35, 1., vAt.x + (big.r - .5)*.4))*smoothstep(-.12, .03, vAt.z);
+        float lace = big.g*.34 + mid.b*.33 + fine.b*.33;
+        float foam = smoothstep(.62 - .42*body, .8 - .3*body, lace + .12*body);
+        vec3 n = normalize(vOut + vec3(mid.g - .5, .2, fine.g - .5)*length(vOut)*1.3), view = normalize(cameraPosition - vWorld);
+        float light = max(dot(n, uSun), 0.)*.75 + .25 + .5*pow(max(dot(-view, uSun), 0.), 3.);                                   // 逆着光看，薄的地方透亮
+        vec3 color = whiteWater(light*vSun*1.5)*(.3 + 1.05*lace + .3*(fine.g - .3));
+        vec3 glass = vec3(.035, .15, .165)*(uSunColor*vSun*.6 + uZenith*1.5 + uHorizon*.6) + skyColor(reflect(-view, n))*.12;     // 还没碎的水是青绿的
+        float alpha = body*tail*max(foam, .5*smoothstep(.2, .7, body));
+        gl_FragColor = vec4(throughAir(mix(glass, color, foam), cameraPosition, vWorld), clamp(alpha, 0., 1.));
+      }`,
+  });
+  const roll = new three.Mesh(skin, curl);
+
+  // ---- 水花和水雾
+  const random = seededRandom(stage.seed + 53 + which);
+  const picks = Float32Array.from({length: DROPS * 4}, random);
+  const cloud = new three.InstancedBufferGeometry();
+  cloud.setAttribute('position', new three.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+  cloud.setIndex([0, 1, 2, 0, 2, 3]);
+  const [at, go] = [new three.InstancedBufferAttribute(new Float32Array(DROPS * 4), 4), new three.InstancedBufferAttribute(new Float32Array(DROPS * 4), 4)];
+  cloud.setAttribute('aAt', at);
+  cloud.setAttribute('aGo', go);
+  cloud.setAttribute('aPick', new three.InstancedBufferAttribute(picks, 4));
+  cloud.instanceCount = DROPS;
+  const dust = new three.ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false,
+    vertexShader: /* glsl */ `
+      ${shared} uniform float uTall;
+      attribute vec4 aAt; attribute vec4 aGo; attribute vec4 aPick;
+      varying vec2 vSpot; varying vec3 vWorld; varying vec4 vPick; varying vec2 vShow;
+      void main(){
+        // 飞得越快拉得越长；小于一个像素的不再缩小，改成变淡，才不会一闪一闪
+        vec4 here = viewMatrix*vec4(aAt.xyz, 1.); vec2 slide = (viewMatrix*vec4(aGo.xyz, 0.)).xy; float fast = length(slide);
+        float pixel = -here.z*2./(projectionMatrix[1][1]*uTall), size = max(aAt.w, pixel*.8);
+        vec2 along = fast > .01 ? slide/fast : vec2(0., 1.); bool mist = aPick.x < .34;
+        vec2 span = mist ? vec2(size) : vec2(size*.62, size*.62 + min(fast*.026, size*4.));
+        here.xy += along*position.y*span.y + vec2(along.y, -along.x)*position.x*span.x;
+        vSpot = position.xy; vPick = aPick; vWorld = aAt.xyz;
+        vShow = vec2(aGo.w*pow(aAt.w/size, 2.)*smoothstep(0., 1.5 + aAt.w, -here.z), dot(aAt.xz - uStem.xy, vec2(-uStem.w, uStem.z)) > 0. ? uSide.y : uSide.x);
+        gl_Position = projectionMatrix*here;
+      }`,
+    fragmentShader: /* glsl */ `
+      ${shared}
+      varying vec2 vSpot; varying vec3 vWorld; varying vec4 vPick; varying vec2 vShow;
+      void main(){
+        float r = length(vSpot); bool mist = vPick.x < .34;
+        vec4 grain = texture2D(uNoise, vSpot*(mist ? .16 : .11) + vPick.yz*9.), bits = texture2D(uNoise, vSpot*.34 + vPick.zw*7.);
+        float a = mist ? exp(-r*r*3.)*smoothstep(1., .7, r)*smoothstep(.3, .8, grain.g*.6 + grain.b*.4)*1.2 : smoothstep(.0, .14, grain.g*.4 + bits.b*.6 - .36 - .4*r*r);
+        a *= vShow.x; if (a < .004) discard;
+        vec3 ray = normalize(vWorld - cameraPosition);
+        vec3 color = whiteWater(vShow.y*(.55 + .75*vPick.y + 1.6*pow(max(dot(ray, uSun), 0.), 4.)))*(mist ? .85 + .3*grain.g : .5 + .9*bits.g);
+        gl_FragColor = vec4(throughAir(color, cameraPosition, vWorld), min(a, 1.));
+      }`,
+  });
+  const drops = new three.Mesh(cloud, dust);
+  drops.onBeforeRender = renderer => { uniforms.uTall.value = renderer.getRenderTarget()?.height ?? 720; };
+  roll.renderOrder = 2;
+  drops.renderOrder = 3;
+  roll.frustumCulled = drops.frustumCulled = false;
+  /** 第 i 粒第 k 次甩出去时掷的骰子 */
+  const roll01 = (i: number, k: number, salt: number) => { let h = Math.imul(i + 1, 0x9e3779b1) ^ Math.imul(k + 7919, 0x85ebca6b) ^ Math.imul(salt + 3, 0xc2b2ae35); h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); h = Math.imul(h ^ (h >>> 12), 0x297a2d39); return ((h ^ (h >>> 15)) >>> 0) / 4294967296; };
+  return {
+    meshes: [roll, drops],
+    /** 还回这一刻船头浪有多高，米 */
+    update(boat: Boat | undefined, t: number) {
+      const size = boat ? (speed: number) => Math.min(speed * speed * 0.028, boat.beam * 0.28) * (boat.spray ?? 1) : () => 0;
+      const here = boat && headingAt(boat.track, t), H = here ? size(here.speed) : 0;
+      roll.visible = drops.visible = H > 0.02;
+      if (!boat || !here || H <= 0.02) return 0;
+      const {track, length, beam, entry = 0.5} = boat;
+      uniforms.uStem.value.set(here.x + (here.dx * length) / 2, here.z + (here.dz * length) / 2, here.dx, here.dz);
+      uniforms.uHull.value.set(H, length, beam, entry);
+      const sun = stage.air.uniforms.uSun.value, across = (sun.z * here.dx - sun.x * here.dz) / Math.max(Math.hypot(sun.x, sun.z), 1e-6);   // 太阳从哪边来，另一边在船的影子里
+      uniforms.uSide.value.set(clamp01(0.75 - across * 1.2), clamp01(0.75 + across * 1.2));
+      // 前几秒船头在哪、那里的水有多高、正在往水里扎多猛
+      const first = Math.floor(t / STEP) - KEPT + 1;
+      const past = Array.from({length: KEPT + 1}, (_, k) => {
+        const when = (first + k) * STEP, pose = headingAt(track, when), [x, z] = [pose.x + (pose.dx * length) / 2, pose.z + (pose.dz * length) / 2];
+        const slap = (s: number) => swell.heightAt(x, z, s) - swell.heightAt(x, z, s, length * 0.22);
+        return {x, z, dx: pose.dx, dz: pose.dz, speed: pose.speed, high: swell.heightAt(x, z, when), rise: size(pose.speed), wild: 0.45 + 2.2 * clamp01(0.5 * slap(when) + 0.45 * (slap(when + 0.2) - slap(when - 0.2)) / 0.4 + 0.12)};
+      });
+      for (let i = 0; i < DROPS; i += 1) {
+        at.setXYZW(i, 0, -999, 0, 0);
+        go.setXYZW(i, 0, 0, 0, 0);
+        const mist = picks[i * 4]! < 0.34, life = (mist ? 1.7 : 1.15) * Math.min(1.5, Math.sqrt(H) * 0.7 + 0.35) * (0.7 + 0.6 * picks[i * 4 + 1]!);
+        const turn = Math.floor(t / life + picks[i * 4 + 2]!), born = (turn - picks[i * 4 + 2]!) * life, age = t - born;
+        const p = past[Math.max(0, Math.min(KEPT, Math.round(born / STEP) - first))]!, late = born - (Math.round(born / STEP) * STEP);
+        const [a, b, c, d, e] = [0, 1, 2, 3, 4].map(salt => roll01(i, turn, salt)) as [number, number, number, number, number];
+        if (p.rise < 0.02 || a > 0.35 + p.wild * 0.5) continue;                       // 浪没打上来的时候少甩一些
+        const side = i % 2 ? 1 : -1, q = p.rise * (0.1 + 7 * b ** 1.7), fall = Math.exp(-q / (6 * p.rise)), hard = Math.sqrt(p.rise);
+        const outward = halfBeam(q, {length, beam, entry}) + p.rise * (0.25 + 0.8 * c), up = hard * (1 + 3.6 * d * d * Math.min(1.6, p.wild)) * (0.35 + 0.65 * fall) * (mist ? 0.6 : 1), out = hard * (0.9 + 2.6 * e) * (0.4 + 0.6 * fall), ahead = p.speed * (0.1 + 0.32 * fall * c);
+        const drag = mist ? 1.5 : 0.35, slow = (1 - Math.exp(-drag * age)) / drag, keep = Math.exp(-drag * age), g = mist ? 2.6 : 9.8;
+        const [sx, sz] = [-p.dz * side, p.dx * side], [vx, vz] = [sx * out + p.dx * ahead, sz * out + p.dz * ahead];
+        const x = p.x + p.dx * p.speed * late - p.dx * q + sx * outward + vx * slow, z = p.z + p.dz * p.speed * late - p.dz * q + sz * outward + vz * slow;
+        const y = p.high + p.rise * (0.25 + 0.75 * fall * roll01(i, turn, 5)) + up * slow - (g * age * age) / 2;
+        if (y < p.high - 0.35 * p.rise - 0.2) continue;
+        const u = age / life, grown = mist ? p.rise * (0.35 + 0.75 * picks[i * 4 + 3]!) * (0.6 + 1.2 * u) : Math.min(0.3, 0.04 + 0.1 * hard) * (0.18 + 0.6 * picks[i * 4 + 3]! ** 5) * (1 + 0.7 * u);
+        at.setXYZW(i, x, y, z, grown);
+        go.setXYZW(i, vx * keep, up * keep - g * age, vz * keep, (mist ? 0.11 : 0.95) * Math.min(1, age * 14) * (1 - u) ** 0.7);
+      }
+      at.needsUpdate = go.needsUpdate = true;
+      return H;
+    },
+    dispose() { skin.dispose(); cloud.dispose(); curl.dispose(); dust.dispose(); },
   };
 }

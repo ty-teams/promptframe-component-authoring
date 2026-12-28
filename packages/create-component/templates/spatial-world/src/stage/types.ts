@@ -109,7 +109,8 @@ export type Story = {
 
 /** shot 是第几个镜头。两帧的 shot 不同就是硬切，运动模糊和 plan.mjs 都靠它分辨有意的切 */
 export type CameraPose = {eye: V3; look: V3; up: V3; fov: number; shot?: number; /** 最近、最远能看到哪，不写是 0.05 和 2600 */ near?: number; far?: number; /** 甩得多猛，0 到 1，糊跟着拉长。joins.ts 自己会写 */ whip?: number};
-export type Light = {sun: V3; sunColor: V3; zenith: V3; horizon: V3; glow: V3; fog: number};
+export type Light = {sun: V3; sunColor: V3; zenith: V3; horizon: V3; glow: V3; fog: number;
+  /** 空气也能一刻一个样：雾起了、散了，或者这个镜头比别的浑。只写要变的，别的照 world.air */ air?: Partial<AirSettings>};
 
 /** 由时间算出来的一切。必须是时间的纯函数，不能记住上一帧。 */
 export type Path = {

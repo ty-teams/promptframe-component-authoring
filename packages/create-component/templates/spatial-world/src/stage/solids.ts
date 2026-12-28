@@ -15,6 +15,7 @@
  * 现成的两个函数，石头、金属、土都靠它们才不像塑料：
  *   vec4 g = noiseOn(vWorld*.4, n);                         // 从三个方向取噪声，侧面不会拉丝
  *   n = bumped(n, vWorld*.4, .2);                           // 让 g.g 有真的起伏，坐标和上一行一致，.2 是最高和最低差多少
+ *   n = leaned(n, vOwn, vec3(0., .02, 0.));                 // 起伏是自己算的（钢板鼓一点、铆钉）：传高度沿坐标三个方向各涨多快
  * 自己写的格子、条纹、窗户：用 stripe(x, 宽) 和 fadeDetail(p)，远看才不闪（见 air.ts）。
  * 装在会缩放、会转的 Group 里（见 zoom.ts），vWorld 会一直变，花纹要改用 Group 自己的坐标才贴得住：
  *   vHome、nHome 是这套坐标里的位置和朝向；homeNoise(4.) 和 homeBump(n, 4., .0015) 就是上面两个函数，坐标取 vHome*4.
@@ -199,9 +200,29 @@ export function createSolids(stage: Stage, input: Matter & {
 }
 export type Solids = ReturnType<typeof createSolids>;
 
+const LEANED = /* glsl */ `
+    vec3 leaned(vec3 n, vec3 p, vec3 up){
+      vec3 dx = dFdx(vWorld), dy = dFdy(vWorld), a = cross(dy, n), b = cross(n, dx);
+      float det = dot(dx, a);
+      vec3 tilt = (dot(up, dFdx(p))*a + dot(up, dFdy(p))*b)*sign(det)/(abs(det) + 1e-12);
+      return normalize(n - tilt*inversesqrt(1. + .5*dot(tilt, tilt)));
+    }`;
+
+/** 拉丝、车出来的金属：每道细纹是个小圆柱，高光顺着纹路的反方向铺开，直纹是一条，圆纹是一把扇子。surface 里写了 grooved( 才编进去 */
+const GROOVED = /* glsl */ `
+    vec3 keyWay();
+    vec3 grooved(vec3 n, vec3 p, vec3 across, float most, float jitter){
+      vec3 dx = dFdx(vWorld), dy = dFdy(vWorld), a = cross(dy, n), b = cross(n, dx);
+      vec3 c = (dot(across, dFdx(p))*a + dot(across, dFdy(p))*b)*sign(dot(dx, a));
+      c = normalize(c - n*dot(c, n) + 1e-9);
+      vec3 h = normalize(cameraPosition - vWorld) + keyWay();
+      return normalize(n + c*(clamp(dot(h, c)/max(dot(h, n), .1), -most, most) + jitter));
+    }`;
+
 /** 实体和模型共用的材质：光、影子、反射和空气都在这里算。平时不用直接叫它，用 createSolids 或 model.ts 的 createModel */
 export function createMatter({three, air, noise, slope}: Stage, input: Matter & {model?: Record<string, string>; glass?: boolean}) {
   const {geometry} = input;
+  const grooves = /grooved\(/.test(`${input.surface}${input.declare}`);
   const uniforms: Record<string, {value: unknown}> = {
     ...air.uniforms, uNoise: {value: noise}, uSlope: {value: slope}, uColor: {value: new three.Vector3(...input.color)},
     uRough: {value: input.roughness ?? 0.6}, uMetal: {value: input.metal ?? 0},
@@ -240,7 +261,7 @@ export function createMatter({three, air, noise, slope}: Stage, input: Matter & 
       vec3 tilt = (dot(up, dFdx(p))*a + dot(up, dFdy(p))*b)*sign(det)/(abs(det) + 1e-12);
       return normalize(n - tilt*inversesqrt(1. + .5*dot(tilt, tilt)));       // 太陡的地方放缓，免得法线翻到背面
     }
-    vec3 bumped(vec3 n, vec3 p, float height){ return bumped(n, p, height, n); }
+    vec3 bumped(vec3 n, vec3 p, float height){ return bumped(n, p, height, n); }${/leaned\(/.test(`${input.surface}${input.declare}`) ? LEANED : ''}${grooves ? GROOVED : ''}
     ${DETAIL_GLSL}
     #ifdef USE_TINT
     varying vec4 vTint;   // 几何体带 aTint 时，每个顶点用自己的颜色和粗糙度，做法见 samples/tale/clay.ts。粗糙度加 1 表示金属，加 2 表示发光
@@ -294,7 +315,8 @@ export function createMatter({three, air, noise, slope}: Stage, input: Matter & 
     fragmentShader: /* glsl */ `
       ${shared}
       ${SHADOW_GLSL}
-      ${air.lamps ? LAMP_GLSL : ''}
+      ${air.lamps ? LAMP_GLSL : ''}${grooves ? `
+      vec3 keyWay(){ ${air.lamps ? 'if (uStudioColor[0].r + uStudioColor[0].g + uStudioColor[0].b > 0.) return normalize(uStudioAt[0].xyz - vWorld); ' : ''}return uSun; }` : ''}
       /** 主光进来以后，在物体里走了多远才到这里 */
       float buried(vec3 p){
         if (uShadowOn.x < .5) return 0.;
@@ -356,7 +378,7 @@ export function createMatter({three, air, noise, slope}: Stage, input: Matter & 
   const depth = new three.ShaderMaterial({
     uniforms: Object.fromEntries(Object.entries(uniforms).filter(([name]) => name !== 'uShadowMap')),
     defines, side, vertexShader,
-    fragmentShader: `${shared} void main(){ ${cut} gl_FragColor = vec4(1.); }`,
+    fragmentShader: `${shared}${grooves ? ' vec3 keyWay(){ return uSun; }' : ''} void main(){ ${cut} gl_FragColor = vec4(1.); }`,
   });
   return {material, depth, uniforms};
 }

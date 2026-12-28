@@ -9,6 +9,7 @@
  * 花纹粘在东西自己身上，转、动、放在缩放的 Group 里都不会滑。每个实例错开取花纹，成排的不会一模一样。
  * scale 按“东西大约 1 个单位大”定的 1，越大越密。颜色都是线性值。
  * 毛毡直接用 velvet（scale 给 3 左右，颗粒细一些）。
+ * 旧东西：brushed、cast 加 old（0 到 1），反光一块亮一块乌，带划痕；船壳、油罐、集装箱、桥这类室外的漆钢板用 weathered，样子看 samples/freighter.ts。
  */
 import {hex, type V3} from './maths';
 
@@ -17,6 +18,14 @@ type Choice = {color?: V3; scale?: number};
 type Grain = Choice & {along?: 'x' | 'y' | 'z'};
 const float = (x: number) => x.toFixed(4);
 const lengthwise = {x: 'xyz', y: 'yzx', z: 'zxy'};
+/** 用久了的金属：氧化的地方发乌，摸得多的地方还亮，上面有几道细划痕。反光粗细不一，才不像刚出厂 */
+const used = (old: number, scale: number) => old > 0 ? /* glsl */ `
+    { vec4 film = ownNoise(${float(0.9 * scale)}), spot = ownNoise(${float(4.5 * scale)});
+      float dull = smoothstep(.36, .7, film.g*.65 + spot.g*.35), brown = smoothstep(.56, .8, film.a*.5 + spot.b*.5);
+      vec3 q = vOwn*mat3(.8, .6, 0., -.6, .8, 0., 0., 0., 1.);
+      float cut = smoothstep(.7, .78, noiseOn(q*vec3(.5, 13., 13.)*${float(scale)} + vPick.xyz*3., normalize(vOwnN)).b)*(1. - .6*dull);
+      albedo *= 1. - ${float(0.42 * old)}*dull; albedo = mix(albedo, albedo*vec3(.72, .52, .36), ${float(0.8 * old)}*brown);
+      rough += ${float(old)}*(.34*dull + .2*brown - .07 - .12*cut); }` : '';
 
 /** 纸、卡片、薄布。做成一张时加 thin: true，背光会透；做成一摞就不要加 */
 export const paper = ({color = hex('#efe8da'), scale = 1}: Choice = {}) => ({
@@ -69,17 +78,33 @@ export const lacquer = ({color = hex('#a3121a'), scale = 1}: Choice = {}) => ({
   }`,
 });
 
-/** 拉丝金属：高光被丝纹拉成一条。纹路顺着 along */
-export const brushed = ({color = hex('#d9c08c'), scale = 1, along = 'x'}: Grain = {}) => ({
+/**
+ * 拉丝金属：高光被丝纹拉成一条。纹路顺着 along。
+ * along: 'round' 是绕着自己的 y 一圈圈的细纹：不锈钢餐盘、锅、表盘、碟片。高光铺成一把扇子，跟着镜头和灯转，一眼就是金属，不像玻璃
+ */
+export const brushed = ({color = hex('#d9c08c'), scale = 1, along = 'x', old = 0}: Choice & {along?: 'x' | 'y' | 'z' | 'round'; old?: number} = {}) => along === 'round' ? {
+  color, roughness: 0.27, metal: 1,
+  surface: /* glsl */ `{
+    float r = max(length(vOwn.xz), 1e-4); vec2 d = vOwn.xz/r; bool flat_ = abs(normalize(vOwnN).y) > .5;
+    float ring = (flat_ ? r : vOwn.y)*${float(7 * scale)};
+    vec4 line = texture2D(uNoise, vec2(ring, .31 + vPick.x) + d*.05), soft = texture2D(uNoise, vec2(ring*.13, .77 + vPick.y) + d*.03);
+    albedo *= .84 + .3*line.b;
+    rough += .16*(line.g - .5) + .12*(soft.g - .5);
+    n = grooved(n, vOwn, flat_ ? vec3(d.x, 0., d.y) : vec3(0., 1., 0.), .4, .28*(line.g - .5) + .26*(line.b - .5));
+    vec3 o = reflect(normalize(vWorld - cameraPosition), n); float side = length(o.xz);                    // 四周总有明有暗：墙、柜子、人。金属照得出来，玻璃和塑料照不出
+    float dark = smoothstep(.3, .7, textureLod(uNoise, vec2(atan(o.x, o.z + 1e-5)*.15915*2., .43 + vPick.z), 4.).g);
+    albedo *= mix(.72, mix(.3, 1., dark), smoothstep(.08, .5, side));${used(old, scale)}
+  }`,
+} : {
   color, roughness: 0.38, metal: 0.8,
   surface: /* glsl */ `{
     vec3 q = vOwn.${lengthwise[along]}*vec3(.1, 9., 9.)*${float(scale)} + vPick.xyz*7., m = normalize(vOwnN.${lengthwise[along]});
     vec4 line = noiseOn(q, m);
     albedo *= .8 + .4*line.b;
     rough += .22*(line.g - .5);
-    n = bumped(n, q, ${float(0.0015 / scale)}*vUnit, m);
+    n = bumped(n, q, ${float(0.0015 / scale)}*vUnit, m);${used(old, scale)}
   }`,
-});
+};
 
 /** 石头：大块深浅、细颗粒、浅色的脉 */
 export const stone = ({color = hex('#8a857c'), scale = 1}: Choice = {}) => ({
@@ -151,12 +176,113 @@ export const brick = ({color = hex('#8a4332'), scale = 1}: Choice = {}) => ({
 });
 
 /** 铸的、锻的金属：金、铜、黄铜、铁。表面有细坑，磨得到的地方亮。要有东西可照：灯，或别太黑的天光 */
-export const cast = ({color = hex('#e3b35a'), scale = 1}: Choice = {}) => ({
+export const cast = ({color = hex('#e3b35a'), scale = 1, old = 0}: Choice & {old?: number} = {}) => ({
   color, roughness: 0.3, metal: 1,
   surface: /* glsl */ `{
     vec4 pour = ownNoise(${float(1.3 * scale)}), pit = ownNoise(${float(7 * scale)});
     albedo *= .82 + .3*pour.r - .3*smoothstep(.62, .8, pit.b);
     rough += .3*(pit.g - .5) - .1*smoothstep(.5, .75, pour.g);
-    n = ownBump(ownBump(n, ${float(1.3 * scale)}, ${float(0.008 / scale)}), ${float(7 * scale)}, ${float(0.0015 / scale)});
+    n = ownBump(ownBump(n, ${float(1.3 * scale)}, ${float(0.008 / scale)}), ${float(7 * scale)}, ${float(0.0015 / scale)});${used(old, scale)}
   }`,
 });
+
+/**
+ * 室外用了多年的漆钢板：船壳、油罐、集装箱、桥、起重机。每块板深浅不一，中间微微鼓凹，漆晒得发白、从缝边开始掉，锈水顺着往下流。
+ *
+ *   createSolids(stage, {geometry: hull, ...weathered({color: hex('#2c3a42'), plate: [6, 1.6], rivet: .05, water: {paint: hex('#7a2417'), top: 1.2}})});
+ *   shop.build({surface: weathered({plate: [2, 1]}).surface});      // 接在 workshop 拼的东西上：颜色用零件自己的，锈水照流
+ *
+ *   plate  一块板多长、多高，和东西同一个单位（真船壳约 6 米乘 1.6 米）。所有花纹的大小都跟着它的高走
+ *   wear   掉漆，rust 锈水，都是 0 到 1；rivet 铆钉头多大，不写没有（焊的）
+ *   wet    整个淋湿多少：湿的地方颜色深、反光亮，平着的面积水
+ *   water  泡在水里的那一圈，高度都按东西自己的 y：at 水面在哪，paint 和 top 是水线漆的颜色、刷到水面以上多高，high 是浪打湿到多高
+ *
+ * 东西自己的 y 要朝上，锈水才往下流；平着的面不流，只积锈。让主光斜着擦过去，板子的鼓凹和铆钉才看得见，正着打会平。
+ */
+export const weathered = ({color = hex('#3a464c'), plate: [long, tall] = [6, 1.6], wear = 0.5, rust = 0.5, wet = 0, rivet = 0, water}: {
+  color?: V3; plate?: [number, number]; wear?: number; rust?: number; wet?: number; rivet?: number;
+  water?: {at?: number; paint?: V3; top?: number; high?: number};
+} = {}) => {
+  const f = (x: number) => float(x * tall);
+  const s = (x: number) => (x / tall).toFixed(5);
+  const {at = 0, paint, top = tall * 0.7, high = tall * 0.8} = water ?? {};
+  return {
+    color, roughness: 0.46,
+    surface: /* glsl */ `{
+    vec3 m = normalize(vOwnN), am = abs(m);
+    bool level = am.y > .72, ahead = am.x > am.z;
+    float wall = 1. - smoothstep(.6, .85, am.y), foot = max(length(dFdx(vOwn)), length(dFdy(vOwn)));   // foot：一个像素盖住多少
+    vec2 q = level ? vOwn.zx : vec2(ahead ? vOwn.z : vOwn.x, vOwn.y);
+    vec4 broad = ownNoise(${s(0.11)}), mid = ownNoise(${s(0.55)}), fine = ownNoise(${s(2.6)}), grit = ownNoise(${s(11)});
+    vec4 wash = noiseOn(vec3(vOwn.x, vOwn.y*.05, vOwn.z)*${s(1.1)} + vPick.xyz*7., m);                // 雨水冲出来的竖道
+
+    // ---- 一块块板：各自深浅，缝里暗，缝上一线亮，中间微微鼓凹
+    float row = floor(q.y/${f(1)}), cx = q.x/${float(long)} + .5*mod(row, 2.) + .17*row;
+    vec2 in_ = vec2(fract(cx), fract(q.y/${f(1)})), edge = (.5 - abs(in_ - .5))*vec2(${float(long)}, ${f(1)});
+    vec3 own = dice(vec2(floor(cx), row));
+    float line = ${f(0.011)}, thin = line/(line + foot*.6), gap = min(edge.x, edge.y);
+    float seam = (1. - smoothstep(line, line + foot, gap))*thin, lip = (1. - smoothstep(line, line + foot, abs(in_.y*${f(1)} - 3.*line)))*thin;
+    ${paint ? `albedo = mix(albedo, vec3(${paint.map(x => x.toFixed(4)).join(', ')}), 1. - smoothstep(-.5, .5, (vOwn.y - ${float(at + top)})/max(foot, ${f(0.004)})));` : ''}
+    albedo *= (.86 + .28*own.x)*(.72 + .5*broad.r)*(.88 + .24*grit.b)*(1. - .5*seam + .15*lip);
+    float pale = smoothstep(.36, .74, broad.g*.55 + mid.a*.45);                                       // 晒得发白、起粉
+    albedo = mix(albedo, vec3(dot(albedo, vec3(.3333)))*1.2 + .01, .36*pale);
+    rough += .16*(own.y - .5) + .2*(mid.g - .5) + .1*pale;
+    albedo *= 1. - .3*wall*smoothstep(.5, .78, wash.g)*smoothstep(.3, .7, broad.a);
+    albedo = mix(albedo, vec3(.3, .31, .3), .1*wall*smoothstep(.6, .85, wash.b)*smoothstep(.65, .35, broad.a));
+    float near = 1. - smoothstep(.35, .8, foot/${f(0.3)});
+    vec2 lean = near*vec2(.022*(.3 + own.z)*cos(q.x*${s(10.8)}) + .012*(own.x - .5), .018*cos(in_.y*6.2832) + .014*(own.y - .5));
+    ${rivet > 0 ? /* glsl */ `{ // 铆钉：沿着四边各一排
+      float clear = 1. - smoothstep(.25, .7, foot/${float(rivet)});
+      vec2 side = vec2(in_.x < .5 ? 1. : -1., in_.y < .5 ? 1. : -1.);
+      vec2 a = vec2((fract(q.x/${float(rivet * 3.4)}) - .5)*${float(rivet * 3.4)}, (edge.y - ${float(rivet * 1.1)})*side.y), b = vec2((edge.x - ${float(rivet * 1.1)})*side.x, (fract(q.y/${float(rivet * 3.4)}) - .5)*${float(rivet * 3.4)});
+      vec2 d = (dot(a, a) < dot(b, b) ? a : b)/${float(rivet * 0.5)}; float r = length(d);
+      lean -= clear*d*.75*(1. - smoothstep(.85, 1.05, r));
+      albedo *= 1. - clear*.4*smoothstep(.8, 1.05, r)*(1. - smoothstep(1.1, 1.7, r));
+    }` : ''}
+    n = leaned(n, vOwn, level ? vec3(lean.y, 0., lean.x) : ahead ? vec3(0., lean.y, lean.x) : vec3(lean, 0.));
+
+    // ---- 锈穿的点和往下流的锈水。稀稀拉拉几处大的在板缝上，小的哪儿都有；每样往上看四格
+    float sore = 0., weep = 0.;
+    for (int k = 0; k < 8; k++) {
+      bool big = k < 4;
+      vec2 grid = big ? vec2(${f(0.85)}, ${f(2)}) : vec2(${f(0.27)}, ${f(0.62)}), g = floor(q/grid);
+      g.y += float(k%4);
+      vec3 r = dice(vec3(g, big ? 3. : 5.));
+      float crowd = dice(vec3(floor(g/vec2(big ? 5. : 9., 3.)), 9.)).x;                                  // 锈是一片一片的：有的地方很密，有的地方干干净净
+      if (r.z > ${float(1.1 * rust)}*(.08 + crowd*crowd)) continue;
+      vec2 d = q - (g + vec2(.2 + .6*r.x, big ? 0. : r.y))*grid;
+      d.x += (mid.g - .5)*grid.x*.16 + (fine.g - .5)*grid.x*.05;
+      float wide = grid.x*(.03 + .09*r.y*r.y), far = grid.y*(.3 + .6*fract(r.z*7.3));
+      float run = exp(-pow(d.x/(wide*(1. + .7*max(-d.y, 0.)/far)), 2.))*smoothstep(wide, -wide, d.y)*exp(min(d.y, 0.)/far);
+      weep = max(weep, run*(big ? 1. : .62)*wall);
+      sore = max(sore, 1. - smoothstep(.6, 2.2, length(d*vec2(1., .8))/wide));
+    }
+
+    // ---- 掉漆：先露一圈底漆，再露锈铁，断口有厚度
+    float bite = mid.g*.42 + fine.g*.36 + grit.g*.22, lim = .94 - ${float(wear)}*(.32 + .2*(1. - smoothstep(0., ${f(0.08)}, gap)) + .1*broad.b + .34*sore${water ? ` + .05*(1. - smoothstep(0., ${float(high * 1.6)}, vOwn.y - ${float(at)}))` : ''});
+    float soft = max(.014, fwidth(bite - lim)*.9);
+    float a = clamp((bite - lim + .012 + .05*mid.a*fine.r)/soft, 0., 1.), b = clamp((bite - lim)/soft, 0., 1.);
+    float under = a*a*(3. - 2.*a), bare = b*b*(3. - 2.*b), thick = (a*(1. - a) + b*(1. - b))/soft;
+    float halo = smoothstep(lim - .13, lim, bite);
+    vec3 iron = mix(vec3(.024, .012, .009), vec3(.078, .036, .019), smoothstep(.3, .72, fine.r*.5 + grit.g*.5));
+    albedo = mix(albedo, albedo*.55 + vec3(.034, .015, .009), halo*${float(0.75 * rust + 0.1)});
+    albedo = mix(albedo, vec3(.105, .043, .030), under*.8);
+    albedo = mix(albedo, iron, bare);
+    float stain = clamp(weep*(.35 + 1.1*wash.g)*${float(1.7 * rust)}, 0., .88);
+    albedo = mix(albedo, mix(vec3(.105, .050, .026), vec3(.042, .019, .012), clamp(weep*1.2 - .2 + .4*(fine.b - .5), 0., 1.)), stain);
+    rough = mix(rough, .92, max(bare, stain*.75));
+    n = ownBump(ownBump(n, ${s(2.6)}, ${f(0.0008)} + bare*${f(0.0022)} - thick*${f(0.0006)}), ${s(11)}, ${f(0.0003)} + bare*${f(0.0012)} - thick*${f(0.0003)});
+
+    // ---- 湿的地方：颜色深，反光亮
+    float soak = ${wet > 0 ? `${float(wet)}*(level ? smoothstep(.42, .56, broad.g*.5 + mid.r*.5 + ${float(0.25 * wet)}) : .55 + .45*smoothstep(.4, .6, wash.r))` : '0.'};
+    ${water ? /* glsl */ `if (!level) {
+      float rise = (vOwn.y - ${float(at)})/${float(high)} + .35*(broad.a - .5) + .22*(mid.g - .5) + .22*(wash.g - .5);          // 0 是水面，1 是浪打湿到的最高处
+      float slime = smoothstep(.62, .05, rise), salt = smoothstep(.95, 1.15, rise)*smoothstep(2.1, 1.2, rise);
+      albedo = mix(albedo, vec3(.03, .036, .017)*(.5 + fine.g), slime*.8);
+      albedo = mix(albedo, vec3(.34, .35, .34), salt*.13*smoothstep(.3, .8, fine.g*.5 + broad.g*.5));
+      soak = max(soak, 1. - smoothstep(.5, 1.05, rise));
+    }` : ''}
+    albedo *= 1. - .44*soak; rough = mix(rough, .15 + .12*bare, soak*.88);
+  }`,
+  };
+};
