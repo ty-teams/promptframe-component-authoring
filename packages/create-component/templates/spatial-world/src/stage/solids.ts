@@ -34,7 +34,7 @@ export const SHADOW_GLSL = /* glsl */ `
 uniform sampler2D uShadowMap; uniform mat4 uShadowMatrix; uniform vec3 uShadowOn;
 vec2 spread_(int i, float n, float turn){ float a = turn + float(i)*2.4; return vec2(cos(a), sin(a))*sqrt((float(i) + .5)/n); }
 float turn_(){ return fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))))*6.2832; }
-/** 主光照得到多少。uShadowOn：x 有没有影子，y 贴图一格多大，z 影子随距离散开多快 */
+/** 主光照得到多少。uShadowOn：x 有没有影子（1 是平常的深浅，大于 1 是朝太阳那边看得更远，深浅按它换算），y 贴图一格多大，z 影子随距离散开多快 */
 float sunlight(vec3 p, vec3 n){
   if (uShadowOn.x < .5) return 1.;
   vec4 q = uShadowMatrix*vec4(p + n*uShadowOn.y*2.2, 1.);
@@ -44,12 +44,12 @@ float sunlight(vec3 p, vec3 n){
   if (uShadowOn.z > 0.) {
     // 先看周围有没有东西挡着、挡在多远的地方，再决定影子边缘多宽。全亮和全暗的地方到这里就结束，不多花时间
     vec3 m = mat3(uShadowMatrix)*n;
-    lean = clamp(-.1111*m.xy/min(m.z, -1e-5), -2., 2.);    // 顺着受光面的斜度比较，取得再宽也不会自己挡自己
+    lean = clamp(-.1111*m.xy/min(m.z*uShadowOn.x, -1e-5), -2., 2.);    // 顺着受光面的斜度比较，取得再宽也不会自己挡自己
     float wide = min(uShadowOn.z*.4, .03), found = 0.;
     for (int i = 0; i < 8; i++) {
       float a = turn + float(i)*2.4;
       vec2 o = vec2(cos(a), sin(a))*wide*float(i)/7.;       // 正中间一定看一眼，越往里越密，小东西才不会漏掉
-      float gap = q.z + dot(lean, o) - texture2D(uShadowMap, q.xy + o).x;
+      float gap = q.z*uShadowOn.x + dot(lean, o) - texture2D(uShadowMap, q.xy + o).x*uShadowOn.x;
       if (gap > .0004) { sum += gap; found += 1.; }          // 深度按 reach 的 6 倍归一，下面几个数跟着它
     }
     if (found < .5) return 1.;
@@ -59,7 +59,7 @@ float sunlight(vec3 p, vec3 n){
   }
   for (int i = 0; i < 12; i++) {
     vec2 o = spread_(i, 12., turn)*r;
-    sum += 1. - clamp((q.z + dot(lean, o) - texture2D(uShadowMap, q.xy + o).x)*1875. - .75, 0., 1.);   // 刚贴上的地方慢慢变暗，不出黑点
+    sum += 1. - clamp((q.z*uShadowOn.x + dot(lean, o) - texture2D(uShadowMap, q.xy + o).x*uShadowOn.x)*1875. - .75, 0., 1.);   // 刚贴上的地方慢慢变暗，不出黑点
   }
   return sum/12.;
 }
@@ -404,9 +404,10 @@ export function createMatter({three, air, noise, slope}: Stage, input: Matter & 
 /**
  * 主光的影子。center 和 reach 框住要有影子的范围，框得越小影子越细。
  * 返回的 mesh 要一起放进 objects，它不显示，只负责在画面之前先画影子。
+ * away 是朝太阳那边多远以内的东西也投影子，不写是 reach 的三倍；城里的高楼、隔着半间屋的窗离得远，影子也要落进来，就写它有多远。
  * soft 是光源有多大：影子贴着物体的地方清楚，离得越远越散。晴天的太阳 .02，棚里的灯 .06（默认），大柔光箱或阴天 .2；0 是处处一样清楚。
  */
-export function createShadow({three, air}: Stage, casters: {mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material>}[], input: {center: V3; reach: number; size?: number; soft?: number}) {
+export function createShadow({three, air}: Stage, casters: {mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material>}[], input: {center: V3; reach: number; away?: number; size?: number; soft?: number}) {
   const pixels = input.size ?? 1536;
   const target = new three.WebGLRenderTarget(pixels, pixels, {depthTexture: new three.DepthTexture(pixels, pixels)});
   const camera = new three.OrthographicCamera(-input.reach, input.reach, input.reach, -input.reach, 0.1, input.reach * 6);
@@ -422,25 +423,31 @@ export function createShadow({three, air}: Stage, casters: {mesh: THREE.Mesh<THR
   // 地面哪里被太阳照着，糊成很小的一张，fromGround 从这里取：1 是照着，0 是在影子里
   const sunlit = new three.WebGLRenderTarget(64, 64, {depthBuffer: false, generateMipmaps: true, minFilter: three.LinearMipmapLinearFilter});
   const sift = new three.ShaderMaterial({
-    uniforms: {uShadowMap: {value: target.depthTexture}, uFloor: {value: new three.Vector3()}}, depthTest: false, depthWrite: false,
+    uniforms: {uShadowMap: {value: target.depthTexture}, uFloor: {value: new three.Vector3()}, uNear: {value: 0.001}}, depthTest: false, depthWrite: false,
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
-    fragmentShader: /* glsl */ `uniform sampler2D uShadowMap; uniform vec3 uFloor; varying vec2 vUv;
+    fragmentShader: /* glsl */ `uniform sampler2D uShadowMap; uniform vec3 uFloor; uniform float uNear; varying vec2 vUv;
       void main(){
         float sum = 0.;
         for (int i = 0; i < 49; i++) {
           vec2 p = vUv + (vec2(i%7, i/7) - 3.)/300.;
-          sum += step(min(dot(uFloor, vec3(p, 1.)), .999) - .001, texture2D(uShadowMap, p).x);   // 比地面还远才有东西，或者什么都没有，光就落到了地上
+          sum += step(min(dot(uFloor, vec3(p, 1.)), .999) - uNear, texture2D(uShadowMap, p).x);   // 比地面还远才有东西，或者什么都没有，光就落到了地上
         }
         gl_FragColor = vec4(sum/49.);
       }`,
   });
   const sheet = new three.Mesh(new three.PlaneGeometry(2, 2), sift);
   sheet.frustumCulled = false;
-  let fresh = false;
+  let fresh = false, away = Math.max(input.away ?? 0, input.reach * 3);
+  const deeper = () => (away / input.reach + 3) / 6;   // 影子图看得比平常深几倍
+  const covered: THREE.Vector3[] = [];
   mesh.onBeforeRender = renderer => {
     if (fresh) return;
     fresh = true;
-    camera.position.copy(air.uniforms.uSun.value).multiplyScalar(input.reach * 3).add(center); // 退得远，范围外朝着太阳那边的高墙也投得进来
+    camera.far = away + input.reach * 3;
+    camera.updateProjectionMatrix();
+    for (const on of covered) on.x = deeper();
+    sift.uniforms.uNear!.value = 0.001 / deeper();
+    camera.position.copy(air.uniforms.uSun.value).multiplyScalar(away).add(center); // 退得远，范围外朝着太阳那边的高墙也投得进来
     camera.lookAt(center);
     camera.updateMatrixWorld(true);
     matrix.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1)
@@ -465,7 +472,7 @@ export function createShadow({three, air}: Stage, casters: {mesh: THREE.Mesh<THR
     }
     if (ground.w > -1e5) {
       const [, a, , , , b, , , , c, , , , d] = matrix.clone().invert().elements as unknown as number[];   // 影子图里的位置换成多高，反过来就是地面在图里有多远
-      sift.uniforms.uFloor!.value.set(-a!, -b!, ground.w - d!).divideScalar(Math.min(c!, -0.05 * input.reach));
+      sift.uniforms.uFloor!.value.set(-a!, -b!, ground.w - d!).divideScalar(Math.min(c!, -0.05 * input.reach * deeper()));
       group.children = [sheet];
       renderer.setRenderTarget(sunlit);
       renderer.render(group, camera);
@@ -478,7 +485,7 @@ export function createShadow({three, air}: Stage, casters: {mesh: THREE.Mesh<THR
   const share = (uniforms: Record<string, {value: unknown}>) => {
     uniforms.uShadowMap!.value = target.depthTexture;
     uniforms.uShadowMatrix!.value = matrix;
-    (uniforms.uShadowOn!.value as THREE.Vector3).set(1, (input.reach * 2) / pixels, input.soft ?? 0.06);
+    covered.push((uniforms.uShadowOn!.value as THREE.Vector3).set(deeper(), (input.reach * 2) / pixels, input.soft ?? 0.06));
     if (uniforms.uWet) {
       const color = (uniforms.uColor!.value as THREE.Vector3).toArray(), grey = color[0] * 0.21 + color[1] * 0.72 + color[2] * 0.07, most = Math.min(1, 0.5 / grey);
       ground.set(...color.map(v => mix(v, grey, 0.4) * most) as V3, uniforms.uHeight!.value as number);
@@ -489,8 +496,8 @@ export function createShadow({three, air}: Stage, casters: {mesh: THREE.Mesh<THR
     mesh,
     /** 让这些东西接受影子，传 solids 或 floor 的 uniforms */
     cover(...receivers: {uniforms: Record<string, {value: unknown}>}[]) { for (const one of receivers) share(one.uniforms); },
-    /** 每帧 update 里调用一次。镜头走得远时传进现在要有影子的地方，范围跟过去，reach 就能一直写得小 */
-    refresh(at?: V3) { fresh = false; if (at) center.set(...at); },
+    /** 每帧 update 里调用一次。镜头走得远时传进现在要有影子的地方，范围跟过去，reach 就能一直写得小。世界自己在缩放时（跟着越来越大的东西拍），away 也要跟着换 */
+    refresh(at?: V3, far?: number) { fresh = false; if (at) center.set(...at); if (far !== undefined) away = Math.max(far, input.reach * 3); },
     dispose() {
       target.depthTexture?.dispose();
       target.dispose();
