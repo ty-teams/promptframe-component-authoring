@@ -28,7 +28,7 @@ vec3 onDoor(int i, vec3 ray){
 /** 门露出来几成：沿着镜头这一下走过的路取十二点，边上跟着糊，不动时也没有锯齿 */
 float seen(int i){
   if (uKind[i].z > .5) return 1.;
-  float soft = max(fract(uKind[i].x), .0001);
+  float soft = fract(uKind[i].x);
   vec3 ray = rayOf(vUv), at = onDoor(i, ray); float deep = uKind[i].y > .5 || at.z <= 0. ? farAt(vUv) : at.z;
   vec4 was = uBefore*vec4(ray*deep, 1.); vec2 go = was.w > 0. ? vUv - (was.xy/was.w*.5 + .5) : vec2(0.);
   go *= min(1., .045/max(length(go), 1e-5));
@@ -38,7 +38,7 @@ float seen(int i){
     if (uKind[i].y > .5) { sum += 1. - clamp(texture2D(uRaw, uv).a, 0., 1.); continue; }
     vec3 p = onDoor(i, rayOf(uv)); if (p.z <= 0.) continue;
     float edge = uKind[i].x > .5 ? length(p.xy) : max(abs(p.x), abs(p.y));
-    sum += (edge < 1. ? smoothstep(1., 1. - soft, edge) : 0.)*(uDeep > .5 ? step(p.z*.997 - uKind[i].w*.004, farAt(uv)) : 1.);   // 前面有东西就挡住
+    sum += (soft > 0. ? 1. - smoothstep(1. - soft, 1., edge) : step(edge, 1.))*(uDeep > .5 ? step(p.z*.997 - uKind[i].w*.004, farAt(uv)) : 1.);   // 前面有东西就挡住
   }
   return sum/12.;
 }
