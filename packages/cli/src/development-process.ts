@@ -40,7 +40,8 @@ export function runDevelopmentProcess(options: {
     };
     child.stdout.on('data', chunk => receive(stdout, chunk));
     child.stderr.on('data', chunk => receive(stderr, chunk));
-    child.stdin.on('error', error => { if (!failed) fail(error); });
+    // A worker that stops before reading its input breaks this pipe. Its own exit says what happened.
+    child.stdin.on('error', (error: NodeJS.ErrnoException) => { if (!failed && error.code !== 'EPIPE') fail(error); });
     child.once('error', error=>{spawnError=true;fail(error);});
     const abort = () => fail(options.signal!.reason);
     options.signal?.addEventListener('abort', abort, { once: true });
