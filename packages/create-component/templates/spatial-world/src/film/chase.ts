@@ -1,5 +1,5 @@
 /**
- * 第一幕，追：午后的桌上，一颗玻璃弹珠沿着铜轨一路滚下来，镜头贴在它侧后方。滚进木碗，停住，才看清里面有丝带。
+ * 第一幕，追：午后的桌上，一颗玻璃弹珠沿着木轨一路滚下来，镜头贴在它侧后方。滚进木碗，停住，才看清里面有丝带。
  * 拍法是跟拍：它在画面里几乎不动，飞过去的是积木、拱门和铅笔。单位是厘米。
  */
 import {studio} from '../stage/cinema';
@@ -9,17 +9,20 @@ import type {Gate, Scene} from '../stage/scenes';
 import {createSky} from '../stage/sky';
 import {createShadow, createSolids} from '../stage/solids';
 import {createRig, follow, sunAt, type Timeline} from '../stage/timeline';
-import type {CameraKey, Light, Stage} from '../stage/types';
+import type {CameraKey, Light, Sound, Stage} from '../stage/types';
 import {createWorkshop, skins} from '../stage/workshop';
 import {COLORS} from './ribbons';
 
 const RADIUS = 0.9, LONG = 118, BOWL: V3 = [-9.6, 0, -130], RING = 6.2;
 
-/** 铜轨：往前 d 厘米时在哪。左右摆两下，中间拱起来一次 */
+/** 木轨：往前 d 厘米时在哪。左右摆两下，中间拱起来一次 */
 const track = (d: number): V3 => [5.5 * Math.sin(d * 0.052) - 3.4 * ease(70, LONG, d), 33 - 26.4 * (d / LONG) ** 1.15 + 1.5 * Math.sin(d * 0.105), -d];
 /** 起步就在滚，越滚越快 */
 const rolled = (s: number) => 16 * s + 7.2 * s * s;
-const LEAVES = (Math.sqrt(16 ** 2 + 4 * 7.2 * LONG) - 16) / 14.4;   // 第几秒离开铜轨
+const LEAVES = (Math.sqrt(16 ** 2 + 4 * 7.2 * LONG) - 16) / 14.4;   // 第几秒离开木轨
+/** 木轨是一截一截接起来的，滚过一道缝就嗒嗒两下，越滚越密 */
+const seams = Array.from({length: 15}, (_, i) => (Math.sqrt(16 ** 2 + 4 * 7.2 * (5 + i * 7.25)) - 16) / 14.4).flatMap((s, i): Sound['hits'] => [
+  {kind: 'tile', at: ['run', 0, s], gain: 0.2 + 0.012 * i, size: 0.04}, {kind: 'tile', at: ['run', 0, s + 0.05 - 0.0015 * i], gain: 0.11 + 0.008 * i, size: 0.03}]);
 const dish = (r: number) => 0.7 + r * r * 0.05;
 /** 弹珠：离开轨道以后顺着碗边转进去，越转越小，停在碗底 */
 export function marbleAt(s: number): V3 {
@@ -92,9 +95,9 @@ function build(stage: Stage) {
       albedo *= (.62 + .3*dice(vec2(plank, 3.)).x)*(.65 + .5*grainy)*(.82 + .3*vein); rough += .3*vein;
       albedo *= 1. - .75*stripe(p.x/13. + .006, .012);`,
   });
-  // 铜轨两根，每隔一段一根木柱托着
-  const rail = createWorkshop(stage, {size: 8}), brass = {...skins.plain([0.68, 0.43, 0.15], 0.24), metal: true}, beech = skins.wood(hex('#c89a62'));
-  for (const side of [-0.62, 0.62]) rail.tube(Array.from({length: 60}, (_, i): V3 => { const [x, y, z] = track((i / 59) * (LONG + 1)); return [x + side, y + 0.14, z]; }), 0.14, brass);
+  // 木轨两根，每隔一段一根木柱托着
+  const rail = createWorkshop(stage, {size: 8}), rod = skins.wood(hex('#8a5426')), beech = skins.wood(hex('#c89a62'));
+  for (const side of [-0.62, 0.62]) rail.tube(Array.from({length: 60}, (_, i): V3 => { const [x, y, z] = track((i / 59) * (LONG + 1)); return [x + side, y + 0.14, z]; }), 0.14, rod);
   for (let d = 3; d < LONG; d += 14.5) {
     const [x, y, z] = track(d);
     rail.box([1.9, 0.5, 0.8], beech, {at: [x, y - 0.3, z], round: 0.1});
@@ -146,9 +149,13 @@ function build(stage: Stage) {
 export const chase: Scene = {
   beats: [{id: 'run', seconds: Number(LEAVES.toFixed(2)), label: '跟着弹珠一路滚下来'}, {id: 'rest', seconds: 3.1, label: '停在碗里，看清里面的丝带'}],
   sound: {
-    layers: [{kind: 'rumble', from: ['run', 0], to: ['rest', 0.02], gain: [0.25, 0.6]}, {kind: 'air', from: ['run', 0], to: ['rest', 1], gain: 0.3}],
-    hits: [{kind: 'knock', at: ['rest', 0.07], gain: 0.75, size: 0.4}, {kind: 'click', at: ['run', 0.02], gain: 0.5}, {kind: 'whoosh', at: ['rest', 0.8], gain: 0.7}],
-    sprinkles: [{kind: 'ticks', from: ['run', 0], to: ['run', 1], perSecond: 7, gain: 0.35}],
+    layers: [
+      {kind: 'roll', from: ['run', 0, -0.8], to: ['rest', 0.1], gain: [0.35, 0.8]},
+      {kind: 'roll', from: ['rest', 0.03], to: ['rest', 0.95], gain: [0.75, 0.2]},        // 在碗里转圈，越转越慢
+      {kind: 'breeze', from: ['rest', 0.02], to: ['rest', 1, 0.8], gain: [0.12, 0.7], follow: 0.35},   // 慢慢听出来，那是里面的风
+      {kind: 'air', from: ['run', 0], to: ['rest', 1], gain: 0.3},
+    ],
+    hits: [{kind: 'knock', at: ['rest', 0.07], gain: 0.75, size: 0.4}, ...seams], sprinkles: [],
   },
   grade: {...studio, bloom: 0.09, contrast: 1.12, saturation: 1.06, vignette: 0.22, highlights: [1.03, 1, 0.94], shadows: [0.94, 0.99, 1.08]}, air: {haze: 0.0022, veil: 0, disc: 0, stars: 0},
   createPath: (timeline: Timeline) => ({cameraAt: follow(timeline, createRig(timeline, camera), marbleAt), lightAt: () => light, subjectAt: marbleAt}),

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""照片子的 sound 表合成一条环境与音效轨：48kHz 立体声，只用 Python 自带的库。大多是现算的，折纸撕纸用 paper/ 里的真录音，骨牌、书、门、石头的碰撞用 knocks/ 里的。
+"""照片子的 sound 表合成一条环境与音效轨：48kHz 立体声，只用 Python 自带的库。大多是现算的，折纸撕纸用 paper/ 里的真录音，骨牌、书、门、石头的碰撞，珠子滚过木头、风和玻璃用 knocks/ 里的。
 
   node --import ./tools/ts.mjs tools/plan.mjs                                  # 先算出 dist/cues.json
   python3 sound/make_sound.py dist/cues.json dist/sound.wav
@@ -86,6 +86,7 @@ moves = sorted((at(one['from']), one['kind']) for one in SOUND.get('spaces', [])
 used = {kind for _, kind in moves} | {hit.get('space', 'hall') for hit in SOUND['hits']}
 rooms = {kind: [silence(), silence()] for kind in SPACES if kind in used}
 rooms['hall'] = wet
+DRY = 0.35  # knocks/ 里的录音自带一点屋子的回声，再照样送一遍就重影，听着像鼓，只送这么多
 bed = [silence(), silence()] if moves else wet  # 底噪一直在响，先放在一起，再按时间分给各个空间
 here = None  # 正在排的这个短声自己写了 space
 
@@ -149,6 +150,8 @@ def growing(gain, a, b):
 
 
 for number, layer in enumerate(SOUND['layers']):
+    if layer['kind'] not in LAYERS:
+        continue
     level, color, resonance, send = LAYERS[layer['kind']]
     a, b, follow = at(layer['from']), at(layer['to']), layer.get('follow', 0)
     loud = growing(layer['gain'], a, b)
@@ -157,6 +160,51 @@ for number, layer in enumerate(SOUND['layers']):
         return pace(t) * follow if follow else 0.35
 
     noise_layer(a, b, lambda t: level(t, moving(t)) * loud(t) * window(a, b, t), lambda t: color(t, moving(t)), resonance, 11 + number * 10, send)
+TAPES, LAST = {}, {}
+
+
+def recorded(name):
+    if name not in TAPES:
+        path = next(Path(__file__).parent.glob(f'*/{name}.wav'))
+        with wave.open(str(path)) as source:
+            TAPES[name] = source.getframerate(), array('h', source.readframes(source.getnframes())), DRY if path.parent.name == 'knocks' else 1
+    return TAPES[name]
+
+
+def tape_layer(name, begin, end, gain, speed, skips, send):
+    """一条首尾相接的录音一直放下去。gain 和 speed 是时间的函数，skips 是左右声道各从第几秒放起，错开才开阔"""
+    rate, data, _ = recorded(name)
+    level, quick, size = controls(gain), controls(speed), len(data)
+    for side in (0, 1):
+        p, out, tail = skips[side] * rate % size, dry[side], bed[side]
+        for i in range(max(0, int(begin * RATE)), min(N, int(end * RATE))):
+            k = int(p)
+            v = (data[k] + (data[k + 1 if k + 1 < size else 0] - data[k]) * (p - k)) / 32768 * level[i]
+            out[i] += v
+            tail[i] += v * send
+            p = (p + quick[i] * rate / RATE) % size
+
+
+def roll(a, b, gain, follow):
+    """玻璃珠滚过木头：越响滚得越快，调子跟着高；每转一圈咕噜一下"""
+    loud, most, turned = growing(gain, a, b), max(gain) if isinstance(gain, list) else gain, [0.0]
+    speed = lambda t: 0.62 + 0.5 * (loud(t) / most) ** 0.5
+    for _ in range(N // 240 + 2):  # 每 5 毫秒记一次转到哪了
+        turned.append(turned[-1] + 0.005 * 8 * speed(len(turned) * 0.005))
+    spin = lambda t: 1 + 0.45 * math.sin(2 * math.pi * turned[min(len(turned) - 1, int(t * 200))])
+    tape_layer('roll-1', a, b, lambda t: 0.3 * loud(t) * spin(t) * window(a, b, t), speed, (0, 0.004), 0.05)
+
+
+def breeze(a, b, gain, follow):
+    """真录的风。follow 大于 0 时，镜头越快越响，调子也往上走一点"""
+    loud, push = growing(gain, a, b), lambda t: pace(t) * follow
+    tape_layer('breeze-1', a, b, lambda t: 0.4 * loud(t) * (1 - 0.6 * min(1, follow) + push(t)) * window(a, b, t), lambda t: 0.85 + 0.25 * push(t), (a, a + 3.3), 0.05)
+
+
+REAL = {'roll': roll, 'breeze': breeze}
+for layer in SOUND['layers']:
+    if layer['kind'] in REAL:
+        REAL[layer['kind']](at(layer['from']), at(layer['to']), layer['gain'], layer.get('follow', 0))
 for number, (start, kind) in enumerate([(-1.0, 'hall'), *moves] if moves else []):
     if kind != 'ear':  # 换地方那一刻，用 0.06 秒从上一路挪到这一路，听不出接缝
         end = [*moves, (TOTAL + 1, None)][number][0]
@@ -244,10 +292,6 @@ def paper(t, g):
         burst(t + rng.random() ** 1.6 * 0.6, rng.uniform(0.02, 0.07), rng.uniform(0.1, 0.4) * g, 0.8, attack=0.002, decay=50, send=0.12)
 
 
-TAPES, LAST = {}, {}
-DRY = 0.35  # knocks/ 里的录音自带一点屋子的回声，再照样送一遍就重影，听着像鼓，只送这么多
-
-
 def one_of(family):
     """同一样东西录了好几条，随便挑，只是不连着放同一条"""
     names = sorted(path.stem for path in Path(__file__).parent.glob(f'knocks/{family}-*.wav'))
@@ -258,11 +302,7 @@ def one_of(family):
 def tape(name, start, gain, speed=1.0, pan=0.5, send=0.08, skip=0.0, length=9.0, edge=0.004, born=HAND, fade=0.0):
     """放一段 paper/ 或 knocks/ 里的录音。speed 小于 1 又慢又低，skip 是从录音的第几秒起，edge 是两头各用多久淡入淡出。
     born 是录的时候那件东西多高（米），要它演更大的就放慢；fade 越大，越往后收得越快"""
-    if name not in TAPES:
-        path = next(Path(__file__).parent.glob(f'*/{name}.wav'))
-        with wave.open(str(path)) as source:
-            TAPES[name] = source.getframerate(), array('h', source.readframes(source.getnframes())), DRY if path.parent.name == 'knocks' else 1
-    rate, data, share = TAPES[name]
+    rate, data, share = recorded(name)
     speed *= (big * HAND / born) ** -0.2  # 大一张纸，翻得慢、声音低
     wet, send = room(start, send)
     send *= share
@@ -440,6 +480,7 @@ HITS = {
     'crease': crease,
     'pluck': lambda t, g, note=220.0: (tone(t, 1.5, note, 0.26 * g, attack=0.003, send=0.22, shape=6.5), tone(t, 0.3, note * 3.93, 0.07 * g, attack=0.001, send=0.2, shape=7), burst(t, 0.03, 0.1 * g, 0.5, attack=0.0005, decay=120, send=0.1)),
     'tine': lambda t, g, note=880.0: (tone(t, 2.4, note, 0.22 * g, attack=0.002, send=0.35, shape=5.5), tone(t, 0.45, note * 6.27, 0.05 * g, attack=0.001, send=0.3, shape=6), burst(t, 0.012, 0.05 * g, 0.6, attack=0.0005, decay=260, send=0.05)),  # 一头固定的钢片：八音盒、拇指琴
+    'glass': lambda t, g, note=622.0: tape('glass-1', t, 0.5 * g, note / 622, rng.uniform(0.3, 0.7), send=0.9, edge=0.012),  # 指甲轻轻弹一下酒杯
     'whoosh': lambda t, g: burst(t - 0.35, 1.3, 0.5 * g, 0.16, attack=0.4, decay=2.6),
     'tile': tile,
     'book': book,
@@ -583,12 +624,38 @@ for side in (0, 1):
 
 peak = max(max(abs(v) for v in channel) for channel in mixed) or 1.0
 CEILING = 10 ** (-3 / 20)  # 最高处停在 -3 分贝，给旁白和混音留余量
+ALONE = -18  # 没有旁白的片子整条多响，LUFS
 KNEE = 0.45  # 最响的一下用柔和的曲线收住，安静的地方才听得见
 scaled = array('h', bytes(4 * N))
 top = math.tanh(1.9 * KNEE)
+shape = lambda v: math.tanh(v * 1.9 / peak * KNEE) / top * CEILING
+
+
+def loudness():
+    """整条有多响，LUFS：先照耳朵的灵敏度滤一遍，再去掉安静的片段求平均"""
+    step, power = RATE // 10, [0.0] * (N // (RATE // 10))
+    for channel in mixed:
+        a1 = a2 = b1 = b2 = c1 = c2 = 0.0
+        for i in range(step * len(power)):
+            x = channel[i]
+            y = 1.53512485958697 * x + a1
+            a1, a2 = -2.69169618940638 * x + 1.69065929318241 * y + a2, 1.19839281085285 * x - 0.73248077421585 * y
+            z = y + b1
+            b1, b2 = -2 * y + 1.99004745483398 * z + b2, y - 0.99007225036621 * z
+            power[i // step] += z * z / step
+    blocks = [sum(power[k:k + 4]) / 4 for k in range(len(power) - 3)] or power or [0.0]
+    for floor in (1e-7, None):  # 先去掉几乎没声的，再去掉比平均低 10 分贝的
+        kept = [one for one in blocks if one > (floor or 0.1 * sum(blocks) / len(blocks))] or blocks
+        blocks = kept
+    return 10 * math.log10(sum(blocks) / len(blocks) + 1e-12) - 0.691
+
+
+if not SPEECH:  # 没有旁白要让，整条抬到平常看片的响度；冒尖的几下圆着收住
+    lift, knee = 10 ** ((ALONE - loudness()) / 20), CEILING * 0.5
+    shape = lambda v: v * lift if abs(v * lift) < knee else math.copysign(knee + (CEILING - knee) * math.tanh((abs(v * lift) - knee) / (CEILING - knee)), v)
 for i in range(N):
     for side in (0, 1):
-        scaled[i * 2 + side] = round(math.tanh(mixed[side][i] * 1.9 / peak * KNEE) / top * CEILING * 32767)
+        scaled[i * 2 + side] = round(shape(mixed[side][i]) * 32767)
 
 with wave.open(sys.argv[2], 'wb') as output:
     output.setnchannels(2)

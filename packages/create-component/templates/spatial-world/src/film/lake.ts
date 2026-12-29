@@ -99,9 +99,8 @@ export const lake: Scene<Lake> = {
   beats: [{id: 'arrive', seconds: 1.6, label: '丝带成了极光，下面是结冰的湖'}, {id: 'watch', seconds: 4.4, label: '停下来看，天黑透，星星出来'}],
   words: {note: '从这里开始'},
   sound: {
-    layers: [{kind: 'wind', from: ['arrive', 0], to: ['watch', 1], gain: 0.3}], hits: [{kind: 'chime', at: ['watch', 0.36], gain: 0.4}],
-    sprinkles: [{kind: 'sparkle', from: ['watch', 0.1], to: ['watch', 0.9], perSecond: 3, gain: 0.25}],
-    pads: [{from: ['arrive', 0], to: ['watch', 1], notes: [110, 164.8, 220, 277.2], gain: 0.6}], spaces: [{from: ['arrive', 0], kind: 'field'}],
+    layers: [{kind: 'breeze', from: ['arrive', 0, -0.4], to: ['watch', 0.42], gain: [0.6, 0.08]}, {kind: 'air', from: ['arrive', 0], to: ['watch', 1], gain: 0.25}],   // 风停下来，字出来的时候是静的
+    pads: [{from: ['arrive', 0], to: ['watch', 0.6], notes: [110, 164.8, 220], gain: 0.3}],
   },
   grade: {...studio, bloom: 0.45, bloomFrom: 0.9, contrast: 1.12, saturation: 1.02, vignette: 0.3, tone: 0}, air: {haze: 1 / 16000, veil: 0, disc: 0, stars: 0},
   createPath: timeline => { const rig = createRig(timeline, camera); return {cameraAt: t => ({...rig(t), up: [0, 1, 0], near: 0.3, far: 12000}), lightAt: lightAt(timeline), subjectAt: () => WHO, she: actingOf(timeline)}; },

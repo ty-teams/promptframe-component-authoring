@@ -1,4 +1,4 @@
-骨牌、书、门、石头、沙石的录音，都切自 Freesound 用户以 CC0 1.0（公有领域）发布的原件，可以随片子和工程自由分发。原件取自公开数据集 FSD50K（https://zenodo.org/record/4060432，数据集整体 CC BY 4.0）。切短、去掉太低太高的部分、同类调到一样响一样厚以后存成单声道，16 到 32 kHz。
+骨牌、书、门、石头、沙石、滚珠、风和酒杯的录音，都切自 Freesound 用户以 CC0 1.0（公有领域）发布的原件，可以随片子和工程自由分发。原件取自公开数据集 FSD50K（https://zenodo.org/record/4060432，数据集整体 CC BY 4.0）。切短、去掉太低太高的部分、同类调到一样响一样厚以后存成单声道，16 到 32 kHz。
 
 tile-1                          hit - wooden 05.wav         Anthousai        https://freesound.org/s/406277/
 tile-2                          hit - wooden 07.wav         Anthousai        https://freesound.org/s/406275/
@@ -23,5 +23,10 @@ rubble-1                        Forge - Adding coal shortest ldezem          htt
 sand-1                          Boots gravel wind           Vortichez        https://freesound.org/s/432686/
 sink-1                          Rabbit Thump on Soil        kessir           https://freesound.org/s/386007/
 sink-2                          CardboardBoxes_03.wav       JoeNovice        https://freesound.org/s/215473/
+roll-1（两条叠起来）            Small_GlassBottle_Roll_WoodFloor.wav  tcrocker68     https://freesound.org/s/235605/
+                                Coin Rolling 1              humanoide7000    https://freesound.org/s/329033/
+breeze-1（两条叠起来）          Calm Wind                   Equality_X12     https://freesound.org/s/350578/
+                                Wind_Arctic_Storm_Breeze-004.wav      erothebest     https://freesound.org/s/407010/
+glass-1                         Wine Glass Hit Eb5          spectral9        https://freesound.org/s/255662/
 
 CC0 1.0：https://creativecommons.org/publicdomain/zero/1.0/
