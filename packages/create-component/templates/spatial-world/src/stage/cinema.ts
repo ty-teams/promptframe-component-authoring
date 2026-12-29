@@ -163,10 +163,10 @@ export const cinema = <P extends Path>(settings: {
 
   const mergePass = stage({
     ...view, uScene: {value: null}, uCloud: {value: null}, uContact: {value: null}, uTexel: {value: new three.Vector2()},
-    uContactTexel: {value: new three.Vector2()}, uUse: {value: new three.Vector2()},
+    uContactTexel: {value: new three.Vector2()}, uUse: {value: new three.Vector2()}, uCrevice: {value: new three.Vector3(-1)},
   }, /* glsl */ `
     ${VIEW_GLSL}
-    uniform sampler2D uScene; uniform sampler2D uCloud; uniform sampler2D uContact; uniform vec2 uTexel; uniform vec2 uContactTexel; uniform vec2 uUse;
+    uniform sampler2D uScene; uniform sampler2D uCloud; uniform sampler2D uContact; uniform vec2 uTexel; uniform vec2 uContactTexel; uniform vec2 uUse; uniform vec3 uCrevice;
     float away(vec2 uv){ float z = texture2D(uDepth, uv).x; return uClip.x*uClip.y/mix(uClip.y, uClip.x, z); }
     void main(){
       vec3 color = max(texture2D(uScene, vUv).rgb, vec3(0.));   // 着色器算出的无效值在这里归零，不让虚焦和泛光摊开。取值写在前面、常量写在后面：软件渲染只在这个顺序下得到 0
@@ -184,7 +184,9 @@ export const cinema = <P extends Path>(settings: {
         vec3 dim = ${lamps ? 'color*sum.a' : 'min(color*sum.a + sum.rgb*color/(top + .02)*.45, color + sum.rgb*.05)'};
         // 快到镜头尽头的，或者远到深度只剩一格一格台阶的，都当背景不压暗。否则自己做的天空球上会浮出一圈圈暗纹
         float backdrop = max(smoothstep(.35, .5, here/uClip.y), smoothstep(16000., 24000., here/uClip.x));
-        color = mix(color, dim, uUse.x*(1. - smoothstep(.8, 2.5, top))*(1. - backdrop));${lamps ? `
+        float shaded = 1. - smoothstep(.8, 2.5, top);
+        if (uCrevice.x >= 0.) { dim = color*mix(uCrevice, vec3(1.), sum.a); shaded = 1. - smoothstep(8., 14., top); }   // 晒着的白纸是 3 到 5，都压；亮过 14 的是灯和火，不压
+        color = mix(color, dim, uUse.x*shaded*(1. - backdrop));${lamps ? `
         color += sum.rgb*(color/(top + .25))*uUse.x*(1. - backdrop);   // 映过来的光单独加：亮处的纸也要能染上旁边的颜色` : ''}
       }
       // 低分辨率的云用九点平均放大。这种抖动图案每 3x3 格正好均匀，所以九点要等权，颗粒才会完全抹平
@@ -486,6 +488,7 @@ export const cinema = <P extends Path>(settings: {
       mergePass.uniforms.uTexel!.value.set(1 / volumeTarget.width, 1 / volumeTarget.height);
       mergePass.uniforms.uContactTexel!.value.set(1 / contactTarget.width, 1 / contactTarget.height);
       mergePass.uniforms.uUse!.value.set(contact, foggy ? 1 : 0);
+      mergePass.uniforms.uCrevice!.value.set(...(GRADE.crevice ?? [-1, 0, 0]));   // 第一个数是负的就是没写
       draw(mergePass, merged);
       let picture = merged.texture;
 
