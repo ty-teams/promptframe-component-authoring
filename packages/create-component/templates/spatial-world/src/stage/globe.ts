@@ -8,7 +8,7 @@
  *   lightAt: t => ({...SPACE_LIGHT, sun: sunOver(10, -60)})                          // 太阳直射哪儿。背过去的那一面就是夜里
  *   // build 里
  *   const globe = createGlobe(stage, {lines: [{path: [[51.1, 1.3], [50.9, 1.7]], from: 1, to: 2}], dots: [{at: [51.5, -.1], when: 1}]});
- *   // update 里：t 是片子的第几秒；city 是城市亮起来几成，0 到 1；clouds 是云多厚
+ *   // update 里：t 是片子的第几秒；city 是城市亮起来几成，0 到 1；clouds 是云多厚；glow 让所有的线一齐亮一下，写 1 就很亮，留给全接通的那一刻
  *   globe.update(t, {city: 1, clouds: .7});                                          // globe.objects 放进 objects，天空照常用 createSky
  *
  * 半径是 100，球心在原点。北纬、东经为正。onGlobe(纬度, 经度, 离地多高) 换成世界里的位置，要在上面放别的东西就用它。
@@ -24,7 +24,7 @@
  *   线和灯在夜里那一面才亮。太阳放在镜头侧后方就没有夜，放到侧前方，一半白天一半夜，最好看。
  *   收尾退到球在画面里占七成，太阳刚好在边上露一线。
  * 说古代的事把 city 写 0：那时候没有电灯。不画国界，也别往上加；要圈一块地方，用点铺满它。
- * 地图用的是 Natural Earth（公有领域，不用署名），海岸线精到十几公里，画面横着至少要装下两千公里，再近就糊。大气画得比真的厚一倍，不然看不见。
+ * 地图用的是 Natural Earth（公有领域，不用署名），海岸线精到十几公里，贴近了自己补碎的边；画面横着至少要装下一千公里，再近就糊。大气画得比真的厚一倍，不然看不见。
  * 多花多少：1080p 整屏都是地球，几年前的游戏显卡每帧 4 毫秒；线几十条、点两千个以内不用算。
  */
 import type * as THREE from 'three';
@@ -119,7 +119,7 @@ export function createGlobe(stage: Stage, {lines = [], dots = []}: {lines?: Glob
   }) as [THREE.Texture, THREE.Texture];
   map.colorSpace = three.NoColorSpace;
   const clouds = bakeClouds(three, stage.seed);
-  const uniforms = {...air.uniforms, uGround: {value: ground}, uMap: {value: map}, uClouds: {value: clouds}, uNoise: {value: noise}, uLit: {value: 1}, uCover: {value: 0.7}, uNow: {value: 0}, uPixels: {value: new three.Vector2(1920, 1080)}};
+  const uniforms = {...air.uniforms, uGround: {value: ground}, uMap: {value: map}, uClouds: {value: clouds}, uNoise: {value: noise}, uLit: {value: 1}, uCover: {value: 0.7}, uNow: {value: 0}, uGlow: {value: 0}, uPixels: {value: new three.Vector2(1920, 1080)}};
   const surface = new three.ShaderMaterial({
     uniforms,
     vertexShader: 'varying vec3 vOn; varying vec3 vAt; void main(){ vOn = position; vec4 p = modelMatrix*vec4(position, 1.); vAt = p.xyz; gl_Position = projectionMatrix*viewMatrix*p; }',
@@ -134,8 +134,9 @@ export function createGlobe(stage: Stage, {lines = [], dots = []}: {lines?: Glob
         vec2 gx = vec2((n.z*dx.x - n.x*dx.z)/flat_/6.2831853, dx.y/side/3.14159265), gy = vec2((n.z*dy.x - n.x*dy.z)/flat_/6.2831853, dy.y/side/3.14159265);
         float foot = max(length(gx), length(gy)), close = smoothstep(.0009, .0002, foot);              // foot：一个像素盖住整圈的几分之几
         vec4 rough = grain(n*7., n), fine = mix(grain(n*31., n), grain(vec3(n.y - n.x*.6, n.z + n.y*.4, n.x)*17.3 + .37, n.yzx), .5);   // 两层错开，看不出一格一格重复
-        vec4 marks = textureGrad(uMap, uv, gx, gy);
-        float crisp = clamp(foot*4096.*.6, .10, .5), land = smoothstep(.5 - crisp, .5 + crisp, marks.r + (fine.b - .5)*.22*close);
+        vec4 marks = textureGrad(uMap, uv, gx, gy); float tight = smoothstep(.00012, .00003, foot);          // 贴得很近：地图不够细了，海岸和地面补上更碎的
+        vec4 tiny = tight > 0. ? grain(n*113. + .21, n) : vec4(.5);
+        float crisp = clamp(foot*4096.*.6, .10, .5), land = smoothstep(.5 - crisp, .5 + crisp, marks.r + (fine.b - .5)*.22*close + (tiny.r - .5)*.42*tight);
 
         // ---------- 云：远看用烘好的一张，近了补上细的
         vec2 drift = vec2(uTime*.00016, 0.);
@@ -145,10 +146,10 @@ export function createGlobe(stage: Stage, {lines = [], dots = []}: {lines?: Glob
         vec3 light = uSunColor*exp(-(BLUE + vec3(.02, .05, .035))*min(sunk, 60.)*.85)*max(mu, 0.);       // 贴着晨昏线，光穿过的空气厚，发红
 
         // ---------- 白天：陆地按图上的颜色压深，海是深蓝，太阳照着的那一小块反光
-        vec3 paint = textureGrad(uGround, uv, gx, gy).rgb; float gray = dot(paint, vec3(.3, .6, .1));
-        vec3 soil = max(mix(vec3(gray), paint, 1.22), 0.); soil = pow(soil, vec3(1.7))*vec3(.86, .94, .74)*mix(1., .74 + .52*fine.g, .25 + .75*close);
+        vec3 paint = textureGrad(uGround, uv, gx, gy).rgb; paint = mix(paint, textureLod(uGround, uv, 3.).rgb, .7*tight); float gray = dot(paint, vec3(.3, .6, .1));
+        vec3 soil = max(mix(vec3(gray), paint, 1.22), 0.); soil = pow(soil, vec3(1.7))*vec3(.86, .94, .74)*mix(1., .74 + .52*fine.g, .25 + .75*close)*(1. + (tiny.g - .5)*.55*tight);
         vec3 deep = vec3(.006, .026, .068)*(.55 + 2.2*gray*gray) + vec3(.004, .035, .045)*smoothstep(.02, .45, marks.r)*(1. - land);
-        vec3 towards = normalize(uSun + v); float shine = pow(max(dot(n, towards), 0.), 220.)*.34 + pow(max(dot(n, towards), 0.), 40.)*.03;
+        vec3 towards = normalize(uSun + v); float shine = pow(max(dot(n, towards), 0.), 70.)*.09 + pow(max(dot(n, towards), 0.), 14.)*.03;
         vec2 aside = vec2(dot(uSun, normalize(vec3(n.z, 0., -n.x)))/side, 0.)*.0016 + vec2(0., uSun.y - n.y*mu)*.0016;
         float under = smoothstep(.1, .85, textureGrad(uClouds, uv + drift + aside, gx, gy).r)*uCover, puffy = clamp((over - textureGrad(uClouds, uv + drift + aside*.7, gx, gy).r)*2.4, -.5, .8);
         vec3 lit = mix(deep, soil, land)*light*(1. - .62*under) + light*shine*(1. - land)*(1. - cloud);
@@ -224,12 +225,12 @@ export function createGlobe(stage: Stage, {lines = [], dots = []}: {lines?: Glob
         vec2 way = (there.xy/there.w - here.xy/here.w)*vec2(uPixels.x/uPixels.y, 1.); way /= max(length(way), 1e-6);
         gl_Position = here + vec4(vec2(-way.y*uPixels.y/uPixels.x, way.x)*aInfo.x*aInfo.w*3./1080.*here.w, 0., 0.);
       }`,
-    fragmentShader: /* glsl */ `uniform float uNow; varying vec4 vInfo; varying vec3 vTint;
+    fragmentShader: /* glsl */ `uniform float uNow; uniform float uGlow; varying vec4 vInfo; varying vec3 vTint;
       void main(){
         float age = uNow - vInfo.y; if (age < 0.) discard;
         float x = abs(vInfo.x)*3., core = exp(-x*x*2.2), soft = exp(-x*1.5)*.16*(1. - x/3.), fresh = exp(-age*2.2), head = exp(-age*16.);
         float word = pow(max(sin(vInfo.z*.42 - uNow*5.), 0.), 22.)*step(.5, age);                          // 沿着线跑的一小截光
-        gl_FragColor = vec4(vTint*((core + soft)*(.30 + .9*fresh + .7*word) + core*head*3.), 1.);
+        gl_FragColor = vec4(vTint*((core + soft)*(.30 + .9*fresh + .7*word + uGlow) + core*head*3.), 1.);
       }`}));
   cords.geometry.setAttribute('position', new three.Float32BufferAttribute(spots, 3)); cords.geometry.setAttribute('aNext', new three.Float32BufferAttribute(next, 3)); cords.geometry.setAttribute('aInfo', new three.Float32BufferAttribute(info, 4)); cords.geometry.setAttribute('aTint', new three.Float32BufferAttribute(tint, 3));
   cords.geometry.setIndex(faces);
@@ -251,7 +252,7 @@ export function createGlobe(stage: Stage, {lines = [], dots = []}: {lines?: Glob
   ball.onBeforeRender = renderer => { const target = renderer.getRenderTarget(); if (target) uniforms.uPixels.value.set(target.width, target.height); else uniforms.uPixels.value.copy(renderer.getDrawingBufferSize(size)); };
   return {
     ball, objects: [ball, shell, ...(lines.length ? [cords] : []), ...(dots.length ? [lamps] : [])],
-    update(t: number, {city = 1, clouds: cover = 0.7}: {city?: number; clouds?: number} = {}) { uniforms.uNow.value = t; uniforms.uLit.value = city; uniforms.uCover.value = cover; },
+    update(t: number, {city = 1, clouds: cover = 0.7, glow = 0}: {city?: number; clouds?: number; glow?: number} = {}) { uniforms.uNow.value = t; uniforms.uGlow.value = glow; uniforms.uLit.value = city; uniforms.uCover.value = cover; },
     dispose() { for (const one of [ball, shell, cords, lamps]) { one.geometry.dispose(); (one.material as THREE.Material).dispose(); } for (const one of [ground, map, clouds]) one.dispose(); },
   };
 }
