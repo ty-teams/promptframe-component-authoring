@@ -20,6 +20,7 @@ export function setPageFrame(frame: {width: number; height: number}) { size = fr
 export function createPage(three: typeof THREE, {behind = false} = {}) {
   const {width: WIDTH, height: HEIGHT} = size;
   const group = new three.Group();
+  group.userData.page = true;   // 换画面时拍的那张照片里不要字
   const camera = new three.PerspectiveCamera();
   const owned: {dispose(): void}[] = [];
   let order = behind ? -100 : 100;

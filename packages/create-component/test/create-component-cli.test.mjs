@@ -153,7 +153,7 @@ test('spatial entries use role-specific templates in standalone and multi-entry 
     const calls = [...readme.matchAll(/\b(create[A-Z]\w+)\((?:(?:stage|three)[^{}()]*\{([^{}]*))?/g)];
     assert.ok(new Set(calls.map(([, name]) => name)).size >= 10);
     for (const [, name, options = ''] of calls) {
-      const source = stage.find(text => text.includes(`export function ${name}(`));
+      const source = stage.find(text => new RegExp(`export function ${name}[(<]`).test(text));
       assert.ok(source, `README.md uses ${name}, which src/stage does not export`);
       for (const [, option] of options.matchAll(/(?:^|,)\s*([a-z]\w*)\s*(?=[:,]|$)/gi)) assert.match(source, new RegExp(`\\b${option}\\??:`), `README.md: ${name} has no ${option}`);
     }

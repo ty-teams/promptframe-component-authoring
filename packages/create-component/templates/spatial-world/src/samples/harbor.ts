@@ -230,7 +230,7 @@ function createBoat(stage: Stage) {
   const declare = 'uniform vec3 uLamp; uniform vec3 uFrom;';
   const body = createSolids(stage, {
     geometry: kit.done(), color: [1, 1, 1], uniforms: lamp, declare,
-    surface: `if (vTint.a < 2.) { vec4 g = ownNoise(.7), s = ownNoise(3.1); albedo *= .72 + .5*g.g; albedo = mix(albedo, vec3(.16, .06, .025), smoothstep(.62, .85, g.r*.5 + s.g*.5)*.55*step(fract(vTint.a), .6)); rough = clamp(rough + (s.b - .5)*.3, .1, 1.); } ${lampLit}`,
+    surface: `if (vTint.a < 2.) { vec4 g = ownNoise(.7), s = ownNoise(3.1); albedo *= .72 + .5*g.g; albedo = mix(albedo, vec3(.16, .06, .025), smoothstep(.62, .85, g.r*.5 + s.g*.5)*.55*step(fract(vTint.a), .61)); rough = clamp(rough + (s.b - .5)*.3, .1, 1.); } ${lampLit}`,
   });
   const arm = createSolids(stage, {geometry: new three.CapsuleGeometry(0.06, 0.5, 6, 12).translate(0, -0.27, 0), count: 2, color: coat, roughness: 0.5, uniforms: lamp, declare, surface: lampLit});
   body.commit();

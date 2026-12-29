@@ -173,7 +173,7 @@ const lacquer: Build = (stage, random) => {
   const [LINE, COUNT] = [1500, 2400]; // 前面排成线，后面散着当远处的灯
   const beads = createSolids(stage, {
     geometry: new three.SphereGeometry(1, 16, 12), count: COUNT, color: [1, 0.6, 0.2], roughness: 0.3, pick: i => [i / LINE, (i * 0.618) % 1, 0, 0],
-    surface: 'float wave = pow(.5 + .5*sin(vPick.x*46. - uTime*4.), 6.); glow = vPick.x < 1. ? vec3(1., .5, .13)*(.35 + 5.*wave) : vec3(1., .42, .12)*(.3 + 2.*vPick.y*vPick.y);',
+    surface: 'float wave = pow(.5 + .5*sin(vPick.x*46. - uTime*4.), 6.); glow = vPick.x < .9997 ? vec3(1., .5, .13)*(.35 + 5.*wave) : vec3(1., .42, .12)*(.3 + 2.*vPick.y*vPick.y);',
   });
   for (let i = LINE; i < COUNT; i += 1) {
     const wide = 0.002 + 0.004 * random();

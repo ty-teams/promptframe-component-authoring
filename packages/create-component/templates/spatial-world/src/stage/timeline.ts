@@ -1,13 +1,16 @@
 /**
  * 把 story.ts 里的节拍和旁白换算成「第几秒」，再按片子的需要选镜头的走法：
  *   createRig    一组机位连成一条不断的线
- *   createShots  一张镜头表，到点硬切
+ *   createShots  一张镜头表，到点就换；怎么换写一个词，见 enter.ts
  *   也可以都不用，自己写 cameraAt(t)
  *
  * 只有一条规矩：全部是时间的纯函数，不保存上一帧的状态。
  * 渲染会从任意一帧开始，也会把一部片拆成几段同时渲染，存了状态就会对不上。
  */
-import {add, clamp01, curve, curve3, mix, mix3, scale, type V3} from './maths';
+import {sidesOf} from './enter';
+import {frameOf} from './frame';
+import {axes, dot, less, matchTo, zoom, type Sides, type Spot} from './joins';
+import {add, clamp01, curve, curve3, ease, mix, mix3, scale, type V3} from './maths';
 import type {CameraKey, CameraPose, Framing, Light, LightKey, Path, Shot, Story, When, World} from './types';
 
 export type Timeline = ReturnType<typeof createTimeline>;
@@ -85,16 +88,69 @@ export function tilted(eye: V3, look: V3, degrees: number): V3 {
   return [-z * side, Math.cos(a), x * side];
 }
 
-/** 硬切镜头：到点就换，中间没有过渡。帧号先取整，切点才不会差一帧 */
-export function createShots(timeline: Timeline, shots: Shot[], fps = 30) {
+const spotOf = (size: number | Spot, at: V3): Spot => typeof size === 'number' ? {at, size} : size;
+/** 主体伸出画面时，往里挪到放得下的地方，太大就收一点：接过来的那样东西才是完整的 */
+function fitted(pose: Framing, {at, size}: Spot, aspect: number): Spot {
+  const {ahead, right, above} = axes(pose), offset = less(at, pose.eye), half = dot(offset, ahead) / zoom(pose.fov);
+  const big = Math.min(size, 0.8 * half * Math.min(1, aspect)), room = (long: number) => Math.max(0, 0.9 * half * long - big);
+  const [x, y] = [[right, aspect], [above, 1]].map(([side, long]) => {
+    const far = dot(offset, side as V3), most = room(long as number);
+    return scale(side as V3, Math.min(most, Math.max(-most, far)) - far);
+  });
+  return {at: add(at, add(x!, y!)), size: big};
+}
+/** 这一刻是镜头表的哪一行：行里自己加的东西（哪个场景、哪句字幕）都在，再加走到几成 u、进来几秒 age、还剩几秒 left */
+export type ShotNow<S> = S & {shot: number; u: number; age: number; left: number};
+export type Shots<S extends Shot = Shot> = ((t: number, seenFrom?: number) => CameraPose) & {at(t: number): ShotNow<S>};
+/**
+ * 镜头表：到点就换。换的时候怎么接，行里写一个词 enter，不写就是硬切，有哪些词看 enter.ts。
+ * 帧号先取整，切点才不会差一帧。一行里可以放自己的东西，用 shots.at(t) 取回来，场景、光、字幕照它换。
+ */
+export function createShots<S extends Shot>(timeline: Timeline, shots: S[], fps = 30): Shots<S> {
   const at = keyTimes(timeline, shots, '镜头表').map(time => Math.round(time * fps) / fps);
-  return (t: number): CameraPose => {
+  const long = (i: number) => (at[i + 1] ?? timeline.total) - at[i]!;
+  const rowAt = (t: number) => {
     let shot = 0;
     while (shot < shots.length - 1 && t + 1e-4 >= at[shot + 1]!) shot += 1;
-    const {from, to = from, up = [0, 1, 0]} = shots[shot]!;
-    const u = clamp01((t - at[shot]!) / ((at[shot + 1] ?? timeline.total) - at[shot]!));
-    return {eye: mix3(from.eye, to.eye, u), look: mix3(from.look, to.look, u), fov: mix(from.fov, to.fov, u), up, shot};
+    return shot;
   };
+  const frames = shots.map(({from, to}) => ({from, to: to ?? from})), {width, height} = frameOf(timeline.story);
+  const raw = (shot: number, t: number): CameraPose => {
+    const {from, to} = frames[shot]!, {up = [0, 1, 0], soft = 0} = shots[shot]!;
+    const even = clamp01((t - at[shot]!) / long(shot)), u = soft ? mix(even, ease(0, 1, even), soft) : even;
+    const pose: CameraPose = {eye: mix3(from.eye, to.eye, u), look: mix3(from.look, to.look, u), fov: mix(from.fov, to.fov, u), up, shot};
+    if (from.roll || to.roll) pose.up = tilted(pose.eye, pose.look, mix(from.roll ?? 0, to.roll ?? 0, u));
+    if (from.near) pose.near = from.near;
+    if (from.far) pose.far = from.far;
+    const {enter} = shots[shot]!;
+    if (enter && shot) pose.enter = typeof enter === 'string' ? enter : enter.by;
+    return pose;
+  };
+  const sides = shots.map(({enter}, i): Sides | undefined => {
+    if (!enter || !i) return undefined;
+    const was = raw(i - 1, at[i]!);
+    if (typeof enter === 'object' && enter.by === 'match') {
+      // 先对上位置和大小，再走到原来写的机位
+      const {from, to} = shots[i]!, [x, y, z] = less(from.look, from.eye);
+      const view = {yaw: (Math.atan2(x, -z) * 180) / Math.PI, pitch: (Math.atan2(y, Math.hypot(x, z)) * 180) / Math.PI, fov: from.fov};
+      frames[i] = {from: {...from, ...matchTo(was, fitted(was, spotOf(enter.was, was.look), width / height), spotOf(enter.now, from.look), view)}, to: to ?? from};
+      return undefined;
+    }
+    // 一个镜头两头都要接时，各占一半
+    const room = (row: number, busy: unknown) => long(row) * (busy ? 0.5 : 0.85);
+    return sidesOf(enter, at[i]!, was, raw(i, at[i]!), [room(i - 1, i > 1 && shots[i - 1]!.enter), room(i, shots[i + 1]?.enter)]);
+  });
+  const camera = (t: number, seenFrom = t) => {
+    const seen = rowAt(seenFrom), shot = sides[seen] ? seen : rowAt(t);
+    const pose = sides[shot]?.after(raw(shot, t), t - at[shot]!) ?? raw(shot, t);
+    return sides[shot + 1]?.before(pose, t - at[shot + 1]!) ?? pose;
+  };
+  return Object.assign(camera, {
+    at(t: number) {
+      const shot = rowAt(t), age = Math.max(0, t - at[shot]!);
+      return {...shots[shot]!, shot, u: clamp01(age / long(shot)), age, left: Math.max(0, long(shot) - age)};
+    },
+  });
 }
 
 /** 天光：几个时刻之间平滑过渡。azimuth 是主光从正前方（-z）往右偏多少度，整片不变，方向感才稳 */

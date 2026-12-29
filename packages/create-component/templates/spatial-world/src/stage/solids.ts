@@ -297,7 +297,7 @@ export function createMatter({three, air, noise, slope}: Stage, input: Matter & 
       vec3 albedo = uColor, glow = vec3(0.);
       float rough = uRough, metal = uMetal;
       #ifdef USE_TINT
-      albedo = vTint.rgb; rough = fract(vTint.a); metal = step(1., vTint.a)*step(vTint.a, 2.); glow = albedo*step(2., vTint.a);
+      { int kind = int(vTint.a + .01); albedo = vTint.rgb; rough = max(vTint.a - float(kind), 0.); metal = kind == 1 ? 1. : 0.; glow = kind > 1 ? albedo : vec3(0.); }
       #endif
       #ifdef USE_THROUGH
       vec3 through = uThrough; float deep = uDeep;

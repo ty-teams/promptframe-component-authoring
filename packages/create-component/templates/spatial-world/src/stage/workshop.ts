@@ -1,5 +1,5 @@
 /**
- * 拼道具：机器、家具、仪表、工具，几行拼一件。每一块带自己的颜色和材质，并成一件一次画完；灯、影子、反射照常。
+ * 拼东西：屋子、墙、窗、家具、机器、仪表，一块一行。每一块带自己的颜色和材质，并成一件一次画完；灯、影子、反射照常。
  *
  *   const shop = createWorkshop(stage, {size: 3});                    // 整台东西大约多大。花纹、磨损、倒角、铆钉的大小都跟着它
  *   const green = skins.paint(hex('#2f4a3c'));
@@ -10,6 +10,13 @@
  *   shop.loft([{at: [0, 0, 0], wide: .4, tall: .3}, {at: [1, 0, 0], wide: .1, tall: .1}], green);   // 放样：几个截面连成壳
  *   shop.plate(outline, .06, skins.iron(), {holes: [circle(.1)]});    // 一块板按轮廓切出来：支架、齿轮、连杆。轮廓画在 xy 上，厚度朝 z
  *   const body = shop.build();                                        // 到这里是一件；接着拼的是下一件
+ *
+ * 搭屋子也是它，一张会议桌和八把椅子这么写：
+ *   shop.box([2.4, .1, 3.6], skins.wood(), {at: [0, .8, 0]});  …  shop.build();         // 地板、墙、桌子不动，拼成一件
+ *   shop.box([.5, .06, .46], skins.wood(), {at: [0, .47, 0]});  …                       // 椅子只拼一把
+ *   const chairs = shop.build({count: 8}); seats.forEach(([at, turn], i) => chairs.place(i, at, [1, 1, 1], [0, turn, 0])); chairs.commit();
+ *
+ * 桌上的杯子、纸另拼一件，size 照它们自己写小；和屋子拼在一起，花纹和油泥是照屋子那么大算的，会糊在上面。
  *
  * 会动的分开拼，build 还的就是 createSolids 那一组，照样 place、commit。转轴放在原点上拼，摆的时候才好转：
  *   shop.turned(…); const wheel = shop.build();
@@ -25,18 +32,18 @@
  *
  * 摆放：at 挪到哪；up 让零件的上方（车件的转轴）朝哪，横过来的圆筒写 [1, 0, 0]；turn 是绕三个轴转多少。
  * 一组零件一起挪、一起放大、左右各来一份，用 within({at, up, turn, size}, () => {…})，里面拿到的面和圈在里面用。
- * 材质 skins 里有漆、铸铁、钢、黄铜、紫铜、木头和不带花纹的 plain，都能改：{...skins.iron(), rough: .3}。
+ * 材质 skins 里有漆、铸铁、钢、黄铜、紫铜、木头、混凝土、布和不带花纹的 plain，都能改：{...skins.iron(), rough: .3}。
  * 任何 Three 几何体也能并进来：shop.add(geometry, skin, {at})，只是没有棱角磨损。整件还要加花纹，build 里照 createSolids 写 surface。
  */
 import type * as THREE from 'three';
 import {mix, seededRandom, type V3} from './maths';
 import {createSolids, type Matter} from './solids';
 import {cross, dot, unit} from './sculpt';
-import {wood} from './surfaces';
+import {wood, woven} from './surfaces';
 import type {Stage} from './types';
 
 type P2 = [number, number];
-const PLAIN = 0, CAST = 1, CUT = 2, COAT = 3, WOOD = 4;
+const PLAIN = 0, CAST = 1, CUT = 2, COAT = 3, WOOD = 4, POURED = 5, CLOTH = 6;
 /** 一块料：颜色、多粗糙、是不是金属，表面怎么做出来的 */
 export type Skin = {color: V3; rough: number; metal?: boolean; kind: number; /** 同一种料每块深浅也差一点，不写就随机 */ tone?: number};
 export const skins = {
@@ -50,7 +57,11 @@ export const skins = {
   copper: (color: V3 = [0.66, 0.27, 0.14]): Skin => ({color, rough: 0.3, metal: true, kind: CUT}),
   /** 木头，纹路顺着最长的那边 */
   wood: (color: V3 = [0.2, 0.095, 0.04]): Skin => ({color, rough: 0.55, kind: WOOD}),
-  /** 不带花纹：橡胶、表盘、布 */
+  /** 混凝土，一条条模板印子顺着最长的那边，有板缝、气孔、往下淌的水渍 */
+  concrete: (color: V3 = [0.23, 0.22, 0.2]): Skin => ({color, rough: 0.9, kind: POURED}),
+  /** 布：窗帘、椅面、桌布、帐篷 */
+  cloth: (color: V3 = [0.16, 0.05, 0.04]): Skin => ({color, rough: 0.95, kind: CLOTH}),
+  /** 不带花纹：橡胶、表盘、白墙 */
   plain: (color: V3, rough = 0.7): Skin => ({color, rough, kind: PLAIN}),
 };
 
@@ -406,11 +417,10 @@ export function createWorkshop(stage: Stage, {size = 1}: {size?: number} = {}) {
           return put3(one.inward(d), z, [one.n[0] * slope, one.n[1] * slope, flat], Math.max(edge, Math.abs(flat) < 1 ? one.edge : 0));
         })));
       }
-      const inner = [box!, ...holes].map(spots => spots.slice(1).map(one => one.inward(bevel + worn)));
-      const loops = inner.map(points => points.map(p => new three.Vector2(...p)));
+      const loops = [box!, ...holes].map(spots => spots.slice(1).map(one => new three.Vector2(...one.inward(bevel + worn))));
       const cut = three.ShapeUtils.triangulateShape(loops[0]!, loops.slice(1));
       for (const side of [1, -1]) {
-        const ids = inner.flat().map(p => put3(p, (thick / 2) * side, [0, 0, side], 0));
+        const ids = loops.flat().map(p => put3([p.x, p.y], (thick / 2) * side, [0, 0, side], 0));   // 上一行会去掉首尾重复的点，要照 loops 排号
         for (const [a, b, c] of cut) join(ids[a!]!, ids[b!]!, ids[c!]!);
       }
     },
@@ -489,6 +499,7 @@ export function createWorkshop(stage: Stage, {size = 1}: {size?: number} = {}) {
       for (const [name, data, wide] of [['position', position, 3], ['normal', normal, 3], ['aTint', tint, 4], ['aSkin', skinned, 4], ['aGrain', grain, 3]] as const) geometry.setAttribute(name, new three.Float32BufferAttribute(data, wide));
       geometry.setIndex(faces);
       const crowd = crowding(three, position, faces);
+      const kinds = new Set(skinned.filter((_, i) => i % 4 === 0));
       [position, normal, tint, skinned, grain, faces] = [[], [], [], [], [], []];
       const solids = createSolids(stage, {
         geometry, color: [1, 1, 1], ...more,
@@ -496,7 +507,7 @@ export function createWorkshop(stage: Stage, {size = 1}: {size?: number} = {}) {
         declare: `uniform highp sampler3D uCrowd; uniform vec3 uCrowdLow; uniform vec3 uCrowdSpan; uniform vec3 uAge;
           float crowd(vec3 p){ return texture(uCrowd, (p - uCrowdLow)/uCrowdSpan).r; }
           ${declare}`,
-        surface: aged(size, crowd.reach) + surface,
+        surface: aged(size, crowd.reach, kinds) + surface,
       });
       return {...solids, dispose() { solids.dispose(); crowd.map.dispose(); }};
     },
@@ -572,7 +583,7 @@ function crowding(three: typeof THREE, position: number[], faces: number[]) {
 }
 
 /** 每一块按自己的料上花纹，再一起变旧。vSkin：料、离棱角多近（负的是积了多少脏）、刀纹走到哪、这一块自己的深浅 */
-const aged = (size: number, reach: number) => {
+const aged = (size: number, reach: number, kinds: Set<number>) => {
   const f = (x: number) => x.toFixed(5);
   const s = 1 / size;
   return /* glsl */ `{
@@ -592,6 +603,24 @@ const aged = (size: number, reach: number) => {
       rough += .4*(line.g - .5) + .3*(mass.g - .45) + .15*(grit.b - .5);
       n = bumped(n, q, ${f(0.0005 * size)}*vUnit, vec3(0., 0., 1.));
     } else if (kind == ${WOOD}) ${wood({scale: 2.2 * s}).surface.replace(/vOwn\.xyz/g, 'vGrain').replace(/vOwnN\.xyz/g, 'cross(dFdx(vGrain), dFdy(vGrain))')}
+${kinds.has(CLOTH) ? `    else if (kind == ${CLOTH}) { ${woven({scale: 12 * s}).surface}
+      float thin = 1. - max(dot(n, normalize(cameraPosition - vWorld)), 0.);
+      albedo *= .8 + .9*thin*thin;                                                        // 绒毛在边上发亮
+    }` : ''}
+${kinds.has(POURED) ? `    else if (kind == ${POURED}) {
+      vec3 face = abs(normalize(cross(dFdx(vGrain), dFdy(vGrain))));
+      vec2 q = vec2(vGrain.x, face.y > face.z ? vGrain.z : vGrain.y)*${f(s)};             // 顺着模板、横过模板
+      float across = fract(q.y*26.), board = dice(vec2(floor(q.y*26.), own*91.)).x;
+      vec4 line = noiseOn(vec3(q.x*2.2, q.y*60., board*9.), vec3(0., 0., 1.));
+      float joint = (1. - smoothstep(.0, .06, min(across, 1. - across)))*fadeDetail(q*26.)*(.4 + 1.2*grit.g);
+      vec3 p = vOwn*${f(150 * s)};
+      float hole = smoothstep(.68, .76, noiseOn(p, m).g)*smoothstep(.4, .65, grit.a)*fadeDetail(p*3.);
+      float wet = noiseOn(vec3(vOwn.x, vOwn.y*.05, vOwn.z)*${f(5 * s)}, m).g*step(abs(m.y), .6);
+      albedo *= (.62 + .7*mass.r)*(.86 + .26*board)*(.86 + .28*line.b)*(1. - .4*joint)*(1. - .55*hole);
+      albedo *= mix(vec3(1.), vec3(.5, .47, .42), smoothstep(.5, .72, wet)*smoothstep(.3, .6, mass.g));   // 水渍
+      albedo = mix(albedo, uColor*vTint.rgb*1.25, .5*smoothstep(.35, .9, edge*(.5 + grit.g)));             // 棱角磕白了
+      n = ownBump(ownBump(n, ${f(6 * s)}, ${f(0.0022 * size)}), ${f(24 * s)}, ${f(0.0009 * size)}*(1. + 2.*hole));
+    }` : ''}
 
     if (kind == ${COAT}) {
       albedo *= .8 + .4*mass.r;
@@ -605,7 +634,7 @@ const aged = (size: number, reach: number) => {
       albedo = mix(albedo, vec3(.13, .048, .028), under*.85);
       albedo = mix(albedo, mix(vec3(.3, .28, .26), vec3(.09, .036, .016), rust), bare);
       metal = bare*(1. - .85*rust); rough = mix(rough, mix(.6, .4 + .4*rust, bare), under);
-    } else if (kind != ${PLAIN}) {
+    } else if (kind != ${PLAIN} && kind < ${POURED}) {
       float shiny = uAge.x*2.*smoothstep(.3, .9, edge*.85 + (grit.g + mass.b - 1.)*.6);   // 棱角摸得多，磨得发亮
       albedo *= 1. + (kind == ${CAST} ? 1.8 : .3)*shiny; rough = mix(rough, max(rough - .18, .2), min(shiny, 1.));
     }

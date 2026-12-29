@@ -413,7 +413,8 @@ export const cinema = <P extends Path>(settings: {
       const lens = camera as THREE.PerspectiveCamera;
       const t = clock.worldFrame / clock.fps;
       const path = pathFor(world, clock.props.beats);
-      const GRADE = gradeAt(t, path);
+      const now = path.cameraAt(t), graded = gradeAt(t, path);
+      const GRADE = now.over ? {...graded, exposure: graded.exposure * now.over} : graded; // 镜头表里写了撞过来
       const light = path.lightAt?.(t) ?? PLAIN_LIGHT;
       air.update(light, t);
       const draw = (material: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget) => {
@@ -474,7 +475,6 @@ export const cinema = <P extends Path>(settings: {
 
       // 3 透镜和运动模糊
       resize(lensed, width, height);
-      const now = path.cameraAt(t);
       const shutter = (now.whip ? mix(GRADE.shutter, Math.max(GRADE.shutter, 1), now.whip) : GRADE.shutter) / clock.fps; // 甩得越猛快门开得越大，前后两帧的糊首尾相接
       const earlier = path.cameraAt(Math.max(0, t - shutter), t);
       const pose = earlier.shot === now.shot ? earlier : now; // 刚切过来的一帧，上一瞬间是别的镜头，不能拿来糊

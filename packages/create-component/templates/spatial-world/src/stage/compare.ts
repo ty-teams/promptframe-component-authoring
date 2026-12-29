@@ -19,6 +19,7 @@
  */
 import type * as THREE from 'three';
 import {createAir} from './air';
+import {createPainter, joined, type Painter} from './changes';
 import {FRONT_LAYER, FRONT_NAME} from './cinema';
 import {add} from './maths';
 import {createText, type Text} from './text';
@@ -26,7 +27,7 @@ import {pathFor} from './timeline';
 import type {CameraPose, Look, Path, World} from './types';
 
 type Change<P extends Path> = (path: P) => Partial<P>;
-type Room = {world: World; group: THREE.Group; air: ReturnType<typeof createAir>; built: ReturnType<World['build']>};
+type Room = {world: World; group: THREE.Group; air: ReturnType<typeof createAir>; built: ReturnType<World['build']>; painter: Painter};
 const NAME = 'compare';
 
 /** 在原来的机位上动一点：绕着看的那一点往右转几度、眼睛抬高多少、凑近几倍、换个视角。时间照走，运镜还是原来的 */
@@ -48,7 +49,6 @@ export function compare<P extends Path>(film: World<P>, versions: Record<string,
   const look: Look<Path> = () => (host, initial) => {
     const {three, root} = host;
     const looks = new Map<World, ReturnType<ReturnType<Look<Path>>>>();
-    const camera = new three.PerspectiveCamera();
     const scene = new three.Group(), flat = new three.OrthographicCamera(0, 1, 0, -1, -1, 1);
     const cell = new three.WebGLRenderTarget(2, 2, {depthBuffer: false}), color = new three.WebGLRenderTarget(2, 2, {type: three.HalfFloatType, samples: 4, depthTexture: new three.DepthTexture(2, 2)});
     const paste = new three.ShaderMaterial({
@@ -87,29 +87,17 @@ export function compare<P extends Path>(film: World<P>, versions: Record<string,
         paste.uniforms.uFill!.value = 1;
         stamp(quad, 0, 0, width, height);
         for (const [row, later] of rows.entries()) for (const [i, {name, world}] of all.entries()) {
-          const path = pathFor(world, clock.props.beats), room = rooms.get(world)!, {air, built} = room;
-          const t = Math.min(clock.worldFrame / clock.fps + later, path.timeline.total - 1 / clock.fps), pose = path.cameraAt(t), light = path.lightAt?.(t);
+          const path = pathFor(world, clock.props.beats), room = rooms.get(world)!;
+          const t = Math.min(clock.worldFrame / clock.fps + later, path.timeline.total - 1 / clock.fps);
           color.setSize(w, h);
           cell.setSize(w, h);
-          Object.assign(camera, {fov: pose.fov, near: pose.near ?? 0.05, far: pose.far ?? 2600, aspect: w / h});
-          camera.position.set(...pose.eye);
-          camera.up.set(...pose.up);
-          camera.lookAt(...pose.look);
-          camera.updateProjectionMatrix();
-          camera.updateMatrixWorld(true);
-          if (light) air.update(light, t);
-          air.lamps?.set(path.lampsAt?.(t) ?? []);
-          built.update(path, t, h);
-          air.follow(camera.position);
-          built.resize?.(w, h);
           group.children.forEach(one => { one.visible = one === room.group; });
           group.visible = true;
+          const {camera} = room.painter.paint(path, t, renderer, color);
           renderer.autoClear = true;
-          renderer.setRenderTarget(color);
-          renderer.render(group as THREE.Group, camera);
           renderer.setRenderTarget(cell);
           renderer.clear();
-          if (!looks.has(world)) looks.set(world, world.look(world)({...host, root: room.group}, initial));
+          if (!looks.has(world)) looks.set(world, joined(world)({...host, root: room.group}, initial));
           looks.get(world)!.render({renderer, color: color.texture, depth: color.depthTexture ?? undefined, target: cell, camera, width: w, height: h, clock: {...clock, worldFrame: t * clock.fps, seconds: t}});
           group.visible = false;
 
@@ -137,7 +125,7 @@ export function compare<P extends Path>(film: World<P>, versions: Record<string,
 
   return {
     story: {...film.story, title: `${film.story.title}（并排比较）`}, pictures: union('pictures'), clips: union('clips'), models: union('models'), look,
-    createPath: timeline => ({timeline, cameraAt: pathFor(all[0]!.world, timeline.seconds).cameraAt}),
+    createPath: timeline => ({timeline, cameraAt: t => ({...pathFor(all[0]!.world, timeline.seconds).cameraAt(t), join: undefined})}),   // 换画面在各格里自己合成
     build(stage) {
       const {three} = stage, group = new three.Group(), rooms = new Map<World, Room>();
       group.name = NAME;
@@ -154,7 +142,8 @@ export function compare<P extends Path>(film: World<P>, versions: Record<string,
           front.traverse(object => object.layers.set(FRONT_LAYER));
           own.add(...built.objects, front, ...(air.lamps ? [air.lamps.mesh] : []));
           group.add(own);
-          room = {world, group: own, air, built};
+          room = {world, group: own, air, built, painter: createPainter(three, {root: own, air, built})};
+          front.userData.painter = room.painter;
         }
         rooms.set(world, room);
       }

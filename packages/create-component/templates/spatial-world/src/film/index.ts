@@ -8,6 +8,7 @@ import {createShadow, createSolids} from '../stage/solids';
 import {createText} from '../stage/text';
 import {createDaylight, createRig, follow} from '../stage/timeline';
 import type {Light, Path, World} from '../stage/types';
+import {createWorkshop, skins} from '../stage/workshop';
 import {air, camera, HERO, light, story, SUN_AZIMUTH} from './story';
 
 /** 石板：[位置, 大小, 朝向]。第一块是主角的底座，第二块在镜头跟前当遮挡，其余一层比一层远 */
@@ -35,19 +36,10 @@ export const world: World<Path & {lightAt(t: number): Light}> = {
     const {three} = stage;
     const sky = createSky(three, stage.noise, stage.air);
     const floor = createFloor(stage, {color: [0.07, 0.066, 0.062], wet: 0.45, rough: 0.5});
-    const slabs = createSolids(stage, {
-      geometry: new three.BoxGeometry(1, 1, 1), count: SLABS.length, color: [0.2, 0.185, 0.17], roughness: 0.85,
-      surface: /* glsl */ `
-        vec3 p = vWorld*.16 + vPick.xyz*5.;                       // 每块错开，花纹不重复
-        vec4 g = noiseOn(p, n), f = noiseOn(p*5., n);
-        vec3 room = (.5 - abs(vLocal))*vSize;                     // 离棱角多远
-        vec3 worn = smoothstep(.05 + .05*f.g, .0, room);
-        n = normalize(n + sign(vLocal)*worn*.7);                  // 棱角磨圆，才接得住一线光
-        n = bumped(n, p*4., .02);
-        albedo *= (.55 + .6*g.r + .6*(f.b - .5))*(.85 + .3*vPick.w);
-        rough -= .25*g.g;`,
-    });
-    SLABS.forEach(([at, size, turn], i) => slabs.place(i, at, size, [0, turn, 0]));
+    const shop = createWorkshop(stage, {size: 4});                // 屋子、墙、家具、机器都这样拼，一块一行，写法在 workshop.ts 开头
+    for (const [at, size, turn] of SLABS) shop.box(size, skins.concrete(), {at, turn: [0, turn, 0], round: 0.03});
+    const slabs = shop.build();
+    slabs.commit();
     // 主角：和周围拉开材质。石头粗糙吃光，它光滑，接得住天光和高光
     const hero = createSolids(stage, {
       geometry: new three.SphereGeometry(0.5, 96, 64), color: [0.62, 0.3, 0.16], metal: 1, roughness: 0.3,

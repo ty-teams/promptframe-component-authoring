@@ -2,6 +2,7 @@
 import type {CreateSpatial} from '@promptframe/component-kit/spatial-program';
 import type {ComponentProps} from './schema';
 import {createAir, createNoiseTexture, createSlopeTexture} from './stage/air';
+import {createPainter, joined} from './stage/changes';
 import {FRONT_LAYER, FRONT_NAME} from './stage/cinema';
 import {frameOf} from './stage/frame';
 import {readModel} from './stage/model';
@@ -11,7 +12,7 @@ import {pathFor} from './stage/timeline';
 import type {Path} from './stage/types';
 import {world} from './world';
 
-export const createHdrPass = world.look(world);
+export const createHdrPass = joined(world);
 
 export const createSpatial = (async ({three, root, assets}, initial) => {
   const {story} = world;
@@ -33,6 +34,8 @@ export const createSpatial = (async ({three, root, assets}, initial) => {
   front.traverse(object => object.layers.set(FRONT_LAYER));
   const objects = [...built.objects, front, ...(air.lamps ? [air.lamps.mesh] : [])];
   root.add(...objects);
+  const painter = createPainter(three, {root, air, built});
+  front.userData.painter = painter;   // 换画面时，成像要靠它把另一边也画一张
 
   let [width, height] = [0, 1080];
   let subject: [number, number, number] = [0, 0, 0];
@@ -40,11 +43,8 @@ export const createSpatial = (async ({three, root, assets}, initial) => {
     sample(clock) {
       const t = clock.worldFrame / clock.fps;
       const path = pathFor(world, clock.props.beats);
-      const {lightAt, subjectAt}: Path = path; // 有的片子不写这两样
-      const light = lightAt?.(t);
-      if (light) air.update(light, t);
-      air.lamps?.set(path.lampsAt?.(t) ?? []);
-      built.update(path, t, height);
+      const {subjectAt}: Path = path; // 有的片子不写
+      painter.place(path, t, height);
       subject = subjectAt?.(t) ?? subject;
     },
     cameraPose(clock) {

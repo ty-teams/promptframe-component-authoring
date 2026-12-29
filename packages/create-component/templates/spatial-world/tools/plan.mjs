@@ -165,8 +165,18 @@ const speed = Array.from({length: total + 1}, (_, f) => {
   const [a, b] = [before.eye, after.eye];
   return Number((Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * FPS).toFixed(4));
 });
+// 镜头表里写了接法的地方：at 是换的那一刻，from、to 是动作从哪里起、到哪里停。只是告诉你时刻，要不要配声音自己定
+const poses = Array.from({length: total + 1}, (_, f) => path.cameraAt(f / FPS));
+const moving = pose => Boolean(pose?.join) || pose?.whip > 0.01;
+const joins = poses.flatMap((pose, f) => {
+  if (!f || !pose.enter || pose.shot === poses[f - 1].shot) return [];
+  let [from, to] = [f, f];
+  while (moving(poses[from - 1]) && poses[from - 1].shot === poses[f - 1].shot) from -= 1;
+  while (moving(poses[to]) && poses[to].shot === pose.shot) to += 1;
+  return [{by: pose.enter, at: f / FPS, from: from / FPS, to: to / FPS}].map(one => Object.fromEntries(Object.entries(one).map(([k, v]) => [k, typeof v === 'number' ? Number(v.toFixed(3)) : v])));
+});
 const cues = {
-  fps: FPS, seconds: timeline.total, speed,
+  fps: FPS, seconds: timeline.total, speed, joins,
   sound: Object.fromEntries(Object.entries(made).map(([kind, rows]) => [kind, rows.map(row => ({...row, ...Object.fromEntries(['at', 'from', 'to'].filter(name => typeof row[name]?.[0] === 'number' || row[name]?.[2]).map(name => [name, second(row[name])]))}))])),
   beats: story.beats.map(beat => ({id: beat.id, start: timeline.when(beat.id), seconds: timeline.seconds[beat.id]})),
   narration: lines.map(({start, seconds, text, words}) => ({start, seconds, text, words: words && (recorded[story.voice.findIndex(one => one.words === words)]?.words ?? words)})),
@@ -197,7 +207,6 @@ if (lines.length) console.log('\n旁白，每句都从场景第 0 帧放起。�
 for (const scene of scenes) if (scene.narration) console.log(`  ${scene.id}  tailPaddingSeconds ${scene.narration.tailPaddingSeconds}  ${scene.narration.text}`);
 
 // 突跳：同一个镜头里，加速度比前后一小段的平均大很多，而且本身不小
-const poses = Array.from({length: total + 1}, (_, f) => path.cameraAt(f / FPS));
 const bend = poses.map((pose, f) => {
   const a = poses[f - 1] && poseAt((f - 1) / FPS, f / FPS);
   const b = poses[f + 1] && poseAt((f + 1) / FPS, f / FPS);
@@ -208,7 +217,7 @@ const bend = poses.map((pose, f) => {
 const jumps = bend.map((value, f) => {
   const around = bend.slice(Math.max(0, f - 8), f + 9);
   return {f, value, ratio: value / (around.reduce((sum, one) => sum + one, 0) / around.length + 1e-6)};
-}).filter(one => one.value > 0.03 && one.ratio > 4 && !(poses[one.f].whip > 0.2)); // 写了 whip 是有意甩、有意撞
+}).filter(one => one.value > 0.03 && one.ratio > 4 && !(poses[one.f].whip > 0.2) && !poses[one.f].join); // 写了 whip 是有意甩、有意撞，join 是正在换画面
 for (const jump of jumps.slice(0, 5)) problems.push(`第 ${jump.f} 帧机位突跳。不是有意的，就检查这一刻前后两个机位；有意的硬切，让 cameraAt 返回的 shot 换一个数。`);
 
 const wobbled = await wobble;
@@ -216,10 +225,11 @@ if (wobbled) problems.push(wobbled);
 
 const picks = story.beats.map(beat => frame(timeline.when(beat.id, 0.6)));
 console.log(`\n看图先取每段一帧：[${picks.join(', ')}]`);
-const changes = poses.flatMap((pose, f) => f && pose.shot !== poses[f - 1].shot ? [f] : []);
+const changes = poses.flatMap((pose, f) => f && pose.shot !== poses[f - 1].shot && !pose.enter ? [f] : []);
+if (joins.length) console.log(`接着换 ${joins.length} 处：${joins.map(({at, by}) => `${at.toFixed(1)} 秒 ${by}`).join('、')}。时刻在 dist/cues.json 的 joins 里`);
 console.log(changes.length ? `直接切 ${changes.length} 处：${changes.map(f => `${(f / FPS).toFixed(1)} 秒`).join('、')}。每处切前一帧、切后一帧并排看，接得上接不上：\n  npx promptframe shot . --frames ${changes.flatMap(f => [f - 1, f]).join(',')}` : '整片没有直接切。');
 const soft = story.beats.slice(1).filter(beat => !changes.some(f => Math.abs(f - frame(timeline.when(beat.id))) <= 1));
-if (soft.length) console.log('连着走的交接，看前、中、后：');
+if (soft.length) console.log('不是直接切的交接，看前、中、后：');
 for (const beat of soft) {
   const at = frame(timeline.when(beat.id));
   console.log(`  进入 ${beat.id}：[${[at - 12, at - 6, at, at + 6, at + 12].join(', ')}]`);

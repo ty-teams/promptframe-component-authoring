@@ -9,6 +9,7 @@ import type {V3} from './maths';
 import type {Air} from './air';
 import type {Frame} from './frame';
 import type {Timeline} from './timeline';
+import type {Enter, Joining} from './enter';
 
 export type {V3};
 
@@ -30,11 +31,12 @@ export type Beat = {id: string; seconds: number; label: string};
 export type CameraKey = When & {eye: V3; look: V3; fov: number; /** 机身往右压多少度，不写是 0 */ roll?: number};
 
 /**
- * 硬切镜头的一条：从哪一刻切进来，一直用到下一条。写了 to 就从 from 匀速走到 to，不写就是锁死。
+ * 镜头表的一条：从哪一刻换进来，一直用到下一条。写了 to 就从 from 匀速走到 to，不写就是锁死。
+ * enter 是怎么换进来：'whip' 甩、'crash' 撞、'into' 钻进去、'out' 退出来、'focus' 虚掉再对上，都在 enter.ts。不写是硬切。
  * 配 timeline.ts 的 createShots 用。
  */
-export type Framing = {eye: V3; look: V3; fov: number; /** 画面的上方朝哪，不写就是正上方 */ up?: V3};
-export type Shot = When & {from: Framing; to?: Framing; /** 画面的上方朝哪，正俯视时要写 */ up?: V3};
+export type Framing = {eye: V3; look: V3; fov: number; /** 画面的上方朝哪，不写就是正上方 */ up?: V3; /** 机身往右压多少度 */ roll?: number; /** 最近、最远能看到哪，照 from 的 */ near?: number; far?: number};
+export type Shot = When & {from: Framing; to?: Framing; /** 画面的上方朝哪，正俯视时要写 */ up?: V3; /** 怎么换进来，不写是硬切 */ enter?: Enter; /** 起步和收尾放软几成，0 是匀速，1 是全程缓入缓出 */ soft?: number};
 
 /** 某一刻的天光，中间平滑过渡。颜色是线性值，可以大于 1。 */
 export type LightKey = When & {
@@ -125,7 +127,8 @@ export type Story = {
 };
 
 /** shot 是第几个镜头。两帧的 shot 不同就是硬切，运动模糊和 plan.mjs 都靠它分辨有意的切 */
-export type CameraPose = {eye: V3; look: V3; up: V3; fov: number; shot?: number; /** 最近、最远能看到哪，不写是 0.05 和 2600 */ near?: number; far?: number; /** 甩得多猛，0 到 1，糊跟着拉长。joins.ts 自己会写 */ whip?: number};
+export type CameraPose = {eye: V3; look: V3; up: V3; fov: number; shot?: number; /** 最近、最远能看到哪，不写是 0.05 和 2600 */ near?: number; far?: number; /** 甩得多猛，0 到 1，糊跟着拉长。joins.ts 自己会写 */ whip?: number;
+  /** 过曝几倍，成像自己乘上去 */ over?: number; /** 正在换画面，怎么合成。镜头表的 enter 会写 */ join?: Joining; /** 这个镜头是怎么进来的，plan.mjs 照它写时间表 */ enter?: string};
 export type Light = {sun: V3; sunColor: V3; zenith: V3; horizon: V3; glow: V3; fog: number;
   /** 空气也能一刻一个样：雾起了、散了，或者这个镜头比别的浑。只写要变的，别的照 world.air */ air?: Partial<AirSettings>};
 
