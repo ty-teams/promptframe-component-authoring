@@ -27,7 +27,7 @@ export function createTimeline(story: Story, changes: Record<string, number> = {
   }
   /**
    * 某一段走到百分之 u 时是第几秒。id 写数字就是第几句旁白，u 写字就是念到它的那一刻：when('stay', 0.3)、when(3, '碎了')、when(3, 1)
-   * later 是再晚几秒，负数是提前
+   * later 是再晚几秒，负数是提前。一句里有几处一样的字，不写取第一处，第二处写 when(3, '碎了#2')
    */
   const when = (id: string | number, u: number | string = 0, later = 0): number => {
     if (typeof id === 'number') return spoken(id, u) + later;
@@ -41,6 +41,8 @@ export function createTimeline(story: Story, changes: Record<string, number> = {
     const takes = story.voice?.filter(same) ?? [], made = takes[takes.length - all.slice(i).filter(same).length];   // 同一句话说了几遍就按先后对；录音比句子多，是重配过，取后面的
     return {...line, start: when(line.beat) + line.offset, seconds: made?.seconds ?? line.seconds, words: made?.words};
   });
+  /** 一句里不止一处、又没写要第几处的字。plan.mjs 和拍图会把它们说出来 */
+  const doubts = new Set<string>();
   const spoken = (n: number, u: number | string): number => {
     const line = lines[n - 1];
     if (!line) throw new Error(`旁白没有第 ${n} 句，一共 ${lines.length} 句，从 1 数`);
@@ -52,11 +54,15 @@ export function createTimeline(story: Story, changes: Record<string, number> = {
       said += letters;
       for (let i = 0; i < letters.length; i += 1) at.push(line.words ? from : (line.seconds * i) / letters.length);
     }
-    const found = plain(u) ? said.indexOf(plain(u)) : -1;
-    if (found < 0) throw new Error(`第 ${n} 句里没有「${u}」。这一句念的是：${said}`);
+    const [text, nth] = u.split(/#(?=\d+$)/) as [string, string?], letters = plain(text), spots: number[] = [];
+    for (let i = letters ? said.indexOf(letters) : -1; i >= 0; i = said.indexOf(letters, i + 1)) spots.push(i);
+    if (!spots.length) throw new Error(`第 ${n} 句里没有「${text}」。这一句念的是：${said}`);
+    const found = spots[Number(nth ?? 1) - 1];
+    if (found === undefined) throw new Error(`第 ${n} 句里只有 ${spots.length} 处「${text}」，没有第 ${nth} 处，从 1 数。这一句念的是：${said}`);
+    if (!nth && spots.length > 1) doubts.add(`第 ${n} 句里有 ${spots.length} 处「${text}」，取的是第 1 处。要第 2 处就写「${text}#2」；就是要第 1 处，写「${text}#1」不再提醒`);
     return line.start + at[found]!;
   };
-  return {story, start, seconds, total, lines, when};
+  return {story, start, seconds, total, lines, when, doubts};
 }
 /** 比对文字时不看标点、空格和大小写 */
 const plain = (text: string) => text.replace(/[\s\p{P}]/gu, '').toLowerCase();

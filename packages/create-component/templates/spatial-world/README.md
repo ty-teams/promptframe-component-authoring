@@ -134,7 +134,7 @@ export const room: Scene = {
 
 配好旁白，用 `read_voiceover_words` 读整份，返回原样存成 `.promptframe/voice.json`（一次给不完就接着存 `voice-2.json`），再跑 `plan.mjs`。各句的长度从此照录音走，不用填回 `narration`。
 
-写时刻的地方都能写成「第几句的哪个字」，句子从 1 数：声音表里 `at: [3, '碎了', -0.2]` 是念到「碎」之前 0.2 秒；机位、硬切、光、动作的表里写 `beat: 3, at: '碎了', later: -0.2`；`update` 里用 `timeline.when(3, '碎了')`。配音之前先照字数估，换了录音自己跟着变。
+写时刻的地方都能写成「第几句的哪个字」，句子从 1 数：声音表里 `at: [3, '碎了', -0.2]` 是念到「碎」之前 0.2 秒；机位、硬切、光、动作的表里写 `beat: 3, at: '碎了', later: -0.2`；`update` 里用 `timeline.when(3, '碎了')`。一句里的第二处写 `'碎了#2'`。配音之前先照字数估，换了录音自己跟着变。
 
 现成的录音和配乐写进 `sound.recordings`：`{asset: 'asset-proxy://…', at: [3, '碎了'], gain: 0.6, onset: 0.2}` 让录音里第 0.2 秒的那一下正好落在字上；`{asset, from, to, gain}` 是一直铺着，念旁白时自己让开。`plan.mjs` 直接排进 `spec.json`。
 

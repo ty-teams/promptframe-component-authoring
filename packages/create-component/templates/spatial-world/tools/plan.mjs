@@ -240,5 +240,6 @@ for (const beat of soft) {
 }
 if (waiting.length) console.log(`\n视频要传成素材再绑。传上去后加上对应参数再跑一次，不然作品里这部片会打不开：\n${waiting.join('\n')}`);
 if (redeclared) console.log('\nmanifest.json 的画幅或素材名改过了，要重新构建组件。');
+if (timeline.doubts.size) console.log(`\n同样的字不止一处，看看取得对不对：\n${[...timeline.doubts].map(one => `  - ${one}`).join('\n')}`);
 console.log(problems.length ? `\n要处理：\n${problems.map(one => `  - ${one}`).join('\n')}` : '\n时间、旁白和机位都没有问题，每帧换个顺序画也一样。');
 console.log(`\n已写好 dist/spec.json 和 dist/cues.json。${given ? '' : 'spec 里的 componentRef 还是占位，构建成功后加 --component 再跑一次。'}`);

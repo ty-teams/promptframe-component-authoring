@@ -17,7 +17,7 @@ export type {V3};
 /**
  * 一个时刻，机位、光、动作、声音这些表里都是这两种写法：
  *   beat: 'stay', at: 0.3             「stay」这一段走到三成
- *   beat: 3, at: '碎了', later: -0.2   第 3 句旁白念到「碎」的那一刻，再早 0.2 秒。at 写 1 是这一句念完
+ *   beat: 3, at: '碎了', later: -0.2   第 3 句旁白念到「碎」的那一刻，再早 0.2 秒。at 写 1 是这一句念完；这一句里第二处「碎了」写 '碎了#2'
  * 句子从 1 数。配好音之前照字数估，存下逐字时间以后照录音，见 README 的「跟着旁白的字走」。
  */
 export type When = {beat: string | number; at: number | string; /** 再晚几秒，负数是提前 */ later?: number};

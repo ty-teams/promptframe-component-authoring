@@ -88,6 +88,7 @@ window.promptframeLocalShot = {
       paper.fillText(label, x + text / 2, y + text * 0.25);
     }
     step('frames');
+    for (const doubt of timeline.doubts ?? []) console.warn(doubt);      // projects from before 0.1.120 do not keep them
     // Counted as used once more, a compiled material outlives the world it was made for: compiling is the slow part of a first frame.
     for (const program of left.renderer?.info.programs ?? []) if (!left.compiled.has(program)) { left.compiled.add(program); program.usedTimes += 1; }
     const gl = left.canvas.getContext('webgl2'), info = gl.getExtension('WEBGL_debug_renderer_info');
