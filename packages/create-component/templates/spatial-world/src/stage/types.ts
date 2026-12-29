@@ -197,6 +197,8 @@ export type Model = {scene: THREE.Object3D; clips: THREE.AnimationClip[]};
 export type Volume<P extends Path> = {
   glsl: string;
   uniforms: Record<string, {value: unknown}>;
+  /** 镜头玻璃上沾着的东西，比如停在水线上那一道水边。要写 vec2 throughGlass(vec2 uv, out vec4 skin)：返回这一点改去看画面的哪里；skin 前三个数是加上去的颜色，第四个是后面的画面留几成 */
+  glass?: string;
   /** 返回这一刻要不要画 */
   update(path: P, t: number): boolean;
   dispose?(): void;

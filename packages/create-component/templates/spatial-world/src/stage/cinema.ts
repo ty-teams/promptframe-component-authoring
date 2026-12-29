@@ -162,19 +162,20 @@ export const cinema = <P extends Path>(settings: {
       gl_FragColor = marchVolume(uEye, ray, distanceAt(vUv, ray), hash_(gl_FragCoord.xy));
     }`) : undefined;
 
+  const glass = extras.volume?.glass, at = glass ? 'at' : 'vUv';   // 镜头上没沾东西时，着色器一个字都不变
   const mergePass = stage({
-    ...view, uScene: {value: null}, uCloud: {value: null}, uContact: {value: null}, uTexel: {value: new three.Vector2()},
+    ...(glass ? {...air.uniforms, ...extras.volume!.uniforms} : {}), ...view, uScene: {value: null}, uCloud: {value: null}, uContact: {value: null}, uTexel: {value: new three.Vector2()},
     uContactTexel: {value: new three.Vector2()}, uUse: {value: new three.Vector2()}, uCrevice: {value: new three.Vector3(-1)},
-  }, /* glsl */ `
-    ${VIEW_GLSL}
+  }, /* glsl */ `${glass ? AIR_GLSL : ''}
+    ${VIEW_GLSL}${glass ?? ''}
     uniform sampler2D uScene; uniform sampler2D uCloud; uniform sampler2D uContact; uniform vec2 uTexel; uniform vec2 uContactTexel; uniform vec2 uUse; uniform vec3 uCrevice;
     float away(vec2 uv){ float z = texture2D(uDepth, uv).x; return uClip.x*uClip.y/mix(uClip.y, uClip.x, z); }
     void main(){
-      vec3 color = max(texture2D(uScene, vUv).rgb, vec3(0.));   // 着色器算出的无效值在这里归零，不让虚焦和泛光摊开。取值写在前面、常量写在后面：软件渲染只在这个顺序下得到 0
+${glass ? '      vec4 skin; vec2 at = throughGlass(vUv, skin);\n' : ''}      vec3 color = max(texture2D(uScene, ${at}).rgb, vec3(0.));   // 着色器算出的无效值在这里归零，不让虚焦和泛光摊开。取值写在前面、常量写在后面：软件渲染只在这个顺序下得到 0
       if (uUse.x > 0.) {
-        float here = away(vUv), weight = 0.; vec4 sum = vec4(0.);
+        float here = away(${at}), weight = 0.; vec4 sum = vec4(0.);
         for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-          vec2 uv = vUv + uContactTexel*vec2(x, y);
+          vec2 uv = ${at} + uContactTexel*vec2(x, y);
           float w = exp(-abs(away(uv) - here)/here*40.) + 1e-3;
           sum += texture2D(uContact, uv)*w; weight += w;
         }
@@ -192,9 +193,9 @@ export const cinema = <P extends Path>(settings: {
       }
       // 低分辨率的云用九点平均放大。这种抖动图案每 3x3 格正好均匀，所以九点要等权，颗粒才会完全抹平
       vec4 c = vec4(0.);
-      for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) c += texture2D(uCloud, vUv + uTexel*vec2(x, y));
+      for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) c += texture2D(uCloud, ${at} + uTexel*vec2(x, y));
       c /= 9.;
-      gl_FragColor = vec4(uUse.y > 0. ? color*c.a + c.rgb : color, 1.);
+      ${glass ? 'color = uUse.y > 0. ? color*c.a + c.rgb : color;\n      gl_FragColor = vec4(color*skin.a + skin.rgb, 1.);' : 'gl_FragColor = vec4(uUse.y > 0. ? color*c.a + c.rgb : color, 1.);'}
     }`);
 
   const focusPass = stage({
