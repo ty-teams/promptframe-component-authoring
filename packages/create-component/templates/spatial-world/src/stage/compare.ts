@@ -46,7 +46,7 @@ export function compare<P extends Path>(film: World<P>, versions: Record<string,
       ? {...film, createPath: timeline => { const path = film.createPath(timeline); return Object.assign(Object.create(path) as P, one(path)); }}
       : {...one}) as World<P> as unknown as World,
   }));
-  const union = (key: 'pictures' | 'clips' | 'models') => [...new Set(all.flatMap(({world}) => world[key] ?? []))];
+  const union = (key: 'pictures' | 'clips' | 'models' | 'fonts') => [...new Set(all.flatMap(({world}) => world[key] ?? []))];
 
   const look: Look<Path> = () => (host, initial) => {
     const {three, root} = host;
@@ -126,7 +126,7 @@ export function compare<P extends Path>(film: World<P>, versions: Record<string,
   };
 
   return {
-    story: {...film.story, title: `${film.story.title}（并排比较）`}, pictures: union('pictures'), clips: union('clips'), models: union('models'), look,
+    story: {...film.story, title: `${film.story.title}（并排比较）`}, pictures: union('pictures'), clips: union('clips'), models: union('models'), fonts: union('fonts'), look,
     createPath: timeline => ({timeline, cameraAt: t => ({...pathFor(all[0]!.world, timeline.seconds).cameraAt(t), join: undefined})}),   // 换画面在各格里自己合成
     build(stage) {
       const {three} = stage, group = new three.Group(), rooms = new Map<World, Room>();

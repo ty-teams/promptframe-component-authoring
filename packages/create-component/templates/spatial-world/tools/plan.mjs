@@ -75,7 +75,7 @@ const scale = final ? 1.5 : 1;
 
 // ---------------------------------------------------------------- 素材：文件名去掉扩展名就是槽名。图片随组件上传，平台直接用；视频要传成素材，用 --clip 名字=素材地址 绑到作品上。
 // --picture 和 --model 同样可用，只在某个作品要换一张图、一个模型时才需要
-const media = {picture: [world.pictures ?? [], ['jpg', 'jpeg', 'png', 'webp']], clip: [world.clips ?? [], ['mp4', 'webm', 'mov']], model: [world.models ?? [], ['glb']]};
+const media = {picture: [world.pictures ?? [], ['jpg', 'jpeg', 'png', 'webp']], clip: [world.clips ?? [], ['mp4', 'webm', 'mov']], model: [world.models ?? [], ['glb']], font: [world.fonts ?? [], ['woff2', 'ttf', 'otf']]};
 const shipped = existsSync(new URL('public/', root)) ? readdirSync(new URL('public/', root)) : [];
 const slots = [];
 const bound = {};

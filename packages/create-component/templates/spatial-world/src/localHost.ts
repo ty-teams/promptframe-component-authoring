@@ -91,6 +91,18 @@ export async function createLocalHost(canvas: HTMLCanvasElement | undefined, wid
     throw new Error(`public/${file} 读不到：world.models 里写了它，public/ 里却没有。把文件放进 public/，或把名字改成一样，大小写也要对上。`);
   };
 
+  const font = async (slot: string) => {
+    const file = slotsOf(film.fonts)[slot] ?? await unavailable(slot);
+    try {
+      const face = await new FontFace(slot, `url("${fileOf(file)}")`).load();
+      document.fonts.add(face);
+      owned.push(() => { document.fonts.delete(face); });
+      return face;
+    } catch {
+      throw new Error(`public/${file} 读不到：world.fonts 里写了它，public/ 里却没有，或者不是字体文件。`);
+    }
+  };
+
   const host = {
     three, scene, root, signal: abort.signal, onDemand: true,
     device: {
@@ -98,7 +110,7 @@ export async function createLocalHost(canvas: HTMLCanvasElement | undefined, wid
       floatColorTarget: renderer.extensions.has('EXT_color_buffer_float'),
       maxSamples: renderer.capabilities.maxSamples,
     },
-    assets: {bytes, texture, videoTexture, model, font: unavailable},
+    assets: {bytes, texture, videoTexture, model, font},
   };
   const world = await createSpatial(host, initial);
   const pass = createHdrPass(host, initial);

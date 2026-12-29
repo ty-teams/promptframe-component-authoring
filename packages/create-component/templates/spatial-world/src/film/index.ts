@@ -11,6 +11,7 @@ import {voice} from './voice';
 
 export const world = createFilm({
   title: '一颗弹珠', description: '桌上滚下来一颗弹珠，里面的丝带是一片极光。', voice,
+  fonts: ['title.woff2'],                                // 标题字，createText 里写 family: 'title'。换一款，就换掉 public/ 里这个文件
   scenes: [
     {scene: chase},                                      // 跟拍：贴着弹珠一路滚下来，停在碗里
     {scene: inside, enter: {through: marble}},           // 穿行：钻进弹珠，绕着丝带飞

@@ -24,7 +24,8 @@ export function createPage(three: typeof THREE, {behind = false} = {}) {
   const {width: WIDTH, height: HEIGHT} = size;
   const group = new three.Group();
   group.userData.page = true;   // 换画面时拍的那张照片里不要字
-  const camera = new three.PerspectiveCamera();
+  const camera = new three.PerspectiveCamera(), toPage = new three.Vector3(), back = new three.Quaternion();
+  let near = 0;   // 离镜头一个单位远的地方，一个单位有几个像素
   const owned: {dispose(): void}[] = [];
   let order = behind ? -100 : 100;
   const lift = (mesh: THREE.Mesh) => {
@@ -67,9 +68,15 @@ export function createPage(three: typeof THREE, {behind = false} = {}) {
       camera.lookAt(...pose.look);
       const away = Math.max(1, (pose.near ?? 0) * 2);   // 航拍的近裁面常在一米开外，版面得摆在它后面，不然整页被裁掉
       const scale = (2 * away * Math.tan((pose.fov * Math.PI) / 360)) / HEIGHT;
+      near = away / scale;
       group.quaternion.copy(camera.quaternion);
       group.scale.setScalar(scale);
       group.position.set((-WIDTH / 2) * scale, (HEIGHT / 2) * scale, -away).applyQuaternion(camera.quaternion).add(camera.position);
+    },
+    /** 世界里的一点落在版面的哪里：[x, y, 那里一个单位有几个像素]。字要粘到东西上、线要牵到东西上，就每帧把 mesh.position 摆到 (x, -y)。先 follow 再问 */
+    find(point: V3): V3 {
+      const at = toPage.set(...point).sub(camera.position).applyQuaternion(back.copy(camera.quaternion).invert()), k = near / Math.max(-at.z, 1e-6);
+      return [WIDTH / 2 + at.x * k, HEIGHT / 2 - at.y * k, k];
     },
     dispose() { for (const part of owned) part.dispose(); },
   };

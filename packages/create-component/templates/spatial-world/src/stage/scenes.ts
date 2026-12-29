@@ -54,7 +54,7 @@ import type {AirSettings, Beat, CameraPose, Grade, Lens, Light, Look, Path, Soun
 type Built<P> = {objects: THREE.Object3D[]; front?: THREE.Object3D[]; update(path: P, t: number, height: number): void; resize?(width: number, height: number): void; dispose(): void};
 export type Scene<P extends Omit<Path, 'timeline'> = Omit<Path, 'timeline'>> = {
   beats: Beat[]; narration?: Story['narration']; words?: Story['words']; sound?: Partial<Sound>;
-  /** 要用的图片、视频、模型，和 world 里的写法一样 */ pictures?: string[]; clips?: string[]; models?: string[];
+  /** 要用的图片、视频、模型、字体，和 world 里的写法一样 */ pictures?: string[]; clips?: string[]; models?: string[]; fonts?: string[];
   createPath(timeline: Timeline): P;
   build(stage: Stage): Built<P & {timeline: Timeline}>;
   grade?: Grade | ((t: number, path: P & {timeline: Timeline}) => Grade); air?: AirSettings;
@@ -209,9 +209,10 @@ const slamSound = (beat: string, size = 3): NonNullable<Sound['hits']> => {
 };
 const full = (pose: ReturnType<Camera>): CameraPose => ({...pose, up: pose.up ?? [0, 1, 0]});
 
-export function createFilm({scenes: rows, title, description, frame, voice, words, narration = [], sound, grade = studio, air, look}: {
+export function createFilm({scenes: rows, title, description, frame, voice, words, narration = [], sound, fonts = [], grade = studio, air, look}: {
   title: string; description: string; frame?: Frame; scenes: Row[]; voice?: Story['voice'];
   /** 跨幕的字、旁白和声音写在这里，例如一条从头铺到尾的配乐 */ words?: Story['words']; narration?: Story['narration']; sound?: Partial<Sound>;
+  /** 哪一幕都能用的字体，标题字就写在这里 */ fonts?: string[];
   /** 没写自己调色、空气的那几幕用它 */ grade?: Grade; air?: AirSettings;
   /** 整片换一种成像，例如平面的 plain()。写了它，各幕的调色、对焦、主角、透镜、云烟就不起作用 */ look?: Look<FilmPath>;
 }): World<FilmPath> {
@@ -302,7 +303,7 @@ export function createFilm({scenes: rows, title, description, frame, voice, word
 
   const now = (path: FilmPath, t: number) => { const {scene, path: own} = path.sceneAt(t); return {scene: scenes[scene]!, own}; };
   const has = (name: 'focus' | 'follow' | 'lens') => scenes.some(scene => scene[name]), cloudy = scenes.find(scene => scene.volume);
-  const lists = Object.fromEntries((['pictures', 'clips', 'models'] as const).map(kind => [kind, [...new Set(gather(scene => scene[kind]))]] as const).filter(([, files]) => files.length));
+  const lists = Object.fromEntries((['pictures', 'clips', 'models', 'fonts'] as const).map(kind => [kind, [...new Set([...(kind === 'fonts' ? fonts : []), ...gather(scene => scene[kind])])]] as const).filter(([, files]) => files.length));
   return {
     story, air: quiet, ...lists, createPath,
     look: look ?? cinema<FilmPath>({

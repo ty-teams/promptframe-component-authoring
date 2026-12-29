@@ -219,6 +219,8 @@ export type World<P extends Path = Path> = {
   pictures?: string[];
   clips?: string[];
   models?: string[];
+  /** 片子自带的字体（.woff2、.ttf、.otf），createText 的 family 写它的名字 */
+  fonts?: string[];
   /** 不写就是没有空气的影响，适合台面、图表、剖面 */
   air?: AirSettings;
   createPath(timeline: Timeline): P;

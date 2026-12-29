@@ -9,6 +9,7 @@ import {readModel} from './stage/model';
 import {setPageFrame} from './stage/page';
 import {buildOnDemand} from './stage/sets';
 import {slotsOf} from './stage/slots';
+import {setFonts} from './stage/text';
 import {pathFor} from './stage/timeline';
 import type {Path} from './stage/types';
 import {world} from './world';
@@ -23,6 +24,7 @@ export const createSpatial = (async ({three, root, assets, onDemand}, initial) =
   const pictures = await load(slotsOf(world.pictures), name => assets.texture(name, 'color'));
   const clips = await load(slotsOf(world.clips), name => assets.videoTexture(name));
   const models = await load(slotsOf(world.models), name => readModel(assets, name));
+  setFonts(await load(slotsOf(world.fonts), async name => (await assets.font(name)).family));
   const noise = createNoiseTexture(three, initial.seed);
   const slope = createSlopeTexture(three, noise);
   const air = createAir(three, world.air, Boolean(pathFor(world, initial.beats).lampsAt));

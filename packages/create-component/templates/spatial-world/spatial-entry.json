@@ -4,7 +4,7 @@
   "scope": "world",
   "exportName": "createSpatial",
   "anchors": ["subject"],
-  "assets": [],
+  "assets": ["title"],
   "lookPass": {
     "surface": "linear-hdr",
     "exportName": "createHdrPass",

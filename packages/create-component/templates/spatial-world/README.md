@@ -23,7 +23,7 @@
 `index.ts`，整部片怎么排：
 
 ```ts
-export const world = createFilm({title: '片名', description: '一句话', voice, scenes: [
+export const world = createFilm({title: '片名', description: '一句话', voice, fonts: ['title.woff2'], scenes: [
   {scene: street},   // 跟拍
   {scene: room, enter: {through: pane}},   // 穿过一扇窗、一张图、一滴水。pane 写法同一条路的门，最后一段镜头自己冲过去
   {scene: sky, enter: {same: [{at: LAMP, size: 0.2}, {at: MOON, size: 60}]}},   // 灯就是月亮：同一处、一样大，别的都换掉
@@ -68,8 +68,9 @@ export const room: Scene = {
     shadow.cover(floor, box);   // 谁接影子
     const page = createPage(three);   // 贴在画面上的版面，横屏按 1280×720 像素写
     const title = page.add(createText(three, {
-      text: words.title ?? '', size: 64, color: hex('#ffffff'),  // 这三项必填
-      weight: 400, family: 'sans', align: 'left', spacing: 0, lineHeight: 1.25, sharp: 2,   // 还有 serif；fit: 最宽多少
+      text: words.title ?? '', size: 88, color: hex('#ffffff'),  // 这三项必填
+      family: 'title',   // 自带的特粗宋体，换文件就换字。不写是黑体，还有 serif，粗细写 weight
+      align: 'left', spacing: 0, lineHeight: 1.25, sharp: 2,   // fit: 最宽多少
     }), 84, 620);   // 左端 x、基线 y
     const parts = [sky, floor, box, shadow, page];
     return {
@@ -80,7 +81,7 @@ export const room: Scene = {
         box.commit();
         shadow.refresh();
         page.follow(path.cameraAt(t));   // 漏了，字就不在画面里
-        title.show(ease(on, on + 0.6, t));   // 透明度，从 on 起 0.6 秒内 0 变 1；title.wipe(0~1) 从左往右露
+        title.rise((t - on) / 1.6);   // 1.6 秒里逐字升起来。还有 melt 由虚变实、show 透明度、wipe 从左往右露
       },
       resize: floor.setSize,   // 漏了，倒影会糊
       dispose() { for (const part of parts) part.dispose(); },
@@ -150,7 +151,7 @@ createSolids(stage, {geometry: new three.BoxGeometry(1, 1, 1), color: hex('#ffff
   surface: 'albedo = texture2D(uWall, vLocal.xy + .5).rgb;'});
 ```
 
-图片编译后直接能用，不用上传，也不用绑定；作品另外绑了素材的，以绑的为准。HDR、字体在平台上是同一条规矩，起步工程没接读取，要用时在 `spatial.ts` 里读（`assets.texture(名字, 'environment')`、`assets.font`），槽名写进 `manifest.json` 的 `spatialEntry.assets`，本地看图的 `localHost.ts` 也要照着补。
+图片、字体编译后直接能用，不用上传和绑定；作品另外绑了的，以绑的为准。HDR 起步工程没接读取，要用时在 `spatial.ts` 里读（`assets.texture(名字, 'environment')`），槽名写进 `manifest.json` 的 `spatialEntry.assets`，`localHost.ts` 也照着补。
 
 视频写 `clips: ['rain.mp4']`，取 `stage.clips.rain`，从片子开头跟着时间播，播完停在最后一帧。只有视频要上传成素材再绑：跑 `plan.mjs` 时加 `--clip rain=<素材地址>`。封面和构建检查时拿不到素材会是灰色占位，别按图的像素尺寸写死布局。
 
@@ -168,7 +169,7 @@ createSolids(stage, {geometry: new three.BoxGeometry(1, 1, 1), color: hex('#ffff
 
 ## 小人
 
-片里有人物要走动、做事、变表情，可以直接用现成的黏土小人。`createActing` 写一张动作表：看哪、手伸哪、拿什么、站坐、走到哪、什么心情，`createActor` 照着演；高矮、头身、发型、衣服（毛衣长裤、长裙、交领长袍）都能改。写法在 `../stage/actor.ts` 开头，照 `samples/waiting.ts` 的两张表改最快。凑近拍手仍用上面的 `createHand`。
+人物要走动、做事、变表情，直接用现成的黏土小人。`createActing` 写一张动作表：看哪、手伸哪、拿什么、站坐、走到哪、什么心情，`createActor` 照着演；高矮、头身、发型、衣服（毛衣长裤、长裙、交领长袍）都能改。写法在 `../stage/actor.ts` 开头，照 `samples/waiting.ts` 的两张表改最快。凑近拍手用 `createHand`。
 
 不想要黏土味，动作表不动，人换成 `../stage/figure.ts` 里的：`person('uncle')` 是写实微缩，`person('uncle', {style: 'toy'})` 是三头身，青年男女、中年男、老人、小孩都有，衣服颜色可改，士兵、文员、医生、工人、农民写 `as`。满街的人用 `createCrowd`。
 
@@ -181,8 +182,8 @@ createSolids(stage, {geometry: new three.BoxGeometry(1, 1, 1), color: hex('#ffff
 拆做法用，不要照搬。改 `src/world.ts` 的路径就能看；`extras` 那几项搬过来直接写在幕里。都在 `samples/`：
 
 - **`dew` 拍竖屏先看它**：57 秒跟着一颗水汽，从冰箱门边到清晨的叶子。`tale` 68 秒钻进三层世界再倒带回来。
-- **`musicbox` 讲东西里面怎么工作先看它**：42 秒竖屏，掀开八音盒钻进去看零件怎么动。齿轮和抛光金属可以直接拿走。
-- 这三部各有 `README.md`。
+- **`musicbox` 讲东西里面怎么工作先看它**：42 秒竖屏，掀开八音盒钻进去看零件怎么动。齿轮和抛光金属直接拿走。
+- 三部各有 `README.md`。
 - `meadow` 9 秒，夜里一盏马灯。守夜、等人时看它。
 - `flow` 17 秒，风推叶片，电进灯。讲原理时看它。
 - `toycar` 10 秒，灯管扫过一辆模型车。看模型、漆面和金属。
@@ -220,7 +221,7 @@ python3 sound/make_sound.py dist/cues.json dist/sound.wav
 npx promptframe validate . && npx promptframe check .       # 实时看用 npx promptframe dev .
 ```
 
-看图用这一条，不用先构建，也不用作品：
+看图用这条，不用先构建，不用作品：
 
 ```bash
 npx promptframe shot .                               # 每段一帧，拼成 .promptframe/shots/sheet.jpg，格子上写着段名和秒数

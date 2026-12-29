@@ -79,7 +79,7 @@ function build(stage: Stage): ReturnType<Scene<Lake>['build']> {
   });
   const who = createActor(stage, SHE), shadow = createShadow(stage, who.parts, {center: [WHO[0], 1, WHO[2]], reach: 5, size: 1024});
   shadow.cover(lake, ...who.parts);
-  const page = createPage(three), note = page.add(createText(three, {text: stage.words.note ?? '', size: 34, weight: 500, color: [0.92, 0.95, 0.98]}), page.width * 0.066, page.height * 0.13);
+  const page = createPage(three), note = page.add(createText(three, {text: stage.words.note ?? '', size: 60, family: 'title', color: [0.92, 0.95, 0.98]}), page.width * 0.066, page.height * 0.17);
   return {
     objects: [shadow.mesh, sky.mesh, lake.mesh, snow.mesh, who.group, ribbons.mesh, page.group], resize: lake.setSize,
     update({timeline, cameraAt, she}, t) {
@@ -88,7 +88,7 @@ function build(stage: Stage): ReturnType<Scene<Lake>['build']> {
       shine.value = 0.5 + 0.9 * full;
       who.pose(she(t));
       shadow.refresh();
-      note.show(ease(on, on + 0.8, t));
+      note.rise((t - on) / 1.6);
       page.follow(cameraAt(t));
     },
     dispose() { for (const part of [sky, lake, snow, who, ribbons, shadow, page]) part.dispose(); },
