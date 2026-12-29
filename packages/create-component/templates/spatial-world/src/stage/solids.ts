@@ -25,9 +25,9 @@
  * 几何体上可以带自己的顶点数据：geometry.setAttribute('aBark', …)，名字用 a 加大写开头，surface 和 declare 里读 vBark。别和上面这些 v 开头的重名
  */
 import type * as THREE from 'three';
-import {AIR_GLSL, DETAIL_GLSL, SLOPE_RANGE} from './air';
+import {AIR_GLSL, DETAIL_GLSL, GOBO_GLSL, SLOPE_RANGE} from './air';
 import {LAMP_GLSL} from './lamps';
-import {seededRandom} from './maths';
+import {mix, seededRandom} from './maths';
 import type {Stage, V3} from './types';
 
 export const SHADOW_GLSL = /* glsl */ `
@@ -228,7 +228,7 @@ export function createMatter({three, air, noise, slope}: Stage, input: Matter & 
   const uniforms: Record<string, {value: unknown}> = {
     ...air.uniforms, uNoise: {value: noise}, uSlope: {value: slope}, uColor: {value: new three.Vector3(...input.color)},
     uRough: {value: input.roughness ?? 0.6}, uMetal: {value: input.metal ?? 0},
-    uShadowMap: {value: null as THREE.Texture | null}, uShadowMatrix: {value: new three.Matrix4()}, uShadowOn: {value: new three.Vector3()},
+    uShadowMap: {value: null as THREE.Texture | null}, uShadowMatrix: {value: new three.Matrix4()}, uShadowOn: {value: new three.Vector3()}, uGround: {value: new three.Vector4(0, 0, 0, -1e6)}, uSunlit: {value: null as THREE.Texture | null},
     ...(input.through ? {uThrough: {value: new three.Vector3(...input.through)}, uDeep: {value: input.deep ?? 0.3}} : {}),
     ...(input.door ? {uDoor: {value: 0}} : {}),
     ...input.uniforms,
@@ -242,7 +242,7 @@ export function createMatter({three, air, noise, slope}: Stage, input: Matter & 
     ${AIR_GLSL}
     #define SLOPE_RANGE ${SLOPE_RANGE.toFixed(1)}
     uniform sampler2D uNoise; uniform sampler2D uSlope; uniform vec3 uColor; uniform float uRough; uniform float uMetal;
-    varying vec3 vWorld; varying vec3 vLocal; varying vec3 vNormalW; varying vec3 vSize; varying vec4 vPick;
+    varying vec3 vWorld; varying vec3 vLocal; varying vec3 vNormalW; varying vec3 vSize; varying vec4 vPick; uniform vec4 uGround; uniform sampler2D uSunlit;
     vec3 sides(vec3 n){ vec3 w = max(pow(abs(n), vec3(4.)) - .02, 0.); return w/(w.x + w.y + w.z); }   // 几乎看不到的方向不取，省时间
     float detail(vec3 p){ vec3 dx = dFdx(p), dy = dFdy(p); return .5*log2(max(dot(dx, dx), dot(dy, dy))*65536. + 1e-6); }   // 贴图边长 256
     vec4 noiseOn(vec3 p, vec3 n){
@@ -318,8 +318,20 @@ export function createMatter({three, air, noise, slope}: Stage, input: Matter & 
     fragmentShader: /* glsl */ `
       ${shared}
       ${SHADOW_GLSL}
+      ${GOBO_GLSL}
       ${air.lamps ? LAMP_GLSL : ''}${grooves ? `
       vec3 keyWay(){ ${air.lamps ? 'if (uStudioColor[0].r + uStudioColor[0].g + uStudioColor[0].b > 0.) return normalize(uStudioAt[0].xyz - vWorld); ' : ''}return uSun; }` : ''}
+      /** 地面映上来的光。看的是脚下往外一片地：那里有几成被太阳照着，就映上来几成；离地越高看得越宽。
+       *  所以屋檐、拱顶底下是暖的，墙脚影子里还是暗的，屋里只有窗下那一块亮时也只有它旁边被映亮 */
+      vec3 fromGround(vec3 p, vec3 n){
+        float seen = 1.;
+        if (uGround.a > -1e5) {
+          float high = max(p.y - uGround.a, 0.);
+          vec2 at = (uShadowMatrix*vec4(p.x + n.x*high*.7, uGround.a, p.z + n.z*high*.7, 1.)).xy;
+          seen = textureLod(uSunlit, at, log2(1. + high*64.*length(vec3(uShadowMatrix[0].x, uShadowMatrix[1].x, uShadowMatrix[2].x)))).r*(uGobo.x > .5 ? 1. - .5*uGobo.z : 1.);
+        }
+        return (uBounce.x < 0. ? uGround.rgb : uBounce)*(uSunColor*max(uSun.y, 0.)*1.7*seen + uZenith*4.2 + uHorizon*.9)*(.5 - .5*n.y);
+      }
       /** 主光进来以后，在物体里走了多远才到这里 */
       float buried(vec3 p){
         if (uShadowOn.x < .5) return 0.;
@@ -345,16 +357,14 @@ export function createMatter({three, air, noise, slope}: Stage, input: Matter & 
         float v = .5/(nl*sqrt(nv*nv*(1. - a2) + a2) + nv*sqrt(nl*nl*(1. - a2) + a2) + 1e-4);
         vec3 f = base + (1. - base)*pow(1. - max(dot(h, view), 0.), 5.);
         vec3 face = normalize(gl_FrontFacing ? vNormalW : -vNormalW);   // 影子只看真实的朝向，不看花纹的起伏
-        float lit = nl > 0. ? sunlight(vWorld, face) : 0.;
+        float lit = (nl > 0. ? sunlight(vWorld, face) : 0.)*throughGobo(vWorld);
         if (uShadowOn.z > 0.) lit = calm(lit);
         vec3 color = uSunColor*nl*lit*(matte*1.7 + min(d*v, 40.)*f*1.7);
         #ifdef USE_THROUGH
         ${input.thin ? 'float leak = max(-dot(n, uSun), 0.)*calm(dot(face, uSun) < 0. ? sunlight(vWorld, -face) : 0.);' : 'float leak = smoothstep(.3, -.7, dot(n, uSun))*calm(exp(-buried(vWorld)/deep));'}
         color += uSunColor*through*leak*(1. + 1.5*pow(max(-dot(view, uSun), 0.), 4.));   // 正对着光看过去最亮
         #endif
-        // 天光从上方来，周围的暖光从侧面擦过
-        vec3 sunSide = normalize(vec3(uSun.x, .12, uSun.z));
-        color += matte*((uZenith*4.2 + uHorizon*.9)*max(.42 + .58*n.y, .03) + (uHorizon*.55 + uGlow*.3)*max(dot(n, sunSide)*.7 + .3, 0.))*open;
+        color += matte*(skyOn(n) + fromGround(vWorld, n))*open;
         // 反射：越粗糙越糊，朝下的方向反射地面
         vec3 bounce = reflect(-view, n);
         vec3 above = mix(skyColor(normalize(vec3(bounce.x, max(bounce.y, 0.), bounce.z))), uHorizon*.7 + uZenith*.9, rough*.8);
@@ -404,6 +414,23 @@ export function createShadow({three, air}: Stage, casters: {mesh: THREE.Mesh<THR
   const mesh = new three.Mesh(geometry, material);
   mesh.frustumCulled = false;
   mesh.renderOrder = -1000; // 最先画
+  // 地面哪里被太阳照着，糊成很小的一张，fromGround 从这里取：1 是照着，0 是在影子里
+  const sunlit = new three.WebGLRenderTarget(64, 64, {depthBuffer: false, generateMipmaps: true, minFilter: three.LinearMipmapLinearFilter});
+  const sift = new three.ShaderMaterial({
+    uniforms: {uShadowMap: {value: target.depthTexture}, uFloor: {value: new three.Vector3()}}, depthTest: false, depthWrite: false,
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+    fragmentShader: /* glsl */ `uniform sampler2D uShadowMap; uniform vec3 uFloor; varying vec2 vUv;
+      void main(){
+        float sum = 0.;
+        for (int i = 0; i < 49; i++) {
+          vec2 p = vUv + (vec2(i%7, i/7) - 3.)/300.;
+          sum += step(min(dot(uFloor, vec3(p, 1.)), .999) - .001, texture2D(uShadowMap, p).x);   // 比地面还远才有东西，或者什么都没有，光就落到了地上
+        }
+        gl_FragColor = vec4(sum/49.);
+      }`,
+  });
+  const sheet = new three.Mesh(new three.PlaneGeometry(2, 2), sift);
+  sheet.frustumCulled = false;
   let fresh = false;
   mesh.onBeforeRender = renderer => {
     if (fresh) return;
@@ -431,12 +458,27 @@ export function createShadow({three, air}: Stage, casters: {mesh: THREE.Mesh<THR
       one.mesh.children = children;
       one.mesh.material = normal;
     }
+    if (ground.w > -1e5) {
+      const [, a, , , , b, , , , c, , , , d] = matrix.clone().invert().elements as unknown as number[];   // 影子图里的位置换成多高，反过来就是地面在图里有多远
+      sift.uniforms.uFloor!.value.set(-a!, -b!, ground.w - d!).divideScalar(Math.min(c!, -0.05 * input.reach));
+      group.children = [sheet];
+      renderer.setRenderTarget(sunlit);
+      renderer.render(group, camera);
+      group.children = [];
+    }
     renderer.setRenderTarget(previous);
   };
+  /** 地面映上来是什么颜色、地面多高。cover 里有 floor 才有。映上来的光混着天光，没有地面本身那么艳，所以掺四成灰；最多按半白算，color 写 [1, 1, 1] 当占位的也不会映得过亮 */
+  const ground = new three.Vector4(0, 0, 0, -1e6);
   const share = (uniforms: Record<string, {value: unknown}>) => {
     uniforms.uShadowMap!.value = target.depthTexture;
     uniforms.uShadowMatrix!.value = matrix;
     (uniforms.uShadowOn!.value as THREE.Vector3).set(1, (input.reach * 2) / pixels, input.soft ?? 0.06);
+    if (uniforms.uWet) {
+      const color = (uniforms.uColor!.value as THREE.Vector3).toArray(), grey = color[0] * 0.21 + color[1] * 0.72 + color[2] * 0.07, most = Math.min(1, 0.5 / grey);
+      ground.set(...color.map(v => mix(v, grey, 0.4) * most) as V3, uniforms.uHeight!.value as number);
+    }
+    if (uniforms.uGround) { uniforms.uGround.value = ground; uniforms.uSunlit!.value = sunlit.texture; }
   };
   return {
     mesh,
@@ -447,6 +489,9 @@ export function createShadow({three, air}: Stage, casters: {mesh: THREE.Mesh<THR
     dispose() {
       target.depthTexture?.dispose();
       target.dispose();
+      sunlit.dispose();
+      sift.dispose();
+      sheet.geometry.dispose();
       geometry.dispose();
       material.dispose();
     },

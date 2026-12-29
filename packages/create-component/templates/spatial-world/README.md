@@ -46,8 +46,8 @@ const camera: CameraKey[] = [   // 相对主角写。两行之间平滑走过，
   {beat: 'in', at: 0, eye: [-3, 1, 8], look: [0, 0, 0], fov: 34},
   {beat: 'stay', at: 0, eye: [0, 0.6, 5], look: [0, 0.2, 0], fov: 34},
 ];
-// sunAt(高度角, 方位角)，方位角 0 在正前方 -z，往右为正
-const light: Light = {sun: sunAt(30, -60), sunColor: [5, 4, 3], zenith: [0.03, 0.03, 0.04], horizon: [0.2, 0.2, 0.2], glow: [0.5, 0.4, 0.3], fog: 0.02};
+// sunAt(高度角, 方位角)，方位角 0 在正前方 -z，往右为正。太阳暖、天光（zenith、horizon）冷，亮面和影子才分得开
+const light: Light = {sun: sunAt(30, -60), sunColor: [5, 4, 2.8], zenith: [0.025, 0.033, 0.05], horizon: [0.19, 0.2, 0.23], glow: [0.5, 0.4, 0.3], fog: 0.02};
 const air = {haze: 0.03, veil: 0, disc: 0, stars: 0};   // 远处变灰、薄云、日轮、星星
 
 export const world: World = {
@@ -108,7 +108,8 @@ export const world: World = {
 - **逐个亮起**：`createSolids` 加 `pick: i => [i, 0, 0, 0], declare: 'uniform float uLit;', uniforms: {uLit: {value: 0}}`，surface 写 `glow += vec3(1., .6, .2)*clamp(uLit - vPick.x, 0., 1.);`，update 里把 `box.uniforms.uLit.value` 从 0 加到个数。
 - **一个接一个**（骨牌、灯一盏盏亮、产量一年年翻）：`../stage/chain.ts` 里 `createChain` 排好每一下在第几秒，`chainSound` 照它配出整条声音，越大越沉，`createChase` 跟着越来越大的那个拍。样子看 `samples/transitions/relay.ts`。
 - **平面版面**：`look: plain()`（文件 plain），颜色原样显示。底色：`const back = createPage(three, {behind: true})`，`back.block(颜色, 0, 0, 1280, 720)`，也要 `follow`。
-- **成像**：`grade` 还能改 `exposure: 1, vignette: .16, rays: 0, tone: .3`，后几项越大越浓。
+- **成像**：`grade` 还能改 `exposure: 1, vignette: .16, rays: 0, tone: .3`，后几项越大越浓。白东西照亮了该是奶油色，成了死白就把 `exposure` 降到 .5。
+- **树影、窗影**：光里加 `gobo: {by: 'leaves', size: 0.3}` 或 `{by: 'window', size: 1}`，画外不用真有树和窗。空墙、空地一下就有了内容。
 - **调色跟着剧情变**：`grade: (t, path) => mixGrade(night, day, ease(4, 6, t))`。`bloomFrom: 1.3` 只让亮处发光（这时 `bloom` 用 .3 到 .7），`contrast: 1.15` 拉开反差，`shadows`、`highlights` 各乘一个颜色。
 - **机身倾斜**：机位表加 `roll: 5`，单位度，往右压。
 - **跨很多倍的镜头**：一口气从桌面拉到星球，用 `zoom.ts` 的 `createLogRig(timeline, camera)`，动手前看 `samples/zoom/README.md`。

@@ -74,6 +74,8 @@ export interface Grade {
   tone?: number;
   /** 多亮才发光，场景里的线性亮度，1 到 3。写了就只有亮处泛光，暗处保持干净，bloom 可以开到 0.3 以上；不写是整幅一起柔化 */
   bloomFrom?: number;
+  /** 亮处怎么收。不写是 soft：白的东西照得再亮也带着光的颜色，亮面暖、影子冷才看得出来；film 早早压平、泛白，更像老胶片 */
+  curve?: 'soft' | 'film';
   /** 反差。不写是 1，1.1 到 1.3 更硬朗 */
   contrast?: number;
   /** 暗部、亮部各乘一个颜色，[1, 1, 1] 是不偏 */
@@ -133,7 +135,12 @@ export type Story = {
 export type CameraPose = {eye: V3; look: V3; up: V3; fov: number; shot?: number; /** 最近、最远能看到哪，不写是 0.05 和 2600 */ near?: number; far?: number; /** 甩得多猛，0 到 1，糊跟着拉长。joins.ts 自己会写 */ whip?: number;
   /** 过曝几倍，成像自己乘上去 */ over?: number; /** 正在换画面，怎么合成。镜头表的 enter 会写 */ join?: Joining; /** 这个镜头是怎么进来的，plan.mjs 照它写时间表 */ enter?: string};
 export type Light = {sun: V3; sunColor: V3; zenith: V3; horizon: V3; glow: V3; fog: number;
+  /** 太阳照亮的地面、桌面映到旁边东西背光面和底下的颜色。createFloor 写进 shadow.cover 就自动有，用它的 color；地上另画了别的颜色时填平均色，雪地 [.8, .85, .9]，草地 [.12, .2, .05] */ bounce?: V3;
+  /** 太阳先穿过一层东西再照进来，画面里不用真摆树和窗 */ gobo?: Gobo;
   /** 空气也能一刻一个样：雾起了、散了，或者这个镜头比别的浑。只写要变的，别的照 world.air */ air?: Partial<AirSettings>};
+
+/** leaves 是树叶漏下来的碎光斑，会自己轻轻晃；window 是窗格的方影。一大块干净的面加上它，立刻有远近、有时辰 */
+export type Gobo = {by: 'leaves' | 'window'; /** 一个光斑、一格窗多大，世界单位 */ size: number; /** 挡掉几成光，不写 .7 */ much?: number; /** 边有多软，按 size 的几成算 */ soft?: number; /** 顺着光看过去往右、往上挪多少。跟着时间变，影子就慢慢爬 */ at?: [number, number]; /** 转多少度 */ turn?: number};
 
 /** 由时间算出来的一切。必须是时间的纯函数，不能记住上一帧。 */
 export type Path = {

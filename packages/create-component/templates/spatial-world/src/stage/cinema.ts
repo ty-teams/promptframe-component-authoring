@@ -24,7 +24,7 @@ import type {AirSettings, Grade, Lens, Light, Look, Path, Stage, Volume} from '.
 export const FRONT_LAYER = 1;
 export const FRONT_NAME = 'front';
 /** 克制的底子：高光收得住，东西落得稳，颜色几乎不偏。用法 cinema({grade: {...studio, exposure: 1.2}, air}) */
-export const studio: Grade = {exposure: 1, bloom: 0.07, vignette: 0.16, grain: 0.008, saturation: 1, shutter: 0.4, contact: 0.8, rays: 0, tone: 0.3};
+export const studio: Grade = {exposure: 1, bloom: 0.07, vignette: 0.16, grain: 0.016, saturation: 1, shutter: 0.4, contact: 0.8, rays: 0, tone: 0.3};
 
 /** 两种调色之间取一个，让调色跟着剧情走：grade: t => mixGrade(night, day, ease(4, 6, t)) */
 export function mixGrade(a: Grade, b: Grade, u: number): Grade {
@@ -32,11 +32,11 @@ export function mixGrade(a: Grade, b: Grade, u: number): Grade {
   for (const key of Object.keys(out) as (keyof Grade)[]) {
     const one = a[key] ?? NEUTRAL[key] ?? b[key];
     const two = b[key] ?? NEUTRAL[key] ?? a[key];
-    Object.assign(out, {[key]: Array.isArray(one) ? mix3(one, two as V3, u) : mix(one as number, two as number, u)});
+    Object.assign(out, {[key]: typeof one === 'string' ? (u < 0.5 ? one : two) : Array.isArray(one) ? mix3(one, two as V3, u) : mix(one as number, two as number, u)});
   }
   return out;
 }
-const NEUTRAL: Partial<Grade> = {tone: 1, contrast: 1, shadows: [1, 1, 1], highlights: [1, 1, 1]};
+const NEUTRAL: Partial<Grade> = {tone: 1, contrast: 1, curve: 'soft', shadows: [1, 1, 1], highlights: [1, 1, 1]};
 
 /** 片子没写 lightAt 时用的光：侧上方一盏白灯，四周是中性灰 */
 const PLAIN_LIGHT: Light = {sun: [0.4, 0.8, 0.45], sunColor: [1, 1, 1], zenith: [0.3, 0.32, 0.35], horizon: [0.5, 0.5, 0.5], glow: [0, 0, 0], fog: 0};
@@ -359,12 +359,23 @@ export const cinema = <P extends Path>(settings: {
     }`);
   const gradePass = stage({
     uScene: {value: null}, uBloom: {value: null}, uRays: {value: null}, uFrame: {value: 0},
-    uGrade: {value: new three.Vector4()}, uSaturation: {value: 1}, uTone: {value: 1}, uAspect: {value: 16 / 9},
+    uGrade: {value: new three.Vector4()}, uSaturation: {value: 1}, uTone: {value: 1}, uFilm: {value: 0}, uAspect: {value: 16 / 9},
     uFrom: {value: 0}, uContrast: {value: 1}, uShadows: {value: new three.Vector3()}, uHighlights: {value: new three.Vector3()},
   }, /* glsl */ `
-    uniform sampler2D uScene; uniform sampler2D uBloom; uniform sampler2D uRays; uniform float uFrame; uniform vec4 uGrade; uniform float uSaturation; uniform float uTone; uniform float uAspect;
+    uniform sampler2D uScene; uniform sampler2D uBloom; uniform sampler2D uRays; uniform float uFrame; uniform vec4 uGrade; uniform float uSaturation; uniform float uTone; uniform float uFilm; uniform float uAspect;
     uniform float uFrom; uniform float uContrast; uniform vec3 uShadows; uniform vec3 uHighlights;
     varying vec2 vUv;
+    // 软曲线：暗处和中间跟胶片一样，往亮处去不提前压平，所以白东西照亮了还带着光的颜色。最后一小截慢慢收，再亮也还分得出一点层次
+    vec3 softCurve(vec3 v){
+      v = mat3(.92, .036, .012, .07, .954, .078, .01, .01, .91)*max(v, vec3(1e-6));  // 特别艳的光互相漏一点，亮到头才不会剩一块纯色。红的往绿里漏得多，亮起来是往橙走，不发粉
+      float top = max(v.r, max(v.g, v.b)), vivid = 1. - min(v.r, min(v.g, v.b))/top;
+      vec4 x = max(log(vec4(v, top)/.194)*1.17, vec4(-8.)), up = step(vec4(0.), x), k = 1. + .3*up;
+      x += .06*x*x*(1. - up);                                       // 暗处放软一点，夜里的东西才看得见
+      vec4 y = .5 + k*(1./(1. + exp(-x/k)) - .5), over = max(y - .93, 0.);
+      y = min(y, vec4(.93)) + .07*(1. - exp(-over/.07));
+      float keep = .35*vivid*(1. - smoothstep(5., 16., top));       // 越艳越要留住自己的颜色，不然落日的天、灯笼一亮就成了柠檬黄；日轮、灯芯这种光源自己照旧亮到发白
+      return pow(mix(y.rgb, pow(v/top, vec3(1./2.2))*y.a, keep), vec3(2.2));
+    }
     // 胶片响应曲线（ACES 的常用拟合）：高光柔和地收住，不会一片死白
     vec3 filmCurve(vec3 v){
       v = mat3(.59719, .076, .0284, .35458, .90834, .13383, .04823, .01566, .83777)*v;
@@ -379,7 +390,8 @@ export const cinema = <P extends Path>(settings: {
       c = ${rich ? 'uFrom > 0. ? c + texture2D(uBloom, vUv).rgb*uGrade.y + texture2D(uRays, vUv).rgb : ' : ''}mix(c, texture2D(uBloom, vUv).rgb, uGrade.y) + texture2D(uRays, vUv).rgb;
       vec2 off = (vUv - .5)*vec2(uAspect/1.5, 1.);
       c *= 1. - uGrade.z*smoothstep(.12, .95, dot(off, off)*2.2);
-      c = filmCurve(${rich ? '.18*pow(max(c*uGrade.x, 0.)/.18, vec3(uContrast))' : 'c*uGrade.x'}*1.55);   // 反差以中灰为轴拉开
+      c = ${rich ? '.18*pow(max(c*uGrade.x, 0.)/.18, vec3(uContrast))' : 'c*uGrade.x'};   // 反差以中灰为轴拉开
+      c = uFilm > .5 ? filmCurve(c*1.55) : softCurve(c);
       float grey = dot(c, vec3(.2126, .7152, .0722));
       c = mix(vec3(grey), c, uSaturation);
       // 暗部推一点蓝绿，亮部推一点暖，整片的色调靠这一步统一
@@ -388,7 +400,7 @@ export const cinema = <P extends Path>(settings: {
       ${rich ? 'c *= mix(uShadows, uHighlights, smoothstep(.02, .6, grey));' : ''}
       c = clamp(c, 0., 1.);
       c = mix(c*12.92, 1.055*pow(c, vec3(1./2.4)) - .055, step(vec3(.0031308), c));
-      float grain = (noise_(1u) + noise_(2u) - 1.)*uGrade.w*(1. - .6*grey);
+      float level = dot(c, vec3(.2126, .7152, .0722)), grain = (noise_(1u) + noise_(2u) - 1.)*uGrade.w*(.5 + 2.*level*(1. - level));   // 颗粒落在不明不暗的地方，全黑全白减半
       float dither = (noise_(3u) - noise_(4u))/255.;
       gl_FragColor = vec4(clamp(c + grain + dither, 0., 1.), 1.);
     }`);
@@ -589,6 +601,7 @@ export const cinema = <P extends Path>(settings: {
       gradePass.uniforms.uGrade!.value.set(GRADE.exposure, GRADE.bloom, GRADE.vignette, GRADE.grain);
       gradePass.uniforms.uSaturation!.value = GRADE.saturation;
       gradePass.uniforms.uTone!.value = GRADE.tone ?? 1;
+      gradePass.uniforms.uFilm!.value = GRADE.curve === 'film' ? 1 : 0;
       gradePass.uniforms.uFrom!.value = GRADE.bloomFrom ?? 0;
       gradePass.uniforms.uContrast!.value = GRADE.contrast ?? 1;
       gradePass.uniforms.uShadows!.value.set(...(GRADE.shadows ?? [1, 1, 1]));

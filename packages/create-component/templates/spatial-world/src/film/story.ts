@@ -40,7 +40,7 @@ export const createRoute = (timeline: Timeline) => createRoad(timeline, [
 
 /** 每个地方一套光。屋里主光偏暖、环境光压得暗，受光和背光两面才分得开；外面是傍晚 */
 export const LIGHTS: Record<string, Light> = {
-  hall: {sun: sunAt(24, -72), sunColor: [5.2, 4.1, 3.1], zenith: [0.026, 0.031, 0.037], horizon: [0.23, 0.225, 0.225], glow: [0.55, 0.42, 0.3], fog: 0.02},
+  hall: {sun: sunAt(24, -72), sunColor: [5.2, 4.1, 2.9], zenith: [0.025, 0.032, 0.046], horizon: [0.21, 0.214, 0.24], glow: [0.55, 0.42, 0.3], fog: 0.02},
   field: {...hourLight(17.2, -60), air: {haze: 0.0022, veil: 0.7}},
 };
 /** haze 让远处慢慢化进空气，远近就分出来了。地方越大要越小，外面那份写在上面 */

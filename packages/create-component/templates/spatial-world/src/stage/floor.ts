@@ -3,7 +3,7 @@
  * wet 是反光多少，rough 是倒影多糊。想画格线、道路、水渍，传 surface 改 albedo、wet、rough、glow。
  */
 import type * as THREE from 'three';
-import {AIR_GLSL, DETAIL_GLSL} from './air';
+import {AIR_GLSL, DETAIL_GLSL, GOBO_GLSL} from './air';
 import {LAMP_GLSL} from './lamps';
 import {createMirror} from './mirror';
 import {SHADOW_GLSL} from './solids';
@@ -23,7 +23,7 @@ export function createFloor({three, air, noise}: Stage, input: {
   const mirror = createMirror(three, air, mesh, height);
   const uniforms: Record<string, {value: unknown}> = {
     ...air.uniforms, ...mirror.uniforms, uNoise: {value: noise},
-    uColor: {value: new three.Vector3(...input.color)}, uWet: {value: input.wet ?? 0.5}, uRough: {value: input.rough ?? 0.4},
+    uColor: {value: new three.Vector3(...input.color)}, uWet: {value: input.wet ?? 0.5}, uRough: {value: input.rough ?? 0.4}, uHeight: {value: height},
     uShadowMap: {value: null as THREE.Texture | null}, uShadowMatrix: {value: new three.Matrix4()}, uShadowOn: {value: new three.Vector3()},
     ...input.uniforms,
   };
@@ -37,6 +37,7 @@ export function createFloor({three, air, noise}: Stage, input: {
       ${AIR_GLSL}
       ${SHADOW_GLSL}
       ${DETAIL_GLSL}
+      ${GOBO_GLSL}
       ${air.lamps ? LAMP_GLSL : ''}
       uniform sampler2D uMirrorMap; uniform sampler2D uNoise; uniform vec3 uColor; uniform float uWet; uniform float uRough;
       varying vec3 vWorld; varying vec4 vMirror;
@@ -51,7 +52,7 @@ export function createFloor({three, air, noise}: Stage, input: {
         float wet = uWet, rough = uRough;
         ${input.surface ?? ''}
         { // 单独一层作用域，surface 里的变量名可以随便起
-        float lit = sunlight(vWorld, vec3(0., 1., 0.));
+        float lit = sunlight(vWorld, vec3(0., 1., 0.))*throughGobo(vWorld);
         if (uShadowOn.z > 0.) lit = calm(lit);
         vec3 color = albedo*(uSunColor*max(uSun.y, 0.)*lit*1.7 + uZenith*4.2 + uHorizon*.9);${air.lamps ? `
         vec3 lampLit, lampGloss, lampBack, lampRoom;

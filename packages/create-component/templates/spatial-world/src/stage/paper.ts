@@ -69,8 +69,6 @@ const FACE = (count: number, letter: boolean, torn: boolean, input: {declare?: s
   ${lamps ? LAMP_GLSL : ''}
   uniform sampler2D uPicture; uniform vec3 uLamp; uniform float uFlat; uniform float uPaper; uniform vec4 uLine[${count}]; uniform vec2 uBent[${count}];   // uBent：折到几成、翻过去的那片有多长
   uniform ${letter ? 'sampler2D' : 'vec3'} uBack;
-  /** 朝着 n 的那一面，新世界的天光有多亮 */
-  vec3 skyOn(vec3 n){ return (uZenith*4.2 + uHorizon*.9)*max(.42 + .58*n.y, .03) + (uHorizon*.55 + uGlow*.3)*max(dot(n, normalize(vec3(uSun.x, .12, uSun.z)))*.7 + .3, 0.); }
   ${input.declare ?? ''}
   void main(){
     vec2 p = (vSheet - .5)*uSize, at = p/(uSize - ${2 * RIM}) + .5;   // at 是画面坐标，左下角 0，右上角 1
