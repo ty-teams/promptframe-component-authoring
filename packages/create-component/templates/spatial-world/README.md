@@ -127,10 +127,10 @@ export const room: Scene = {
   - 会缩放的 Group 里，花纹改用 `homeNoise(4.)`、`homeBump(n, 4., .02)` 和 `vHome`，`vSize` 要除以 `vUnit`，否则花纹会在东西表面滑动。
   - 自己画的格子、条纹、灯点，远了会闪：条纹用 `stripe(x, 宽)`，其余用 `mix(平均色, 花纹, fadeDetail(p))`，`p` 一格等于 1、取小数之前的。
   - 地面写在 `createFloor` 的 `surface` 里，能改 `vec3 albedo glow`、`float wet rough`，能读 `vec2 p`（即 `vWorld.xz`）和噪声 `vec4 grain fine`，没有 `noiseOn`。`uTime` 是第几秒。
-- **材质和打光**：纸、陶、木、漆、石、绒、冰、织物、砖、金属的现成材质在 `surfaces.ts`，写法 `createSolids(stage, {geometry, ...clay()})`。旧船壳、集装箱用 `weathered`；不锈钢 `brushed({along: 'round'})`；旧金属加 `old`；鲸、象、鱼、短毛用 `hide.ts`。选法和打光看 `samples/surfaces.md`。
+- **材质和打光**：纸、陶、木、漆、石、绒、冰、织物、棉布、砖、金属的现成材质在 `surfaces.ts`，写法 `createSolids(stage, {geometry, ...clay()})`。旧船壳、集装箱用 `weathered`；不锈钢 `brushed({along: 'round'})`；旧金属加 `old`；鲸、象、鱼、短毛用 `hide.ts`。选法和打光看 `samples/surfaces.md`。
 - 没有 three 的灯，`MeshStandardMaterial` 会全黑；`.glb` 模型用 `createModel` 放进来就正常。颜色是线性值。
 
-声音默认要有，用户要静音才不交：先铺底噪，再给动作配短声。先挑真录音，layers：breeze sea deep gurgle rapids engine pen room grass valley leaves（可写 `pitch`）boil sizzle roll gallop march armour；hits：plunge breach skip swish breath coin clink clock hook glass tile book door stone slump surge tramp snort neigh pour chop dish。另有 layers：wind stream waves rumble hum rain air；hits：splash drop thud chime click whoosh knock slide drum paper fold smooth squeeze crease rip boom creak riser groan pluck tine（见 `types.ts`；creak、riser 后接 slump、boom）。短声能写 `size`（多高，米）：门 2，楼 30；sprinkles（加 `perSecond`）：sparkle bubbles ticks rip。`spaces` 写何时在哪里（`under` 是水下），短声也能写。马队看 `cannae`。
+声音默认要有，用户要静音才不交：先铺底噪，再给动作配短声。先挑真录音，layers：breeze sea deep gurgle rapids engine pen room grass valley leaves（可写 `pitch`）boil sizzle sewing roll gallop march armour；hits：plunge breach skip swish breath coin clink clock hook glass tile book door stone slump surge tramp snort neigh pour chop dish cloth。另有 layers：wind stream waves rumble hum rain air；hits：splash drop thud chime click whoosh knock slide drum paper fold smooth squeeze crease rip boom creak riser groan pluck tine（见 `types.ts`；creak、riser 后接 slump、boom）。短声能写 `size`（多高，米）：门 2，楼 30；sprinkles（加 `perSecond`）：sparkle bubbles ticks rip。`spaces` 写何时在哪里（`under` 是水下），短声也能写。马队看 `cannae`。
 
 ## 跟着旁白的字走
 
@@ -199,6 +199,7 @@ createSolids(stage, {geometry: new three.BoxGeometry(1, 1, 1), color: hex('#ffff
 - `dive` 水上飞机扎进峡湾，靠 `flight.ts`。
 - `tower` 线冲出图表。
 - `moonfold` 纸折到月亮。看亮、空、大字。
+- `hem` 妈妈一年放一道裤脚。看日常，一根线带镜头。
 - `dolphin` 穿过鱼群；`caisson` 停在水线上。都靠 `underwater.ts`。
 - `atlas` 海图变实景，用 `chart.ts`。
 - `cables` 电报线绕地球一圈，用 `globe.ts`。
