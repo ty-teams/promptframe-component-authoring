@@ -51,8 +51,9 @@ room-1（两条叠起来）            Clock（两下之间的空当）     derj
 grass-1                         wind in bushes edited.wav   mricken1         https://freesound.org/s/380941/
 hook-1                          TubeSqueak04_NTG3.wav       uwesoundboiz     https://freesound.org/s/109826/
 birds-1                         bird_4.wav                  0b111            https://freesound.org/s/431746/
-flutter-1（两条叠起来）         paper_rustle_2.wav          StarTowerStudio  https://freesound.org/s/426815/
-                                flapping cloth.wav          memuse           https://freesound.org/s/280205/
+flutter-1（三条叠起来）         paper_rustle_2.wav          StarTowerStudio  https://freesound.org/s/426815/
+                                paper_rustle_1.wav          StarTowerStudio  https://freesound.org/s/426816/
+                                F4_clothes in the wind.mp3  Iamgiorgio       https://freesound.org/s/371717/
 peg-1                           29.wav（木头敲击）          adcbicycle       https://freesound.org/s/13981/
 peg-2                           26.wav（木头敲击）          adcbicycle       https://freesound.org/s/13978/
 sheet-1 sheet-2                 PageRustle                  Tomoyo Ichijouji https://freesound.org/s/211246/

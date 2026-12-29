@@ -8,7 +8,7 @@
  *   接着长高的图表    stage/tower.ts。线怎么走写在 POINTS，第几秒走到哪写在 climb 的 when
  *   先跟地、再跟线头   SHOTS：follow 是 0 时照地上的位置拍，是 1 时照着线头拍，中间自己过渡
  *   越高天越黑        createPath 的 lightAt，四个高度四种天
- *   纸响在点子上      sound 里的 climb.opens，每翻开一折响一声
+ *   纸响在点子上      sound 里的 climb.opens，每翻开一折响一声；冲进太空那半秒，所有声音一起收掉，只剩很低的一点底
  */
 import {createBillow, type Billow} from '../stage/billow';
 import {cinema, studio} from '../stage/cinema';
@@ -81,6 +81,8 @@ function createPath(timeline: Timeline): Tower {
   };
 }
 
+/** 第几秒冲出最后一层云：从这儿起，太空里没有声音 */
+const HUSH = 7.4;
 const air = {haze: 1 / 2600, thick: 120, veil: 0.7, disc: 0, stars: 0};
 export const world: World<Tower> = {
   story: {
@@ -89,13 +91,13 @@ export const world: World<Tower> = {
     words: {}, narration: [],
     sound: {
       spaces: [{from: ['floor', 0], kind: 'field'}],
-      layers: [{kind: 'sea', from: ['floor', 0], to: ['climb', 0.45], gain: [0.6, 0.1]}, {kind: 'breeze', from: ['floor', 0], to: ['climb', 0.7], gain: [0.3, 0.7], follow: 0.5}, {kind: 'air', from: ['climb', 0.5], to: ['above', 1], gain: 0.6}],
+      layers: [{kind: 'sea', from: ['floor', 0], to: ['climb', 0.45], gain: [0.6, 0.1]}, {kind: 'breeze', from: ['floor', 0], to: ['floor', 0, HUSH + 0.35], gain: [0.3, 0.8], follow: 0.5}, {kind: 'rumble', from: ['floor', 0, HUSH - 0.4], to: ['above', 1], gain: 0.16}],
       hits: [
-        ...RECORDS.map((_, i) => climb.reached[i]!).map((s, i) => ({kind: 'tine' as const, at: ['floor', 0, arrive(s)] as const, gain: i < 6 ? 0.35 : 0.6, note: [392, 440, 440, 494, 494, 587, 784, 880, 988, 1175][i]!})),
-        ...climb.opens.flatMap((t, i) => { const quiet = i > 6 ? 0.45 : 1; return [{kind: 'paper' as const, at: ['floor', 0, t + 0.1] as const, gain: 0.5 * quiet}, {kind: 'fold' as const, at: ['floor', 0, t + 0.72] as const, gain: 0.75 * quiet}]; }),
-        {kind: 'whoosh', at: ['floor', 0, 3.9], gain: 0.9}, {kind: 'whoosh', at: ['floor', 0, 6.1], gain: 0.7}, {kind: 'drum', at: ['floor', 0, 8.55], gain: 0.7}, {kind: 'whoosh', at: ['floor', 0, 10.5], gain: 0.4},
+        ...RECORDS.map((_, i) => arrive(climb.reached[i]!)).flatMap((t, i) => t < HUSH - 0.5 ? [{kind: 'tine' as const, at: ['floor', 0, t] as const, gain: 0.35, note: [392, 440, 440, 494, 494, 587, 587, 659, 659, 659][i]!}] : []),
+        ...climb.opens.filter(t => t < HUSH - 0.9).flatMap((t, i) => { const quiet = i > 6 ? 0.45 : 1; return [{kind: 'paper' as const, at: ['floor', 0, t + 0.1] as const, gain: 0.5 * quiet}, {kind: 'fold' as const, at: ['floor', 0, t + 0.72] as const, gain: 0.75 * quiet}]; }),
+        {kind: 'whoosh', at: ['floor', 0, 3.9], gain: 0.9}, {kind: 'whoosh', at: ['floor', 0, 6.1], gain: 0.7},
       ],
-      sprinkles: [], pads: [{from: ['floor', 0], to: ['climb', 0.1], notes: [98, 146.8], gain: 0.35}, {from: ['climb', 0], to: ['above', 0.05], notes: [98, 196, 293.7, 392], gain: 0.75}, {from: ['above', 0], to: ['above', 1], notes: [73.4, 146.8, 220, 370], gain: 0.6}],
+      sprinkles: [], pads: [{from: ['floor', 0], to: ['climb', 0.1], notes: [98, 146.8], gain: 0.35}, {from: ['climb', 0], to: ['floor', 0, HUSH], notes: [98, 146.8, 196, 293.7], gain: 0.75}, {from: ['above', 0.35], to: ['above', 1], notes: [49, 73.4], gain: 0.3}],
     },
   },
   air, createPath,
