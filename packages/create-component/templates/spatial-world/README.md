@@ -103,14 +103,14 @@ export const room: Scene = {
 - **拼东西**：`createWorkshop` 有圆角盒、车件、弯管、放样、带洞的板，一把椅子拼好 `build({count: 8})` 摆八把。近看再加铆钉、螺栓、板缝，磨损自带；车件加 `open` 就是剖开。写法在 `../stage/workshop.ts` 开头，样子看 `samples/compressor.ts`。
 - **第一视角**：`cameraAt: createEyes(timeline, {body, gaze, breath, steps, hits})`，身体走到哪、眼睛看什么分两张表写，身体再颠，眼睛也钉得住；呼吸、脚步、碰撞不写就不抖。写法在 `../stage/eyes.ts` 开头，照 `samples/hallway.ts` 改。
 - **光会变**：`lightAt: createDaylight(timeline, keys, 方位角)`，每行 `{beat, at}` 加 `light` 那些项，`sun` 只写高度角。`lightAt` 的返回值里加 `air: {haze: 1/800}`，雾就能起能散。
-- **灯**（桌面、书房、夜里的戏）：`createPath` 里写 `lampsAt: t => [{at, aim, color, power, size, beam}]`，最多四盏，近亮远暗，影子和倒影自动有。不写 `aim` 就四面都照：马灯、篝火。写法在 `../stage/lamps.ts` 开头，样子看 `samples/desk/`。
+- **灯**（桌面、书房、夜里的戏）：`createPath` 里写 `lampsAt: t => [{at, aim, color, power, size, beam}]`，最多四盏，近亮远暗，影子和倒影自动有。不写 `aim` 就四面都照：马灯、篝火。写法在 `../stage/lamps.ts` 开头，样子看 `samples/desk`。
 - **逐个亮起**：`createSolids` 加 `pick: i => [i, 0, 0, 0], declare: 'uniform float uLit;', uniforms: {uLit: {value: 0}}`，surface 写 `glow += vec3(1., .6, .2)*clamp(uLit - vPick.x, 0., 1.);`，update 里把 `box.uniforms.uLit.value` 从 0 加到个数。
-- **草、树**：`../stage/grass.ts` 的 `createGrass`，`../stage/trees.ts` 的 `createTrees`（`leaf` 0 到 1：枯枝到满叶），同一个 `wind` 就一起动。照 `samples/meadow`、`samples/thaw` 改。
+- **草、树**：`../stage/grass.ts` 的 `createGrass`，`../stage/trees.ts` 的 `createTrees`（`leaf` 0 到 1：枯枝到满叶），同一个 `wind` 一起动，灯下都投影子。照 `samples/meadow`、`samples/thaw` 改。
 - **成片的灯、大山、天亮**：`../stage/lights.ts` 的 `createLights`；`../stage/mountains.ts` 的 `createMountains`，`dawn(几度)` 让明暗线从山尖爬到谷底。照 `samples/pass` 改。
 - **一个接一个**（骨牌、一年年翻的产量）：`../stage/chain.ts` 里 `createChain` 排好每一下在第几秒，`chainSound` 照它配声音，越大越沉，`createChase` 跟着越来越大的那个拍。样子看 `samples/transitions/relay.ts`。
 - **平面版面**：幕表里写 `look: plain()`（文件 plain），颜色原样显示。底色：`const back = createPage(three, {behind: true})`，`back.block(颜色, 0, 0, 1280, 720)`，也要 `follow`。
 - **成像**：`grade` 还能改 `exposure: 1, vignette: .16, rays: 0, tone: .3`，后几项越大越浓。白东西成了死白就把 `exposure` 降到 .5。
-- **树影、窗影**：光里加 `gobo: {by: 'leaves', size: 0.3}` 或 `{by: 'window', size: 1}`，画外不用真有。
+- **树影、窗影**：光里加 `gobo: {by: 'leaves', size: .3}` 或 `{by: 'window', size: 1}`，画外不用真有。
 - **调色跟着剧情变**：`grade: (t, path) => mixGrade(night, day, ease(4, 6, t))`。`bloomFrom: 1.3` 只让亮处发光（这时 `bloom` 用 .3 到 .7），`contrast: 1.15` 拉开反差，`shadows`、`highlights` 各乘一个颜色。
 - **机身倾斜**：机位表加 `roll: 5`，往右压 5 度。
 - **跨很多倍的镜头**：从桌面拉到星球，用 `zoom.ts` 的 `createLogRig(timeline, camera)`，动手前看 `samples/zoom/README.md`。
@@ -118,9 +118,9 @@ export const room: Scene = {
 - **水面**：湖、河、要看清倒影的水，用 `createWater` 代替 floor，照 `samples/water` 写。开阔的海用 `createSea`，从浪尖到高空是同一片，船坐在浪上，身后自己拖航迹，加 `spray: true` 船头翻白浪、甩水花；云接 `createBillow` 的 `layer`，光只写几点钟 `hourLight(17.5, 60)`。写法在 `../stage/sea.ts` 开头，照 `samples/harbor.ts` 改。
 - **云、烟、火**：能钻过去的云层、被风吹弯的烟柱、亮一下再变黑的火球，用 `createBillow`，光跟着 `lightAt` 走。写成这一幕的 `volume: stage => createBillow(…)`，写法在 `../stage/billow.ts` 开头，样子看 `samples/summit.ts`。落地喷的灰、脚边的淡烟、光里的浮尘用 `createDust`，见 `../stage/dust.ts`。
 - **光点**：`createPoints(stage, {count, color, size, place: (i, random) => ({from, to})})`，`.points` 放进返回值的 `front`，每帧 `.update({travel, alpha, height})`，height 是 update 的第三个参数。
-- **沿着一条路走的东西**：光线、电流、气流、水流。`createFlow(stage, {kind: 'beads', paths: [[起点, 中间点, 终点]], color, width: .02})`，`kind` 有三种：`light` 一整条亮线，`beads` 一粒粒往前跑，`wisp` 一束断断续续的细丝。`.mesh` 放进 `objects`，每帧 `.update({reach, height})`，`reach` 从 0 到 1 就是从头长到尾。亮的背景上加 `solid: 1`。样子看 `samples/flow/`。
-- **字印在东西上**：不进 page，直接摆 `title.mesh`，用 `title.mesh.scale.setScalar(.01)` 缩小。
-- **自己的形状和花纹**：`createSolids(stage, {geometry, color, count: 1, roughness: 0.6, metal: 0, thin: false, surface: 'vec4 g = noiseOn(vWorld*.4, n); albedo *= .6 + .8*g.r; n = bumped(n, vWorld*.4, .02);'})`，前两项必填，纸、叶子这类薄片 thin 要 true。`surface` 是 GLSL，小数写成 `1.`，`discard` 是裁掉；本地构建和校验不编译它，写错要到看图或正式构建才报。变量名别用 GLSL 保留字，常撞上的有 `cast filter input output sample half common active using template`。`pow` 的底数、`sqrt` 和 `normalize` 的输入可能为负或为零时先 `max` 一下，不然本机看着正常，真显卡上是黑白碎块。
+- **沿着一条路走的东西**：光线、电流、气流、水流。`createFlow(stage, {kind: 'beads', paths: [[起点, 中间点, 终点]], color, width: .02})`，`kind` 有三种：`light` 一整条亮线，`beads` 一粒粒往前跑，`wisp` 一束断断续续的细丝。`.mesh` 放进 `objects`，每帧 `.update({reach, height})`，`reach` 从 0 到 1 就是从头长到尾。亮的背景上加 `solid: 1`。样子看 `samples/flow`。
+- **字印在东西上**：不进 page，直接摆 `title.mesh`，`title.mesh.scale.setScalar(.01)` 缩小。
+- **自己的形状和花纹**：`createSolids(stage, {geometry, color, count: 1, roughness: .6, metal: 0, thin: false, surface: 'vec4 g = noiseOn(vWorld*.4, n); albedo *= .6 + .8*g.r; n = bumped(n, vWorld*.4, .02);'})`，前两项必填，纸、叶子这类薄片 thin 要 true。`surface` 是 GLSL，小数写成 `1.`，`discard` 是裁掉；本地构建和校验不编译它，写错要到看图或正式构建才报。变量名别用 GLSL 保留字，常撞上的有 `cast filter input output sample half common active using template`。`pow` 的底数、`sqrt` 和 `normalize` 的输入可能为负或为零时先 `max` 一下，不然本机看着正常，真显卡上是黑白碎块。
   - 实体能改 `vec3 albedo glow n`、`float rough metal`，能读 `vWorld vLocal vSize vPick`。`noiseOn(坐标, n)` 返回四层 0~1 的噪声，r 最粗、b 最细；`bumped` 末项是起伏多高，光滑的金属给 .002。
   - 会缩放的 Group 里，花纹改用 `homeNoise(4.)`、`homeBump(n, 4., .02)` 和 `vHome`，`vSize` 要除以 `vUnit`，否则花纹会在东西表面滑动。
   - 自己画的格子、条纹、灯点，远了会闪：条纹用 `stripe(x, 宽)`，其余用 `mix(平均色, 花纹, fadeDetail(p))`，`p` 一格等于 1、取小数之前的。

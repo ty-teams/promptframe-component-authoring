@@ -51,22 +51,17 @@ export function createLamps(three: typeof THREE) {
     const previous = renderer.getRenderTarget();
     const clear = renderer.autoClear;
     renderer.autoClear = false;
+    const lent = casters.map(one => ({one, children: one.children, own: one.material}));
+    for (const {one} of lent) { one.material = one.userData.depth as THREE.Material; one.children = []; }
+    group.children = casters;   // 临时借来画一遍，不改它们原来的父子关系。一起画，草分成几十块也只算一趟
     for (let i = 0; i < SHADOWED; i += 1) {
       if (lens[i]!.x <= 0) continue;
       renderer.setRenderTarget(targets[i]!);
       renderer.clear();
-      for (const one of casters) {
-        const {parent, children, material: normal} = one;
-        one.material = one.userData.depth as THREE.Material;
-        one.children = [];
-        group.children = [one]; // 临时借来画一遍，不改它原来的父子关系
-        renderer.render(group, cameras[i]!);
-        group.children = [];
-        one.parent = parent;
-        one.children = children;
-        one.material = normal;
-      }
+      renderer.render(group, cameras[i]!);
     }
+    group.children = [];
+    for (const {one, children, own} of lent) { one.children = children; one.material = own; }
     renderer.autoClear = clear;
     renderer.setRenderTarget(previous);
   };

@@ -4,7 +4,7 @@
  *   const grass = createGrass(stage, {center: [0, 0, 0], reach: 26, near: 3, height: .34});   // 按米写
  *   objects 里放 ...grass.meshes。风和灯自己跟着时间走，不用每帧更新
  *
- * 光用 lampsAt（灯不写 aim 就是四面都照）和 lightAt；光在草里走多深、剩多少按灯多高算，灯一晃明暗跟着晃。太阳底下要树影，把它传进 createShadow 的 cover。
+ * 光用 lampsAt（灯不写 aim 就是四面都照）和 lightAt；灯周围两三米每根草都投影子，灯一晃影子跟着晃；再远按灯多高、草多深估。太阳底下要树影，把它传进 createShadow 的 cover。
  * 风写在 wind 里：gusts 是第几秒有一阵风吹到 center。windAt(t) 是这一刻有多大，挂着的灯、衣角、风声都照它走。
  * 地不平就传 ground，树桩、石头、路用 clear 空出来。
  */
@@ -140,12 +140,16 @@ export function createGrass(stage: Stage, {center = [0, 0, 0], reach = 26, near 
         float wide = aTrait.z*(1. - v*v*.94), least = pixel*.55;
         vec3 n = normalize(cross(up, side));
         float drawn = max(wide, least*(1. - v*.25)); fine = mix(.45, 1., min(wide/drawn, 1.)); p += side*position.x*drawn;   // 细过一个像素就画宽一点、暗一点，不会断成一截截
+        #ifndef FOR_SHADOW
         p = mix(vec3(root.x, aRoot.y, root.y), p, smoothstep(.12, .3, distance(cameraPosition.xz, root) + max(cameraPosition.y - aRoot.y - tall, 0.)));   // 贴到镜头上的收下去
         vSun = sunAt(p, .03);
         vWorld = p; vOut = n; vSide = side; vLeaf = vec3(position.x, v, aTrait.w);
         vLit = lampIn(p, p.y - aRoot.y, vToward, vSeen)*fine;
+        #endif
         gl_Position = projectionMatrix*viewMatrix*vec4(p, 1.);
       }`;
+  /** 近处的草画进灯的影子图 */
+  const depth = new three.ShaderMaterial({uniforms, side: three.DoubleSide, defines: {FOR_SHADOW: ''}, vertexShader, fragmentShader: 'void main(){ gl_FragColor = vec4(1.); }'});
   const material = new three.ShaderMaterial({
     uniforms, side: three.DoubleSide, vertexShader,
     fragmentShader: /* glsl */ `
@@ -216,7 +220,7 @@ export function createGrass(stage: Stage, {center = [0, 0, 0], reach = 26, near 
       box.getCenter(mesh.position);   // 草的位置都是世界坐标，这里只给排先后用
       geometry.boundingSphere = new three.Sphere(new three.Vector3(), box.getSize(new three.Vector3()).length() / 2 + height * 2.5);
       mesh.renderOrder = 0.5;
-
+      if (from === 0) mesh.userData.depth = depth;
       mesh.onBeforeRender = renderer => { uniforms.uTall!.value = renderer.getRenderTarget()?.height ?? 720; };
       geometries.push(geometry);
       meshes.push(mesh);
@@ -267,7 +271,7 @@ export function createGrass(stage: Stage, {center = [0, 0, 0], reach = 26, near 
   return {
     meshes, uniforms,
     /** 时间从 air 走，风也是，所以不用每帧更新 */
-    dispose() { for (const one of geometries) one.dispose(); earth.dispose(); material.dispose(); soil.dispose(); },
+    dispose() { for (const one of geometries) one.dispose(); earth.dispose(); material.dispose(); depth.dispose(); soil.dispose(); },
   };
 }
 
