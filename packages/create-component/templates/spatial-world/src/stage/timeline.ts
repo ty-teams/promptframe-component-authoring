@@ -1,5 +1,5 @@
 /**
- * 把 story.ts 里的节拍和旁白换算成「第几秒」，再按片子的需要选镜头的走法：
+ * 把 beats 里的节拍和旁白换算成「第几秒」，再按片子的需要选镜头的走法：
  *   createRig    一组机位连成一条不断的线
  *   createShots  一张镜头表，到点就换；怎么换写一个词，见 enter.ts
  *   也可以都不用，自己写 cameraAt(t)
@@ -15,7 +15,7 @@ import type {CameraKey, CameraPose, Framing, Light, LightKey, Path, Shot, Story,
 
 export type Timeline = ReturnType<typeof createTimeline>;
 
-/** changes 只写要改的那几段，其余用 story.ts 里的时长 */
+/** changes 只写要改的那几段，其余用 beats 里的时长 */
 export function createTimeline(story: Story, changes: Record<string, number> = {}) {
   const start: Record<string, number> = {};
   const seconds: Record<string, number> = {};
@@ -31,11 +31,11 @@ export function createTimeline(story: Story, changes: Record<string, number> = {
    */
   const when = (id: string | number, u: number | string = 0, later = 0): number => {
     if (typeof id === 'number') return spoken(id, u) + later;
-    if (start[id] === undefined) throw new Error(`story.ts 的 beats 里没有「${id}」这一段`);
+    if (start[id] === undefined) throw new Error(`beats 里没有「${id}」这一段`);
     if (typeof u === 'string') throw new Error(`「${id}」是一段，不是一句旁白。要写到字，beat 写第几句：${u}`);
     return start[id] + seconds[id]! * u + later;
   };
-  /** 每句旁白第几秒开口、多长。有录音的照录音，没有的照 story.ts 里估的 */
+  /** 每句旁白第几秒开口、多长。有录音的照录音，没有的照 narration 里估的 */
   const lines = story.narration.map((line, i, all) => {
     const same = (one: {text: string}) => plain(one.text) === plain(line.text);
     const takes = story.voice?.filter(same) ?? [], made = takes[takes.length - all.slice(i).filter(same).length];   // 同一句话说了几遍就按先后对；录音比句子多，是重配过，取后面的

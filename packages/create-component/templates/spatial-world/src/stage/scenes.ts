@@ -38,7 +38,7 @@ import {clamp01, ease, mix, mix3, softEase} from './maths';
 import {areaOf, coverOf, frameOfSide, move, quat, spin, through, twice, undo, type Area, type Door, type Opening, type Q, type Turn} from './road';
 import {createSets} from './sets';
 import type {Timeline} from './timeline';
-import type {AirSettings, Beat, CameraPose, Grade, Lens, Light, Path, Sound, Stage, Story, V3, Volume, World} from './types';
+import type {AirSettings, Beat, CameraPose, Grade, Lens, Light, Look, Path, Sound, Stage, Story, V3, Volume, World} from './types';
 
 type Built<P> = {objects: THREE.Object3D[]; front?: THREE.Object3D[]; update(path: P, t: number, height: number): void; resize?(width: number, height: number): void; dispose(): void};
 export type Scene<P extends Omit<Path, 'timeline'> = Omit<Path, 'timeline'>> = {
@@ -140,16 +140,18 @@ function gate(at: number, room: [number, number], own: [Camera, Camera], input: 
     },
   };
 }
+const solid = ({eye, q, far, fov}: Pose, base: CameraPose): CameraPose => ({...base, eye, look: plus(eye, spin(q, [0, 0, -1]), far), up: spin(q, [0, 1, 0]), fov});
 /** 断开的换法：两边各算各的 */
 function apart(by: string, at: number, sides?: {before(pose: CameraPose, s: number): CameraPose; after(pose: CameraPose, s: number): CameraPose}): Joint {
   return {by, at, turn: at, before: (pose, t) => sides ? sides.before(pose(t), t - at) : pose(t), after: (pose, t) => sides ? sides.after(pose(t), t - at) : pose(t)};
 }
 const full = (pose: ReturnType<Camera>): CameraPose => ({...pose, up: pose.up ?? [0, 1, 0]});
 
-export function createFilm({scenes: rows, title, description, frame, voice, words, narration = [], sound, grade = studio, air}: {
+export function createFilm({scenes: rows, title, description, frame, voice, words, narration = [], sound, grade = studio, air, look}: {
   title: string; description: string; frame?: Frame; scenes: Row[]; voice?: Story['voice'];
   /** 跨幕的字、旁白和声音写在这里，例如一条从头铺到尾的配乐 */ words?: Story['words']; narration?: Story['narration']; sound?: Partial<Sound>;
   /** 没写自己调色、空气的那几幕用它 */ grade?: Grade; air?: AirSettings;
+  /** 整片换一种成像，例如平面的 plain()。写了它，各幕的调色、对焦、主角、透镜、云烟就不起作用 */ look?: Look<FilmPath>;
 }): World<FilmPath> {
   const scenes = rows.map(row => row.scene), gather = <T>(pick: (scene: Row['scene']) => T[] | undefined) => scenes.flatMap(scene => pick(scene) ?? []);
   const sounds = [...scenes.map(scene => scene.sound), sound], every = <K extends keyof Sound>(kind: K) => sounds.flatMap(one => (one?.[kind] ?? []) as unknown[]) as unknown as NonNullable<Sound[K]>;
@@ -164,28 +166,30 @@ export function createFilm({scenes: rows, title, description, frame, voice, word
   const createPath = (timeline: Timeline): FilmPath => {
     const {width, height} = frameOf(timeline.story), aspect = width / height, begin = scenes.map(scene => timeline.when(scene.beats[0]!.id)), end = scenes.map((_, i) => begin[i + 1] ?? timeline.total);
     const paths = scenes.map((scene, i): Path => ({...scene.createPath({...timeline, total: end[i]!}), timeline}));
-    const joints = rows.slice(1).map(({enter = {}}, k): Joint => {
+    const joints: Joint[] = [];
+    /** 第 i 幕自己的机位，加上换进来那一头的改动 */
+    const come = (i: number, t: number, seen = t): CameraPose => { const raw = (at: number) => full(paths[i]!.cameraAt(at, at === t ? seen : at)), base = raw(t), pose = joints[i - 1]?.after(raw, t) ?? base; return 'q' in pose ? solid(pose, base) : pose; };
+    const joinOf = ({enter = {}}: Row, k: number): Joint => {
       const at = begin[k + 1]!, room: [number, number] = [(end[k]! - begin[k]!) * 0.48, (end[k + 1]! - at) * 0.48], own: [Camera, Camera] = [paths[k]!.cameraAt, paths[k + 1]!.cameraAt], cut = Math.round(at * FPS) / FPS;
       if (enter === 'cut') return apart('', cut);
       if (typeof enter === 'function') {
-        const made = enter({from: own[0], to: own[1], at: cut}), camera = typeof made === 'function' ? made : made.cameraAt, over = typeof made === 'function' ? undefined : made.over;
+        const made = enter({from: (t, seen) => come(k, t, seen), to: own[1], at: cut}), camera = typeof made === 'function' ? made : made.cameraAt, over = typeof made === 'function' ? undefined : made.over;
         const pose = (t: number, seen: number) => ({...full(camera(t, seen)), ...(over ? {over: over(t)} : {})});
-        return {by: 'own', at: cut, turn: cut, before: (_, t) => pose(t, Math.min(t, cut - 0.5 / FPS)), after: (_, t) => pose(t, Math.max(t, cut))};
+        return {by: 'own', at: cut, turn: cut, before: (was, t) => ({...pose(t, Math.min(t, cut - 0.5 / FPS)), shot: was(t).shot}), after: (now, t) => ({...pose(t, Math.max(t, cut)), shot: now(t).shot})};
       }
       if (typeof enter === 'object' && 'through' in enter) return gate(at, room, own, enter.through, aspect, enter.takes);
       if (typeof enter === 'object' && 'same' in enter) { const [was, now] = enter.same, s = now.size / was.size; return pass(at, room, own, {s, q: SAME.q, p: plus(now.at, was.at, -s)}, 'same', enter.takes); }
       if (typeof enter === 'object' && !('by' in enter)) return pass(at, room, own, SAME, 'melt', enter.takes);
       return apart(typeof enter === 'string' ? enter : enter.by, cut, sidesOf(enter, cut, full(own[0](cut)), full(own[1](cut)), room));
-    });
+    };
+    rows.slice(1).forEach((row, k) => joints.push(joinOf(row, k)));
     const byTime = (t: number) => { let i = 0; while (i < joints.length && t + 1e-6 >= joints[i]!.turn) i += 1; return i; };
 
-    /** 第 i 幕自己的机位，加上进来、出去两头的改动 */
+    /** 再加上换出去那一头的 */
     const own = (i: number, t: number, seen: number): CameraPose => {
-      const raw = (at: number) => full(paths[i]!.cameraAt(at, at === t ? seen : at)), base = raw(t), into = joints[i - 1]?.after(raw, t) ?? base, pose = 'q' in into ? solid(into, base) : into;
-      const out = joints[i]?.before(at => at === t ? pose : raw(at), t) ?? pose;
-      return 'q' in out ? solid(out, base) : out;
+      const pose = come(i, t, seen), out = joints[i]?.before(at => at === t ? pose : full(paths[i]!.cameraAt(at)), t) ?? pose;
+      return 'q' in out ? solid(out, pose) : out;
     };
-    const solid = ({eye, q, far, fov}: Pose, base: CameraPose): CameraPose => ({...base, eye, look: plus(eye, spin(q, [0, 0, -1]), far), up: spin(q, [0, 1, 0]), fov});
     /** 站在第 i 幕里看 t 这一刻：不是它的时间，就从连着的那一幕换算过来 */
     const view = (i: number, t: number, seen = t): CameraPose => {
       const now = byTime(t), side = now < i ? i - 1 : i, joint = joints[side];
@@ -233,7 +237,7 @@ export function createFilm({scenes: rows, title, description, frame, voice, word
   const lists = Object.fromEntries((['pictures', 'clips', 'models'] as const).map(kind => [kind, [...new Set(gather(scene => scene[kind]))]] as const).filter(([, files]) => files.length));
   return {
     story, air: quiet, ...lists, createPath,
-    look: cinema<FilmPath>({
+    look: look ?? cinema<FilmPath>({
       grade: (t, path) => { const {scene, own} = now(path, t); return typeof scene.grade === 'function' ? scene.grade(t, own) : scene.grade ?? grade; },
       air: quiet,
       extras: stage => {

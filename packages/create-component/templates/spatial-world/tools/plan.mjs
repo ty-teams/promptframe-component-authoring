@@ -42,8 +42,8 @@ const wobble = unsteady(); // 另开线程，和下面的一起算
 const GAP = 2 / FPS; // 只防取整差一两帧。录音自己带一点句尾静音，不用另外留空
 const MOST = 10; // 平台允许的最长留白，秒
 const {lines} = timeline;
-if (recorded.length && !story.voice) problems.push('录音的时间写在 src/film/voice.ts 里了，story.ts 还没用上：开头加 import {voice} from \'./voice\'，story 里加一项 voice。');
-else if (recorded.length) for (const [i, line] of lines.entries()) if (!line.words) problems.push(`第 ${i + 1} 句「${line.text}」没有对上录音，时间还是估的。story.ts 里的文字要和配音的稿子一样。`);
+if (recorded.length && !story.voice) problems.push('录音的时间写在 src/film/voice.ts 里了，幕表还没用上：src/film/index.ts 开头加 import {voice} from \'./voice\'，createFilm 里加一项 voice。');
+else if (recorded.length) for (const [i, line] of lines.entries()) if (!line.words) problems.push(`第 ${i + 1} 句「${line.text}」没有对上录音，时间还是估的。narration 里的文字要和配音的稿子一样。`);
 const starts = [0];
 lines.forEach((line, i) => {
   const next = lines[i + 1];
