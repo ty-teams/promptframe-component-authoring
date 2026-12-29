@@ -8,6 +8,7 @@
  * trees 是点名种的，摆在构图要它的地方；count 是再随手撒多少棵，clear 空出路和人站的地方。离 center 不到 near 的叶子一片片画，再远越来越省。
  * leaf 写数：0 是光枝，1 是长满。写 {when, takes}：第几秒开始从 center 长，每棵多少秒长满，跟着风头一棵棵长过去。自己另有主意就每帧改 uniforms.uLeaf.value.x。
  * wind 和 createGrass 传同一个，叶子翻白、草弯腰就是同一阵风。逆光最好看：叶子是透的。
+ * 慢不慢：samples/thaw 里 420 棵连影子，1280×720、GTX 1080 Ti 上每帧约多 2.8 毫秒，减到 210 棵约多 2 毫秒。减半省不到一半，跟前那几棵减不掉。
  */
 import type * as THREE from 'three';
 import {AIR_GLSL} from './air';
