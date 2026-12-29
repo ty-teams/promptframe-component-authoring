@@ -140,14 +140,23 @@ LAYERS = {
     'rain': (lambda t, p: 0.09, lambda t, p: 5200, 1.1, 0.0),
     'air': (lambda t, p: 0.05 * (0.5 + gust(t, 5.0)), lambda t, p: 2300 + 600 * gust(t, 2.0), 0.9, 0.5),
 }
+def growing(gain, a, b):
+    """一个数就一直这么响；两个数是从前一个匀匀地涨到（落到）后一个"""
+    if not isinstance(gain, list):
+        return lambda t: gain
+    low, high = (max(one, 1e-3) for one in gain)
+    return lambda t: low * (high / low) ** min(1, max(0, (t - a) / (b - a)))
+
+
 for number, layer in enumerate(SOUND['layers']):
     level, color, resonance, send = LAYERS[layer['kind']]
     a, b, follow = at(layer['from']), at(layer['to']), layer.get('follow', 0)
+    loud = growing(layer['gain'], a, b)
 
     def moving(t, follow=follow):
         return pace(t) * follow if follow else 0.35
 
-    noise_layer(a, b, lambda t: level(t, moving(t)) * layer['gain'] * window(a, b, t), lambda t: color(t, moving(t)), resonance, 11 + number * 10, send)
+    noise_layer(a, b, lambda t: level(t, moving(t)) * loud(t) * window(a, b, t), lambda t: color(t, moving(t)), resonance, 11 + number * 10, send)
 for number, (start, kind) in enumerate([(-1.0, 'hall'), *moves] if moves else []):
     if kind != 'ear':  # 换地方那一刻，用 0.06 秒从上一路挪到这一路，听不出接缝
         end = [*moves, (TOTAL + 1, None)][number][0]
@@ -159,8 +168,16 @@ for number, (start, kind) in enumerate([(-1.0, 'hall'), *moves] if moves else []
 
 
 # ---------------------------------------------------------------- 短声
+HAND = 0.2  # 没写 size 的短声，听着都是手边这么高的东西
+big = 1.0  # 正在排的这个短声，是手边东西的几倍大：10 是一扇门，100 是一栋楼
+
+
 def tone(start, length, pitch, gain, attack=0.004, bend=0.0, pan=0.5, send=0.4, shape=5.0, overtone=0.0):
     """bend 大于 0 时音高往上翘，水滴的「叮咚」感来自这里"""
+    # 东西大十倍，声音低将近一个八度，也响得更久、起得更慢。越往下越挪不动，42Hz 是底，再低喇叭放不出来
+    if big != 1:
+        pitch, length, attack = ((pitch * big ** -0.27) ** 4 + 42 ** 4) ** 0.25, length * big ** 0.22, attack * big ** 0.3
+    grit = math.log10(big) if big > 1 else 0  # 大东西的低音带一点毛边，手机的小喇叭才听得见
     first = int(start * RATE)
     wet, send = room(start, send)
     left, right = math.cos(pan * math.pi / 2), math.sin(pan * math.pi / 2)
@@ -169,6 +186,8 @@ def tone(start, length, pitch, gain, attack=0.004, bend=0.0, pan=0.5, send=0.4, 
         t = k / RATE
         phase += 2 * math.pi * pitch * (1 + bend * (1 - math.exp(-t * 28))) / RATE
         v = math.sin(phase) + (overtone * math.sin(phase * 2.76) if overtone else 0)
+        if grit:
+            v = math.tanh(v * (1 + grit)) / math.tanh(1 + grit)
         v *= gain * min(1, t / attack) * math.exp(-shape * t / length)
         i = first + k
         dry[0][i] += v * left * (1 - send * 0.5)
@@ -179,13 +198,15 @@ def tone(start, length, pitch, gain, attack=0.004, bend=0.0, pan=0.5, send=0.4, 
 
 def burst(start, length, gain, bright, attack=0.003, decay=9.0, send=0.5):
     """一下噪声：水花、敲击、掠过"""
+    dull = big ** -0.33  # 越大越闷，散得越慢
+    bright, length, decay = min(1, bright * dull), length * big ** 0.25, decay * big ** -0.25
     first = int(start * RATE)
     wet, send = room(start, send)
     for side in (0, 1):
         hold = 0.0
         for k in range(max(0, -first), min(int(length * RATE), N - first)):
             t = k / RATE
-            hold += (bright * math.exp(-t * 5) + 0.03) * (rng.random() * 2 - 1 - hold)
+            hold += (bright * math.exp(-t * 5) + 0.03 * dull) * (rng.random() * 2 - 1 - hold)
             v = hold * gain * min(1, t / attack) * math.exp(-t * decay)
             dry[side][first + k] += v
             wet[side][first + k] += v * send
@@ -232,6 +253,7 @@ def tape(name, start, gain, speed=1.0, pan=0.5, send=0.08, skip=0.0, length=9.0,
         with wave.open(str(Path(__file__).parent / 'paper' / f'{name}.wav')) as source:
             TAPES[name] = source.getframerate(), array('h', source.readframes(source.getnframes()))
     rate, data = TAPES[name]
+    speed *= big ** -0.2  # 大一张纸，翻得慢、声音低
     wet, send = room(start, send)
     step = speed * rate / RATE
     first, count = int(start * RATE), int(min(length, (len(data) / rate - skip) / speed) * RATE) - 2
@@ -277,6 +299,39 @@ def rip(t, g):
         k += rng.uniform(0.6, 1.4) / (9 + 46 * pull)
 
 
+def boom(t, g):
+    """砸下来：一声闷响，地面跟着滚一阵，碎屑最后才落完"""
+    slow = big ** 0.22
+    tone(t, 0.9, 104, 0.62 * g, bend=-0.42, send=0.3, shape=5.5)
+    for _ in range(12):  # 一簇挨得很近的低音，手机喇叭也放得出来，分量靠它
+        tone(t + rng.random() * 0.03, rng.uniform(0.2, 0.5), rng.uniform(190, 900), rng.uniform(0.07, 0.17) * g, attack=0.002, bend=-0.2, pan=rng.uniform(0.25, 0.75), send=0.3, shape=6)
+    burst(t, 0.4, 0.8 * g, 0.26, attack=0.002, decay=13, send=0.35)
+    for k in range(5):
+        burst(t + (0.09 + 0.12 * k + rng.random() * 0.08) * slow, 0.5, 0.34 * g * 0.72 ** k, 0.05, attack=0.07, decay=6, send=0.4)
+    for _ in range(11):
+        burst(t + (0.12 + rng.expovariate(3.4)) * slow, 0.05, rng.uniform(0.03, 0.16) * g, 0.85, attack=0.001, decay=60, send=0.3)
+
+
+def creak(t, g):
+    """要倒没倒的一声吱呀：一下一下地蹭，越蹭越密，调子往上爬。t 是开始吃劲的那一刻，约响 1.2 秒"""
+    k, length = 0.0, 1.2 * big ** 0.15
+    while k < length:
+        u = k / length
+        loud = g * math.sin(math.pi * min(1, 0.1 + 0.86 * u)) * rng.uniform(0.6, 1)
+        tone(t + k, 0.05, (300 + 210 * u) * rng.uniform(0.98, 1.02), 0.17 * loud, attack=0.0015, pan=0.44, send=0.25, shape=6, overtone=0.45)
+        tone(t + k, 0.03, (1240 + 420 * u) * rng.uniform(0.97, 1.03), 0.05 * loud, attack=0.001, pan=0.56, send=0.25, shape=6)
+        k += rng.uniform(0.7, 1.3) / (15 + 38 * u * u)
+
+
+def riser(t, g):
+    """一口气往上拔，到 t 那一刻突然收住，紧接着就该是撞上的那一声。提前 1.3 秒起"""
+    steps = 26
+    for k in range(steps):
+        u = k / steps
+        burst(t - 1.3 * (1 - u), 0.12, 0.5 * g * u ** 2.2, 0.05 + 0.5 * u * u, attack=0.05, decay=2, send=0.3)
+        tone(t - 1.3 * (1 - u), 0.1, 90 * 5 ** u, 0.12 * g * u ** 2, attack=0.03, pan=0.5, send=0.35, shape=2)
+
+
 HITS = {
     'splash': splash,
     'drop': lambda t, g: tone(t, 0.9, 720, 0.24 * g, bend=0.5, pan=0.47, send=0.8),
@@ -293,11 +348,14 @@ HITS = {
     'pluck': lambda t, g, note=220.0: (tone(t, 1.5, note, 0.26 * g, attack=0.003, send=0.22, shape=6.5), tone(t, 0.3, note * 3.93, 0.07 * g, attack=0.001, send=0.2, shape=7), burst(t, 0.03, 0.1 * g, 0.5, attack=0.0005, decay=120, send=0.1)),
     'tine': lambda t, g, note=880.0: (tone(t, 2.4, note, 0.22 * g, attack=0.002, send=0.35, shape=5.5), tone(t, 0.45, note * 6.27, 0.05 * g, attack=0.001, send=0.3, shape=6), burst(t, 0.012, 0.05 * g, 0.6, attack=0.0005, decay=260, send=0.05)),  # 一头固定的钢片：八音盒、拇指琴
     'whoosh': lambda t, g: burst(t - 0.35, 1.3, 0.5 * g, 0.16, attack=0.4, decay=2.6),
+    'boom': boom,
+    'creak': creak,
+    'riser': riser,
 }
 for hit in SOUND['hits']:
-    here = hit.get('space')
+    here, big = hit.get('space'), hit.get('size', HAND) / HAND
     HITS[hit['kind']](at(hit['at']), hit['gain'], *([hit['note']] if 'note' in hit else []))
-here = None
+here, big = None, 1
 
 
 # ---------------------------------------------------------------- 细碎的声音：先疏后密再疏
