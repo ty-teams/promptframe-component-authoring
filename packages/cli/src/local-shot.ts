@@ -44,6 +44,18 @@ function fingerprint(root: string): string {
   return hash.digest('hex');
 }
 
+/** Vite lists `public/` once, when it starts, and answers 404 for whatever is put there later. Those files are asked for by their
+ * place in the project instead, which it reads from the disk every time. */
+function servesLaterFiles(root: string) {
+  const folder = join(root, 'public'), started = new Set(existsSync(folder) ? readdirSync(folder, { recursive: true }).map(name => normalizePath(String(name))) : []);
+  return (request: { url?: string }, _response: unknown, next: () => void) => {
+    let name = (request.url ?? '').split('?')[0]!.slice(1);
+    try { name = decodeURIComponent(name); } catch { /* not a name of ours */ }
+    if (name && !started.has(name) && statSync(join(folder, name), { throwIfNoEntry: false })?.isFile()) request.url = `/public${request.url}`;
+    next();
+  };
+}
+
 /** What stays open between two looks: the project's modules, a browser, and the drawn world itself. */
 export async function openLocalStudio(root: string) {
   const problems: string[] = [], notes: string[] = [];
@@ -63,6 +75,7 @@ export async function openLocalStudio(root: string) {
         resolveId: id => id === VIRTUAL ? id : undefined,
         load: id => id === VIRTUAL ? LOCAL_SHOT_MODULE : undefined,
         configureServer(serving) {
+          serving.middlewares.use(servesLaterFiles(root));
           serving.middlewares.use(LOCAL_SHOT_PAGE, (_request, response) => { response.setHeader('content-type', 'text/html'); response.end(LOCAL_SHOT_HTML); });
         },
       }],

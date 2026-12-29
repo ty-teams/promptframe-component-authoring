@@ -959,6 +959,7 @@ async function shot(argv: string[]): Promise<void> {
     const {chat, ...taken} = await takeLocalShots(root, {items: items.length ? items : ['all'], width: size('--width'), columns: size('--cols'),
       out: resolve(valueAfter(argv, '--out') ?? join(root, '.promptframe/shots'))});
     printJson({command: 'shot', ...taken});
+    if (taken.notes) console.error(taken.notes.join('\n'));   // a picture that could not be read is drawn grey, and is named here
     if (chat && !hasFlag(argv, '--no-chat')) await showLocalShot(argv, root, chat);
     return;
   }
