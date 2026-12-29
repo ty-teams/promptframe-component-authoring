@@ -114,13 +114,13 @@ vec3 swellAt(vec2 p, float spacing){
   }
   return o;
 }
-/** 坡度。foot 是一个像素盖住多少米；盖不下的浪不算进坡度，算进 lost（这一格里波面有多散） */
-vec2 slopeAt(vec2 p, float foot, inout float lost){
+/** 坡度。foot 是一个像素盖住多少米；盖不下的浪不算进坡度，算进 lost（这一格里波面有多散）。stir 把浪脊打乱：从高处一眼看几公里，九道浪叠出来的花纹会排成一条条平行线 */
+vec2 slopeAt(vec2 p, float foot, vec2 stir, inout float lost){
   vec2 s = vec2(0.), d; vec3 group; moods(p, d, group);
   for (int i = 0; i < WAVES; i++) {
     float see = 1. - smoothstep(.035, .22, foot*WAVE_AK[i].y/6.2832), steep = WAVE_AK[i].x*WAVE_AK[i].y;
     lost += .5*steep*steep*(1. - see*see);
-    if (see > 0.) s += WAVE[i].xy*WAVE_AK[i].x*group[i%3]*cos(phaseOf(i, p, d))*see;
+    if (see > 0.) s += WAVE[i].xy*WAVE_AK[i].x*group[i%3]*cos(phaseOf(i, p, d) + (4. + 60.*WAVE_AK[i].y)*dot(stir, vec2(cos(float(i)*2.4), sin(float(i)*2.4))))*see;
   }
   return s;
 }
@@ -304,7 +304,9 @@ ${spray ? /* glsl */ `          float H = uBow[i].x;
 
         // ---------- 波面 ----------
         float lost = .002*min(SIZE*1.6, 1.);
-        vec2 slope = slopeAt(p, foot, lost);
+        float high_ = smoothstep(.22, .9, foot); vec2 stir = vec2(0.);
+        if (high_ > 0.) stir = high_*(texture2D(uNoise, p/2300.).rg + .6*texture2D(uNoise, vec2(p.x*.83 - p.y*.56, p.x*.56 + p.y*.83)/870.).gr - .8);
+        vec2 slope = slopeAt(p, foot, stir, lost);
         float near1 = 1. - smoothstep(1.6, 9., foot), near2 = 1. - smoothstep(.5, 3.2, foot), near3 = 1. - smoothstep(.16, 1., foot), near4 = 1. - smoothstep(.05, .32, foot);
         vec4 gust = texture2D(uNoise, p/5200. + uTime*.0006), gust2 = texture2D(uNoise, p.yx/1350. - uTime*.001), gust3 = texture2D(uNoise, p/290. + uTime*.003);
         float aloft = smoothstep(1.2, 5., foot);                                   // 从几千米高看，小块的花纹会一格一格重复，换成斜着铺的大块

@@ -1,9 +1,20 @@
 /**
  * 雾里看见灯：海上起雾，小渔船找不到岸，绕了一大圈。一束灯光从浪尖上扫过来，它掉头朝光走。
- * 镜头从浪尖一路升上去：先看见水面上那一圈冤枉路，再穿过云，岛和灯塔其实就在前面，航迹正指着它。
- * 公里级的大场面怎么搭，看这一份：海用 `stage/sea.ts`，云用 `stage/billow.ts` 的 layer，光只写几点钟。
+ * 镜头从浪尖一路升上去：先看见水面上那一圈冤枉路，再从云缝里慢慢钻出来，岛和灯塔其实就在前面，航迹正指着它。
  *
- * 一件事推着一件事：雾薄薄一层贴着水，所以船上看不见岸，升高了就看得见；光是转机，航迹把前因后果写在水面上。
+ * 适合：迷路和找到方向、局部和全局、个人和大势、航海和救援，凡是“当时看不见，站高了才看见”的事。
+ * 别用：主角的脸和动作要一直看得见的事；屋里、城里的事；要讲清一步步怎么做的事。镜头一升上去，人就只剩一个点。
+ *
+ * 几个亮点，都能单独拿走：
+ *   贴着浪尖起伏的机位   createPath 里 low 那一行，机位高度跟着 swell.heightAt 走
+ *   航迹把来路写在水面上  HEADING 一张表：几秒前船头朝哪。船怎么绕，水面上就留下什么线
+ *   从云缝里钻出来       weather 的 layer 加 SHIFT、GAP：云团一两百米一个，镜头每秒只升一百米，云一团团从旁边落下去，缝里一直看得见船。
+ *                      SHIFT 挑哪一片云放在镜头前，GAP 在云里留一个口子，免得挡住船。云团小、升得快，就只剩一帧白
+ *   云上的冷影子暖亮面    lightAt 里 up 那一行，升到云上时把天顶调蓝一点；镜头要朝着太阳那一侧看，云边才亮
+ *   转着的灯塔          createIsland 的 beam 和 flare，扫到镜头那一下晃一下眼
+ * 只要其中一个：云缝那段只留 createBillow、weather 和机位的三张表；贴着水面那段只留 createSea、swell 和 createBoat。
+ *
+ * 公里级的大场面怎么搭，看这一份：海用 `stage/sea.ts`，云用 `stage/billow.ts` 的 layer，光只写几点钟。
  * 换成别的：渡轮、鲸、帆船改 createBoat；从哪来到哪去改 HEADING；灯塔换成冰山、城市、另一条船改 createIsland。
  */
 import type * as THREE from 'three';
@@ -23,6 +34,9 @@ const swell = createSwell({height: 1.5, from: 130});
 /** 船头朝哪，从 -z 往右数多少度。开拍以前绕了一整圈，航迹靠它倒推；360 是正对着灯塔 */
 const HEADING = {at: [-200, -115, -90, -62, -36, -12], turn: [10, 26, 55, 180, 300, 386]};
 const SPEED = 5;
+/** 哪一片云放在镜头前；云里留一个口子，在最后的机位和船的连线上 */
+const SHIFT: [number, number] = [54218, 32222];
+const GAP = {at: [-270, 600, 900] as V3, radius: 270};
 
 type Harbor = Path & {boat(t: number): [number, number]; flash(t: number): number; beam(t: number): number; weather(t: number): Billow};
 
@@ -49,14 +63,15 @@ function createPath(timeline: Timeline): Harbor {
   const flash = (t: number) => Math.exp(-(((Math.sin(beam(t) / 2)) / 0.13) ** 2));
 
   // ---- 镜头：高度和退后多远都按倍数走，升得才匀
-  const at = [0, rise, mix(rise, cloud, 0.32), mix(rise, cloud, 0.66), cloud, above, mix(above, total, 0.4), total];
+  const at = [0, rise, mix(rise, cloud, 0.34), mix(rise, cloud, 0.7), cloud, mix(cloud, above, 0.5), above, mix(above, total, 0.45), total];
+  const later = (seconds: number) => at.map((one, i) => (i && i < at.length - 1 ? one + seconds : one));                 // 机位先走，再转头，最后才换焦距，三样不一起起停
   const byTimes = (values: number[]) => { const line = curve(at, values.map(Math.log)); return (t: number) => Math.exp(line(t)); };
-  const high = byTimes([1.7, 3.4, 24, 130, 460, 850, 1160, 1260]);
-  const back = byTimes([16, 21, 36, 130, 520, 1080, 1560, 1750]);
-  const aside = curve(at, [-9, -3, -2, 0, 30, 250, 650, 900]);   // 上到云上再绕到侧面，船、航迹、灯塔连成一条斜线
-  const down = curve(at, [1.5, 4.5, 27, 42, 34, 21, 17.5, 17]);
-  const yaw = curve(at, [17, 5, 1, 0, -2, -8, -15, -18]);
-  const fov = curve(at, [42, 42, 46, 50, 52, 50, 47, 46]);
+  const high = byTimes([1.7, 3.4, 24, 130, 360, 600, 960, 1290, 1400]);
+  const back = byTimes([16, 21, 36, 130, 400, 720, 1130, 1600, 1760]);
+  const aside = curve(at, [-9, -3, -2, 0, -20, -120, -380, -760, -900]);   // 上到云上再绕到侧面，船、航迹、灯塔连成一条斜线，迎着太阳看，云边是亮的
+  const down = curve(later(0.25), [1.5, 4.5, 27, 42, 40, 34, 25, 20.5, 20]);
+  const yaw = curve(later(0.25), [17, 5, 1, 0, 1, 5, 12, 17, 18.5]);
+  const fov = curve(later(0.45), [42, 42, 46, 50, 52, 52, 50, 47, 46]);
   const tall = timeline.story.frame === 'portrait';
   return {
     timeline, boat, flash, beam, subjectAt: t => [boat(t)[0], 0, boat(t)[1]],
@@ -68,8 +83,8 @@ function createPath(timeline: Timeline): Harbor {
       const look = add(eye, [Math.sin(a) * Math.cos(d) * 100, -Math.sin(d) * 100, -Math.cos(a) * Math.cos(d) * 100]);
       return {eye, look, up: [0.012 * low * Math.sin(t * 1.7), 1, 0], fov: tall ? fov(t) * 1.3 : fov(t), near: Math.max(0.2, eye[1] * 0.02), far: 40000};
     },
-    lightAt: t => hourLight(mix(17.5, 17.8, t / total), 52, high(t)),
-    weather: () => ({wind: [-5, 0, 3], layer: {bottom: 450, top: 800, cover: 0.53, puff: 95, patchy: 1, shift: [23100, 21750]}}),
+    lightAt: t => { const light = hourLight(mix(17.5, 17.8, t / total), 52, high(t)), [r, g, b] = light.zenith, up = ease(cloud, above, t); return {...light, zenith: [r, g * mix(1, 1.15, up), b * mix(1, 1.5, up)]}; },   // 云上的影子偏蓝，亮面才显得暖
+    weather: () => ({wind: [-5, 0, 3], layer: {bottom: 430, top: 930, cover: 0.5, puff: 190, patchy: 1, shift: SHIFT, hole: GAP}}),
   };
 }
 
@@ -79,23 +94,23 @@ const air = {haze: 1 / 700, thick: 55, veil: 0.6, disc: 1, stars: 0};
 export const world: World<Harbor> = {
   story: {
     title: '雾里看见灯', description: '海上起雾，小渔船绕了一大圈找不到岸。一束灯光扫过来，它掉头朝光走。升到云上才看见，灯塔就在前面。',
-    beats: [{id: 'wave', seconds: 2.7, label: '雾里只有浪，一束光扫过来'}, {id: 'rise', seconds: 2.9, label: '船朝光走，身后绕了一大圈'}, {id: 'cloud', seconds: 0.8, label: '穿过云'}, {id: 'above', seconds: 3.3, label: '灯塔就在前面'}],
+    beats: [{id: 'wave', seconds: 2.7, label: '雾里只有浪，一束光扫过来'}, {id: 'rise', seconds: 3.3, label: '船朝光走，身后绕了一大圈'}, {id: 'cloud', seconds: 3.4, label: '穿过云'}, {id: 'above', seconds: 3.8, label: '灯塔就在前面'}],
     words: {}, narration: [],
     sound: {
       spaces: [{from: ['wave', 0], kind: 'field'}],
       layers: [
         {kind: 'waves', from: ['wave', 0], to: ['rise', 0.85], gain: 0.8}, {kind: 'hum', from: ['wave', 0], to: ['rise', 0.35], gain: 0.4},
-        {kind: 'wind', from: ['wave', 0.6], to: ['above', 0.3], gain: 1, follow: 0.4}, {kind: 'air', from: ['cloud', 0], to: ['above', 1], gain: 0.7},
+        {kind: 'wind', from: ['wave', 0.6], to: ['above', 0.6], gain: 1, follow: 0.4}, {kind: 'air', from: ['cloud', 0], to: ['above', 1], gain: 0.7},
       ],
       hits: [
         {kind: 'splash', at: ['wave', 0.2], gain: 0.4}, {kind: 'whoosh', at: ['wave', 0.5], gain: 0.4}, {kind: 'chime', at: ['wave', 0.56], gain: 0.5},
-        {kind: 'whoosh', at: ['rise', 0.75], gain: 0.6}, {kind: 'whoosh', at: ['cloud', 0.4], gain: 0.5}, {kind: 'drum', at: ['above', 0.02], gain: 0.5},
+        {kind: 'whoosh', at: ['rise', 0.75], gain: 0.6}, {kind: 'whoosh', at: ['cloud', 0.22], gain: 0.4}, {kind: 'drum', at: ['above', 0.02], gain: 0.5},
         {kind: 'chime', at: ['above', 0.09], gain: 0.4}, {kind: 'chime', at: ['above', 0.88], gain: 0.5},
       ],
       sprinkles: [{kind: 'bubbles', from: ['wave', 0], to: ['rise', 0.3], perSecond: 5, gain: 0.25}],
       pads: [
-        {from: ['wave', 0], to: ['wave', 0.55], notes: [98, 146.8], gain: 0.4}, {from: ['wave', 0.56], to: ['cloud', 0.5], notes: [98, 146.8, 246.9], gain: 0.75},
-        {from: ['cloud', 0.6], to: ['above', 1], notes: [130.8, 196, 246.9, 329.6], gain: 0.75},
+        {from: ['wave', 0], to: ['wave', 0.55], notes: [98, 146.8], gain: 0.4}, {from: ['wave', 0.56], to: ['cloud', 0.6], notes: [98, 146.8, 246.9], gain: 0.75},
+        {from: ['cloud', 0.45], to: ['above', 1], notes: [130.8, 196, 246.9, 329.6], gain: 0.75},
       ],
     },
   },
@@ -122,9 +137,10 @@ export const world: World<Harbor> = {
         boat.group.position.set(at[0], at[1] - 0.12, at[2]);
         boat.group.rotation.set(...turn);
         boat.update(flash, at, ease(path.timeline.when('wave', 0.62), path.timeline.when('wave', 0.92), t));
-        island.update(path.beam(t), flash, ease(60, 500, eye[1]), height);
+        const {when} = path.timeline, veiled = ease(when('cloud', 0.1), when('cloud', 0.3), t) * (1 - ease(when('cloud', 0.88), when('above', 0.16), t));   // 灯点画在最前面，云挡在中间的那几秒先收掉
+        island.update(path.beam(t), flash, ease(60, 500, eye[1]), height, 1 - veiled);
         sea.update({
-          boats: [{track: path.boat, length: 12, beam: 3.9, fade: 140}], weather: path.weather(t),
+          boats: [{track: path.boat, length: 12, beam: 3.9, fade: 240}], weather: path.weather(t),
           lamps: [
             {at: LAMP, color: scale([1, 0.86, 0.6], mix(40, 5, ease(60, 600, eye[1])) * flash), reach: 1500},        // 灯塔扫过来，水面上拉出一条
             {at: add(at, [0, 5.2, 0]), color: [3, 1.7, 0.7], reach: 5},                // 船上的灯
@@ -305,7 +321,7 @@ function createIsland(stage: Stage) {
   glass.commit();
   const lights = createPoints(stage, {count: homes.length, color: [2.6, 1.35, 0.45], size: 13, drift: 0, place: i => { const at = add(homes[i]!, [0, 5, 6]); return {from: at, to: at}; }});
 
-  const flare = createPoints(stage, {count: 1, color: [4, 3.1, 1.9], size: 260, drift: 0, place: () => ({from: LAMP, to: LAMP})});   // 正对着你的那一下晃眼
+  const flare = createPoints(stage, {count: 1, color: [4, 3.1, 1.9], size: 340, drift: 0, place: () => ({from: LAMP, to: LAMP})});   // 正对着你的那一下晃眼
 
   // ---- 那束光：一条始终朝着镜头的窄带，越远越宽、越淡
   const uniforms = {...stage.air.uniforms, uFrom: {value: new three.Vector3(...LAMP)}, uWay: {value: new three.Vector3()}, uBright: {value: 0}};
@@ -328,15 +344,15 @@ function createIsland(stage: Stage) {
   ray.frustumCulled = false;
   return {
     objects: [ground.mesh, town.mesh, glass.mesh, ray], front: [lights.points, flare.points],
-    /** angle 是灯转到哪，0 正对着船来的方向；clear 是看得多清楚 */
-    update(angle: number, flash: number, clear: number, height: number) {
+    /** angle 是灯转到哪，0 正对着船来的方向；clear 是看得多清楚，open 是中间有没有云挡着 */
+    update(angle: number, flash: number, clear: number, height: number, open: number) {
       ground.place(0, clear > 0 ? CENTER : add(CENTER, [0, -900, 0]));   // 贴着水的时候雾里只透得出灯，岛先沉在海底。不用 visible 藏：头一次露面才备料，播到那里会卡一下
       ground.commit();
       bulb.uFlash.value = flash;
       uniforms.uWay.value.set(Math.sin(angle), -0.02, Math.cos(angle)).normalize();
-      uniforms.uBright.value = 0.34 * clear;
-      lights.update({travel: 0, alpha: clear, height});
-      flare.update({travel: 0, alpha: flash, height});
+      uniforms.uBright.value = 0.55 * clear;
+      lights.update({travel: 0, alpha: clear * open, height});
+      flare.update({travel: 0, alpha: flash * open, height});
     },
     dispose() { for (const part of [ground, town, glass, lights, flare, strip, material]) part.dispose(); },
   };
