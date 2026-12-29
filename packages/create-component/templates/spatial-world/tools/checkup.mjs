@@ -288,21 +288,23 @@ if (heard) {
 } else lines.push('声音：没有声音轨');
 if (seen.code || Number(video.duration) * fps - count > 2) lines.push(`只读到第 ${count - 1} 帧，后面读不出来，文件可能没下完：${lastLine(seen.log)}`);
 
-// 旁白比底声高多少：念字的时候有多响，减去这一句字与字之间停顿时有多响。停顿里只剩音乐和环境声，而且正被旁白压着
+// 旁白比底声高多少：念字的时候有多响，减去这一句字与字之间停顿时有多响。停顿里只剩音乐和环境声，而且正被旁白压着。
+// 句子前后的声音不算：念完落下来的一声钟不碍着听清这一句
 if (audio && spoken.length && Math.abs(cues.seconds - total) > 0.5) lines.push(`旁白没量：dist/cues.json 是 ${cues.seconds.toFixed(1)} 秒，和这份片子不一样长。重跑 plan.mjs 再出草稿就能量。`);
 else if (audio && spoken.length) {
   const between = (from, to) => fine.slice(Math.max(0, Math.ceil(from * 50)), Math.max(0, Math.floor(to * 50)));
   const db = x => 10 * Math.log10(x + 1e-9);
   const rows = spoken.map(({start, seconds, words = [], text: line = ''}, i) => {
     const text = line.length > 16 ? `${line.slice(0, 15)}…` : line;
-    const end = start + seconds, gaps = words.slice(1).map(([, from], k) => [words[k][2] ?? from, from]).filter(([a, b]) => b - a > 0.16).map(([a, b]) => [start + a, start + b]);
-    // 句子里没有停顿，就看开口前和念完后的一小会儿。那时底声可能已经松开一点，量出来的差会偏小
-    const near = gaps.length ? gaps : [[Math.max(i ? spoken[i - 1].start + spoken[i - 1].seconds : 0, start - 0.25), start], [end, Math.min(spoken[i + 1]?.start ?? total, end + 0.25)]].filter(([a, b]) => b - a > 0.12);
-    const under = near.flatMap(([a, b]) => between(a + 0.06, b - 0.02)), voice = words.length ? words.flatMap(([, a, b]) => between(start + a, start + (b ?? a + 0.15))) : between(start, end);
+    // 录音多半只给每个字从哪一刻念起。没给念完的时刻，就当一个字最长念 0.3 秒，后面空出来的才是停顿
+    const until = ([word, from, to]) => to ?? from + 0.3 * word.replace(/[\s\p{P}]/gu, '').length;
+    const end = start + seconds, gaps = words.slice(1).map(([, from], k) => [until(words[k]), from]).filter(([a, b]) => b - a > 0.16).map(([a, b]) => [start + a, start + b]);
+    // 一口气念完、没有停顿的，取这一句里最轻的一成。字和字挨着，那里还带着一点人声，真正的差只会更大
+    const inside = between(start, end).sort((a, b) => a - b), under = gaps.length ? gaps.flatMap(([a, b]) => between(a + 0.06, b - 0.02)) : inside.slice(0, Math.ceil(inside.length / 10)), voice = words.length ? words.flatMap(([, a, b]) => between(start + a, start + (b ?? a + 0.15))) : between(start, end);
     const name = `${String(i + 1).padStart(4)}  ${start.toFixed(1).padStart(5)} 秒`;
-    if (!under.length || !voice.length) return `${name}  前后都没有空，量不出  ${text}`;
+    if (!under.length || !voice.length) return `${name}  太短，量不出  ${text}`;
     const [said, rest] = [mean(voice), under.sort((a, b) => a - b)[under.length >> 1]], over = db(Math.max(1e-9, said - rest)) - db(rest);
-    return `${name}  ${rest < 1e-7 ? '底下没有声音' : over < -6 ? '被底声盖住了' : `${over < -0.5 ? '低' : '高'} ${Math.abs(over).toFixed(0).padStart(2)} 分贝`}${gaps.length ? '' : '（没有句中停顿，取前后）'}  ${text}`;
+    return `${name}  ${rest < 1e-7 ? '底下没有声音' : over < -6 ? '被底声盖住了' : `${over < -0.5 ? '低' : '高'} ${Math.abs(over).toFixed(0).padStart(2)} 分贝`}${gaps.length ? '' : '（没有停顿，取最轻处，实际更高）'}  ${text}`;
   });
   lines.push([`旁白比底声高多少，${rows.length} 句：`, ...rows].join('\n  '));
 }
