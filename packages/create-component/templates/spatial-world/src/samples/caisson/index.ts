@@ -90,12 +90,13 @@ export const world: World<Port> = {
       spaces: [{from: ['tow', 0], kind: 'field'}],
       layers: [
         {kind: 'sea', from: ['tow', 0], to: ['wall', 1], gain: 0.75}, {kind: 'breeze', from: ['tow', 0], to: ['tow', 1], gain: 0.25}, {kind: 'breeze', from: ['wall', 0], to: ['wall', 1], gain: [0.2, 0.7], follow: 0.4},
-        {kind: 'deep', from: ['tow', 0.86], to: ['wall', 0.06], gain: 0.75}, {kind: 'gurgle', from: ['sink', 0.04], to: ['sink', 0.72], gain: [0.9, 2.2]}, {kind: 'gurgle', from: ['sink', 0.72], to: ['wall', 0.05], gain: [1.4, 0.3]},
+        {kind: 'deep', from: ['tow', 0.86], to: ['wall', 0.06], gain: 0.75}, {kind: 'gurgle', from: ['sink', 0.04], to: ['sink', 0.72], gain: [0.9, 2.2]}, {kind: 'gurgle', from: ['sink', 0.72], to: ['wall', 0.05], gain: [1.1, 0.3]},
+        {kind: 'rapids', from: ['sink', 0, LANDED - 4], to: ['wall', 0, 0.3], gain: [0.55, 0.04], pitch: [[['sink', 0.6], 0.34], [['wall', 0.1], 0.22]]},   // 泥沙翻起来，慢慢落定
       ],
       hits: [
         {kind: 'swish', at: ['tow', 0, 3.35], gain: 0.9}, {kind: 'creak', at: ['sink', 0, 0.5], gain: 0.5, size: 12}, {kind: 'creak', at: ['sink', 0, 2.1], gain: 0.6, size: 14},
-        {kind: 'slump', at: ['sink', 0, LANDED - 3.8], gain: 1.1, size: 14}, {kind: 'drum', at: ['sink', 0, LANDED - 3.8], gain: 0.9}, {kind: 'boom', at: ['sink', 0, LANDED - 3.74], gain: 0.45, size: 14},
-        {kind: 'breach', at: ['wall', 0, 0.22], gain: 0.55}, {kind: 'whoosh', at: ['wall', 0, 0.9], gain: 0.4},
+        {kind: 'slump', at: ['sink', 0, LANDED - 3.8], gain: 0.55, size: 20, space: 'under'},   // 坐实了，不是炸了：一下闷的，别再叠鼓和爆炸
+        {kind: 'breach', at: ['wall', 0, 0.22], gain: 0.4}, {kind: 'whoosh', at: ['wall', 0, 0.9], gain: 0.4},
       ],
       sprinkles: [{kind: 'bubbles', from: ['sink', 0.08], to: ['sink', 0.7], perSecond: 9, gain: 0.35}],
       pads: [{from: ['tow', 0], to: ['sink', 0.05], notes: [73.4, 146.8, 220], gain: 0.4}, {from: ['sink', 0], to: ['sink', 1], notes: [73.4, 110, 146.8], gain: 0.5}, {from: ['wall', 0], to: ['wall', 1], notes: [98, 196, 293.7, 392, 493.9], gain: 0.7}],

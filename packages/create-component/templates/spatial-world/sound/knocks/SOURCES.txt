@@ -54,6 +54,8 @@ birds-1                         bird_4.wav                  0b111            htt
 flutter-1（三条叠起来）         paper_rustle_2.wav          StarTowerStudio  https://freesound.org/s/426815/
                                 paper_rustle_1.wav          StarTowerStudio  https://freesound.org/s/426816/
                                 F4_clothes in the wind.mp3  Iamgiorgio       https://freesound.org/s/371717/
+taut-1（报纸，照风里的旗那样抖） Crumpling Newspaper.aif   settings         https://freesound.org/s/429508/
+                                Bike Flag.wav               RoofDog          https://freesound.org/s/78966/
 peg-1                           29.wav（木头敲击）          adcbicycle       https://freesound.org/s/13981/
 peg-2                           26.wav（木头敲击）          adcbicycle       https://freesound.org/s/13978/
 sheet-1 sheet-2                 PageRustle                  Tomoyo Ichijouji https://freesound.org/s/211246/
