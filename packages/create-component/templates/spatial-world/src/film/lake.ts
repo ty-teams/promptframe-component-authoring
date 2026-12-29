@@ -20,8 +20,9 @@ export const AURORA = {at: [0, 620, -2700] as V3, size: 420};
 const GROW = AURORA.size / HANGING.size, WHO: V3 = [-1.5, 0, -11.5];
 
 const camera: CameraKey[] = [
-  {beat: 'arrive', at: 0, eye: [0.8, 2.6, 2], look: [0, 17, -50], fov: 50},
-  {beat: 'watch', at: 0, eye: [0, 1.5, 0], look: [0, 13, -50], fov: 50, hold: 9, land: 1.6},
+  {beat: 'arrive', at: 0, eye: [5, 34, -150], look: [0, 60, -260], fov: 50},
+  {beat: 'watch', at: -0.05, eye: [1.6, 4.2, -19], look: [0, 20, -80], fov: 50},   // 从他头顶退过去，他才进画面
+  {beat: 'watch', at: 0.3, eye: [0, 1.5, 0], look: [0, 13, -50], fov: 50, hold: 9, land: 1.1},
 ];
 /** 天色：到的时候还剩一点暮色，看着看着就黑透了 */
 const lightAt = (timeline: Timeline) => (t: number): Light => {
@@ -82,7 +83,7 @@ function build(stage: Stage) {
   return {
     objects: [shadow.mesh, sky.mesh, lake.mesh, snow.mesh, who.mesh, ribbons.mesh, page.group], resize: lake.setSize,
     update({timeline, cameraAt}: Path, t: number) {
-      const born = timeline.when('arrive', 0), full = ease(born, timeline.when('watch', 0.3), t), on = timeline.when('watch', 0.12);
+      const born = timeline.when('arrive', 0), full = ease(born, timeline.when('watch', 0.3), t), on = timeline.when('watch', 0.36);
       ribbons.uniforms.uAurora.value = 0.45 + 0.55 * ease(born - 0.4, born + 0.9, t);
       shine.value = 0.5 + 0.9 * full;
       shadow.refresh();
@@ -94,10 +95,10 @@ function build(stage: Stage) {
 }
 
 export const lake: Scene = {
-  beats: [{id: 'arrive', seconds: 1.6, label: '丝带成了极光，下面是结冰的湖'}, {id: 'watch', seconds: 3.8, label: '停下来看，天黑透，星星出来'}],
+  beats: [{id: 'arrive', seconds: 1.6, label: '丝带成了极光，下面是结冰的湖'}, {id: 'watch', seconds: 4.4, label: '停下来看，天黑透，星星出来'}],
   words: {note: '从这里开始'},
   sound: {
-    layers: [{kind: 'wind', from: ['arrive', 0], to: ['watch', 1], gain: 0.3}], hits: [{kind: 'chime', at: ['watch', 0.12], gain: 0.4}],
+    layers: [{kind: 'wind', from: ['arrive', 0], to: ['watch', 1], gain: 0.3}], hits: [{kind: 'chime', at: ['watch', 0.36], gain: 0.4}],
     sprinkles: [{kind: 'sparkle', from: ['watch', 0.1], to: ['watch', 0.9], perSecond: 3, gain: 0.25}],
     pads: [{from: ['arrive', 0], to: ['watch', 1], notes: [110, 164.8, 220, 277.2], gain: 0.6}], spaces: [{from: ['arrive', 0], kind: 'field'}],
   },
