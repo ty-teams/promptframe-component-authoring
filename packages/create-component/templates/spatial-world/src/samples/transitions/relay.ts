@@ -1,142 +1,163 @@
 /**
- * 一路倒下去：桌上的骨牌一块压一块往前倒，队伍钻进桌上的相框，相框里是雪地，倒的成了门；再穿过雪地里的门洞，是夕阳下的石碑。镜头跟在旁边一直走，最后一块倒下，露出太阳。
+ * 越倒越大：钢珠碰倒桌上一枚五厘米的骨牌，一块压一块，每块比前一块大三分之一。队伍钻进桌上的相框，雪地里倒的成了门；再穿过雪地里的大门，是夕阳下的石碑，最后一块十二米，倒下去露出太阳。
  *
- * 什么题目用它：一件事传到另一件事，越传越大；同一刻的几个地方；一代传一代。几处之间没有前因后果就别用，光是好看站不住。
- * 没有换的那一下：相框和门洞是两扇门（road.ts），两边的地面一样高、队伍在同一条线上，所以骨牌能直接砸在门上。
- *   门口那几块两边各摆一份，倒过线的那块才不会被切掉一截；雪从相框里洒到桌上，沙从门洞里漫到雪上，两边早就连着了。
- * 换成别的：倒的是什么改 pieces，三处地方各是一个 create；倒多快改 story 里每段的秒数。跑步的人、滚过去的球、开过去的车也一样，让它先过门，镜头跟着过。
+ * 什么题目用它：一件小事一路推成大事；一代传一代。前后没有因果就别用，光是好看站不住。
+ * 亮点各管各的，去掉一个别的照样跑，只要其中一样就拿那一段：
+ *   越倒越大、越大越沉   LINE、HIT、tipped：一共几块、每块多大、哪一刻倒（stage/chain.ts）、倒了多少度
+ *   三处地方一条路       gate 和 createRoad：相框、大门是两扇门（road.ts），两边地面一样高，队伍在一条线上。只要一处，留一个 create
+ *   镜头跟着尺寸走       beside：机位照正在倒的那块的个头写，块越大退得越远、抬得越高，它在画面里总是那么大
+ *   落地有分量           createChips（碎块）、jolt（镜头一震）、look 里的 volume（扬尘）
+ *   声音跟着尺寸变       LANDINGS：每块砸到下一块的时刻、多大、多低、响多久，配音直接读它
  */
 import type * as THREE from 'three';
+import {createActing, createActor, wool, type ActorLook} from '../../stage/actor';
 import {createBillow, type Plume} from '../../stage/billow';
 import {cinema, studio} from '../../stage/cinema';
+import {createChain} from '../../stage/chain';
 import {createFloor} from '../../stage/floor';
-import {clamp01, ease, hex, mix, seededRandom, type V3} from '../../stage/maths';
+import {add, clamp01, ease, hex, mix, scale, seededRandom, type V3} from '../../stage/maths';
 import {createRoad, type Door, type Road, type Stop} from '../../stage/road';
 import {createSets} from '../../stage/sets';
 import {createSky} from '../../stage/sky';
 import {createShadow, createSolids, type Matter, type Solids} from '../../stage/solids';
-import {lacquer, wood, woven} from '../../stage/surfaces';
+import {brushed, lacquer, wood, woven} from '../../stage/surfaces';
 import {sunAt, type Timeline} from '../../stage/timeline';
-import type {Grade, Lamp, Light, Path, Stage, World} from '../../stage/types';
+import type {Grade, Lamp, Light, Path, Sound, Stage, World} from '../../stage/types';
 import {createWorkshop, skins} from '../../stage/workshop';
 
 type Place = 'desk' | 'snow' | 'sand';
-/** 三排都是一个单位高，大小靠周围的东西说。thick 多厚，gap 隔多远，lead 是开头已经倒了几块 */
-const RUNS: Record<Place, {thick: number; wide: number; gap: number; lead: number; count: number}> = {
-  desk: {thick: 0.17, wide: 0.52, gap: 0.5, lead: 11, count: 28},
-  snow: {thick: 0.075, wide: 0.47, gap: 0.6, lead: 0, count: 12},
-  sand: {thick: 0.24, wide: 0.6, gap: 0.68, lead: 0, count: 10},
-};
 const PLACES: Place[] = ['desk', 'snow', 'sand'];
-/** 整条队伍：第几块是哪一处的、脚尖站在哪（x），0 是开头正在倒的那块 */
-const LINE: {run: Place; k: number; foot: number}[] = [];
-for (const run of PLACES) for (let k = 0; k < RUNS[run].count; k += 1) LINE.push({run, k, foot: LINE.length ? LINE[LINE.length - 1]!.foot + RUNS[run].gap + (run === 'sand' && k === RUNS.sand.count - 1 ? 0.18 : 0) : -RUNS.desk.lead * RUNS.desk.gap});
-const firstOf = (run: Place) => LINE.findIndex(one => one.run === run), LAST = LINE.length - 1, END = LINE[LAST]!.foot;
-/** 门框立在这一处第一块的跟前 */
-const sill = (run: Place) => { const {foot} = LINE[firstOf(run)]!; return foot - RUNS[run].thick - 0.03; };
-const gate = (of: Place, to: Place, wide: number, high: number): Door => {
-  const at: V3 = [sill(to), high / 2, 0.42];
-  return {of, at, face: [-1, 0, 0], wide, high, clear: 0, to: {at, face: [-1, 0, 0], high}};
-};
-const FRAME = gate('desk', 'snow', 3.3, 2.2), PORTAL = gate('snow', 'sand', 3.1, 2.5);
+// ---- 可以调的都在这里，单位是米和秒
+/** 第一块多高；每块是前一块的几倍；下一块隔多远（按自己的高算） */
+const FIRST = 0.055, GROW = 1.35, GAP = 0.85;
+/** 每处几块，多厚、多宽（按自己的高算） */
+const RUNS: Record<Place, {count: number; thick: number; wide: number}> = {desk: {count: 7, thick: 0.17, wide: 0.52}, snow: {count: 6, thick: 0.075, wide: 0.47}, sand: {count: 6, thick: 0.24, wide: 0.6}};
+/** 第几秒碰倒第一块；一米高的那块多久砸到下一块，别的照高度的平方根放长，四倍高就慢一倍；最后一块倒完再看几秒 */
+const BEGIN = 1.3, PACE = 0.38, REST = 2.2;
+/** 机位和看哪里，按正在倒的那块的高算：往前、往上、往旁边 */
+const EYE: V3 = [-1.12, 0.8, 1.62], LOOK: V3 = [1.05, 0.88, -0.35], FOV = 48;
+/** 十米的一块砸下来，镜头震多少度 */
+const SHAKE = 0.24;
 
-/** 最后一块是前面的几倍大；没有下一块可靠，自己倒到底要几秒 */
-const BIG = 1.55, FALL = 1.05;
-/** 每块从第几秒开始倒 */
-const startsOf = ({when}: Timeline) => LINE.map(({run, k}, i) => i === LAST ? when('last', 0) : when(run, (k - RUNS[run].lead) / (run === 'sand' ? RUNS.sand.count - 1 : RUNS[run].count - RUNS[run].lead)));
-/** 每块倒了多少弧度。最前面那块自己倒，倒到碰着下一块为止；后面的都压在前一块身上，角度从前往后推，所以不会穿过去 */
-function tipped(starts: number[], t: number) {
-  const angles = new Array<number>(LINE.length).fill(0), room = (i: number) => LINE[i + 1]!.foot - LINE[i]!.foot, thick = (i: number) => RUNS[LINE[i + 1]!.run].thick * (i + 1 === LAST ? BIG : 1);
-  let n = LAST;
-  while (n > 0 && starts[n]! > t) n -= 1;
-  const s = t - starts[n]!, u = n < LAST ? clamp01(s / (starts[n + 1]! - starts[n]!)) : 0;
-  angles[n] = n === LAST ? (Math.PI / 2) * clamp01(s / FALL) ** 2.6 - (s > FALL ? 0.05 * Math.exp(-(s - FALL) * 7) * Math.abs(Math.sin((s - FALL) * 13)) : 0) : Math.asin(room(n) - thick(n)) * (0.35 * u + 0.65 * u * u);
-  for (let i = n - 1; i >= 0; i -= 1) angles[i] = angles[i + 1]! + Math.asin(Math.max(-0.2, room(i) * Math.cos(angles[i + 1]!) - thick(i)));
-  return {angles, front: LINE[n]!.foot + (n < LAST ? u * room(n) : 0)};
+/** 整条队伍：在哪一处、第几块、多高、脚尖站在哪（x） */
+const LINE: {run: Place; k: number; tall: number; foot: number}[] = [];
+for (const run of PLACES) for (let k = 0; k < RUNS[run].count; k += 1) { const last = LINE[LINE.length - 1]; LINE.push({run, k, tall: last ? last.tall * GROW : FIRST, foot: last ? last.foot + last.tall * GAP : 0}); }
+const LAST = LINE.length - 1, END = LINE[LAST]!, firstOf = (run: Place) => LINE.findIndex(one => one.run === run);
+/** 每块第几秒被撞上：间隔跟着高度的平方根一点点放长。最后一块没有东西可靠，倒到地上要 FALL 秒 */
+const HIT = createChain({count: LINE.length, push: BEGIN, first: BEGIN + PACE * Math.sqrt(FIRST), gap: PACE * Math.sqrt(FIRST * GROW), faster: Math.sqrt(GROW)});
+const FALL = PACE * 1.75 * Math.sqrt(END.tall);
+/** 每块砸到东西的那一刻。声音照它排：note 是多低（Hz），lasts 响几秒，gain 多响 */
+export const LANDINGS = LINE.map(({run, tall}, i) => ({at: i < LAST ? HIT.at(i + 1) : HIT.at(LAST) + FALL, run, tall, note: 900 * (tall / FIRST) ** -0.6, lasts: 0.14 * Math.sqrt(tall / FIRST), gain: 0.35 + 0.65 * (i / LAST) ** 1.5}));
+
+/** 每块倒了多少弧度。最前面那块自己倒，先犹豫一下再加速，倒到碰着下一块为止；后面的都压在前一块身上，角度从前往后推，所以不会穿过去，碰上以后自然慢下来 */
+function tipped(t: number) {
+  const angles = new Array<number>(LINE.length).fill(0), room = (i: number) => (LINE[i + 1]!.foot - LINE[i]!.foot) / LINE[i]!.tall, thick = (i: number) => (RUNS[LINE[i + 1]!.run].thick * LINE[i + 1]!.tall) / LINE[i]!.tall;
+  const n = Math.floor(HIT.step(t) + 1e-6), s = HIT.since(n, t), u = n < LAST ? clamp01(s / (HIT.at(n + 1) - HIT.at(n))) : 0, x = clamp01(s / FALL);
+  angles[n] = n === LAST ? (Math.PI / 2) * (0.16 * x + 0.84 * x ** 3.2) - (s > FALL ? 0.035 * Math.exp(-(s - FALL) * 5) * Math.abs(Math.sin((s - FALL) * 8)) : 0) : Math.asin(room(n) - thick(n)) * (0.25 * u + 0.75 * u ** 2.5);
+  for (let i = n - 1; i >= 0; i -= 1) angles[i] = angles[i + 1]! + Math.asin(Math.max(-0.4, room(i) * Math.cos(angles[i + 1]!) - thick(i)));
+  return {angles, tall: LINE[n]!.tall * GROW ** u, front: LINE[n]!.foot + u * (n < LAST ? room(n) * LINE[n]!.tall : 0)};
 }
+
+/** 门立在这一处第一块的跟前，大小照那一块写：宽几倍、高几倍、往镜头这边让几倍 */
+const sill = (run: Place) => { const {foot, tall} = LINE[firstOf(run)]!; return foot - (RUNS[run].thick + 0.04) * tall; };
+const gate = (of: Place, to: Place, wide: number, high: number, aside: number): Door => {
+  const {tall} = LINE[firstOf(to)]!, at: V3 = [sill(to), (high * tall) / 2, aside * tall];
+  return {of, at, face: [-1, 0, 0], wide: wide * tall, high: high * tall, clear: 0, to: {at, face: [-1, 0, 0], high: high * tall}};
+};
+const FRAME = gate('desk', 'snow', 5, 2.9, 1.15), PORTAL = gate('snow', 'sand', 5, 2.8, 1.15);
 
 const LIGHTS: Record<Place, Light> = {
   desk: {sun: sunAt(38, -110), sunColor: [0.12, 0.18, 0.32], zenith: [0.006, 0.007, 0.012], horizon: [0.03, 0.022, 0.02], glow: [0, 0, 0], fog: 0},
-  snow: {sun: sunAt(10, -38), sunColor: [2.5, 1.35, 0.95], zenith: [0.03, 0.06, 0.145], horizon: [0.2, 0.225, 0.33], glow: [0.42, 0.2, 0.14], fog: 0.03},
-  sand: {sun: sunAt(5, 69), sunColor: [4.6, 2.2, 0.85], zenith: [0.04, 0.06, 0.13], horizon: [0.66, 0.3, 0.155], glow: [1.5, 0.62, 0.2], fog: 0.03},
+  snow: {sun: sunAt(10, -38), sunColor: [2.5, 1.35, 0.95], zenith: [0.03, 0.06, 0.145], horizon: [0.2, 0.225, 0.33], glow: [0.42, 0.2, 0.14], fog: 0.012},
+  sand: {sun: sunAt(5.5, 56), sunColor: [4.6, 2.2, 0.85], zenith: [0.04, 0.06, 0.13], horizon: [0.66, 0.3, 0.155], glow: [1.5, 0.62, 0.2], fog: 0.004},
 };
 /** 门里的天光照到门外来 */
-const spill = ({at}: Door, color: V3, power: number): Lamp => ({at: [at[0] - 0.25, 1.5, at[2]], aim: [at[0] - 4, 0, at[2]], color, power, size: 1.6, beam: 160});
+const spill = ({at, high}: Door, color: V3, power: number): Lamp => ({at: [at[0] - 0.1 * high, 0.7 * high, at[2]], aim: [at[0] - 1.8 * high, 0, at[2]], color, power: power * high * high, size: 0.7 * high, beam: 160});
 const LAMPS: Record<Place, Lamp[]> = {
   desk: [
-    {at: [1.4, 3.6, 2.9], aim: [4.6, 0.2, -0.2], color: [1, 0.68, 0.4], power: 15, size: 0.6, beam: 130},
-    {at: [6.4, 3.1, -2.5], aim: [5.6, 0, 0.2], color: [1, 0.6, 0.3], power: 9, size: 0.45, beam: 130},
-    spill(FRAME, [0.55, 0.74, 1], 2.4),
+    {at: [0.08, 0.34, 0.26], aim: [0.2, 0, 0], color: [1, 0.68, 0.4], power: 0.11, size: 0.05, beam: 130},
+    {at: [0.62, 0.62, 0.35], aim: [0.68, 0.1, -0.1], color: [1, 0.62, 0.34], power: 0.3, size: 0.08, beam: 130},
+    spill(FRAME, [0.55, 0.74, 1], 0.45),
   ],
-  snow: [spill(PORTAL, [1, 0.5, 0.2], 3.4)],
+  snow: [spill(PORTAL, [1, 0.5, 0.2], 0.6)],
   sand: [],
 };
 const base: Grade = {...studio, bloomFrom: 1.4, bloom: 0.28, contrast: 1.1, vignette: 0.26, grain: 0.012, shutter: 0.36};
-const air = {haze: 0.006, veil: 0.9, disc: 1, stars: 0};
+const air = {haze: 0.0022, veil: 0.9, disc: 1, stars: 0};
 
-type Relay = Path & {road: Road; /** 这一刻每块倒了多少、正倒到哪 */ rowAt(t: number): ReturnType<typeof tipped>; starts: number[]};
+/** 大块落地，镜头跟着地面一震：按尺寸涨，小块几乎没有 */
+const jolt = (t: number) => LANDINGS.reduce((sum, {at, tall}, i) => { const s = t - at; return s < 0 ? sum : sum + SHAKE * (i === LAST ? 1.6 : 0.6) * (tall / 10) ** 1.4 * Math.exp(-s * 6) * Math.sin(s * 34); }, 0);
+
+/** 看热闹的人，一米七上下。从第几块碑旁边站，往前、往旁边几米 */
+const coat = (color: string) => wool({color: hex(color), scale: 3});
+const CROWD: {by: number; at: [number, number]; look: ActorLook}[] = [
+  {by: 14, at: [2.2, 2.9], look: {height: 1.72, heads: 6, wear: 'robe', top: coat('#7a3322')}}, {by: 14, at: [3, 3.3], look: {height: 1.62, heads: 5.8, hair: 'bun', wear: 'skirt', top: coat('#2c5a60')}},
+  {by: 16, at: [2.6, 3.5], look: {height: 1.75, heads: 6, wear: 'robe', top: coat('#3a4a6a')}}, {by: 16, at: [3.5, 3.9], look: {height: 1.15, heads: 4.6, top: coat('#c08a2a')}}, {by: 18, at: [20, 1.5], look: {height: 1.75, heads: 6, wear: 'robe', top: coat('#40302a')}}, {by: 18, at: [21.3, 1.1], look: {height: 1.64, heads: 6, hair: 'bun', wear: 'robe', top: coat('#6a4a2a')}},
+];
+type Relay = Path & {road: Road; crowd: ReturnType<typeof createActing>[]};
 const createPath = (timeline: Timeline): Relay => {
-  const {when} = timeline, starts = startsOf(timeline);
-  // 镜头走在队伍旁边，落后正在倒的那块两步
-  const beside = (beat: string, at: number, eye: V3 = [-2.3, 0.98, 1.4], look: V3 = [1.1, 0.42, 0], fov = 40): Stop => {
-    const x = tipped(starts, when(beat, at)).front;
-    return {beat, at, eye: [x + eye[0], eye[1], eye[2]], look: [x + look[0], look[1], look[2]], fov};
-  };
+  /** 站在正在倒的那块旁边，距离按它的个头算 */
+  const beside = (i: number, eye = EYE, look = LOOK): Stop => { const {foot, tall} = LINE[i]!, at = (v: V3): V3 => add([foot, 0, 0], scale(v, tall)); return {beat: 'desk', at: 0, later: HIT.at(i), eye: at(eye), look: at(look), fov: FOV}; };
+  const all = LINE.map((_, i) => beside(i)), inside = (run: Place) => all.filter(({eye}) => (run === 'desk' ? eye[0] < sill('snow') : run === 'snow' ? eye[0] > sill('snow') && eye[0] < sill('sand') : eye[0] > sill('sand')));
   const road = createRoad(timeline, [
-    {in: 'desk', stops: [beside('desk', 0, [-1.2, 1.05, 1.95], [1, 0.36, 0], 38), beside('desk', 0.5, [-1.9, 1, 1.55]), beside('desk', 1)]},
-    {by: FRAME},
-    {in: 'snow', stops: [beside('snow', 0.5, [-2.3, 0.66, 1.4]), beside('snow', 1, [-2.4, 0.6, 1.35])]},
-    {by: PORTAL},
-    {in: 'sand', stops: [beside('sand', 0.62, [-2.7, 0.5, 1.3], [1, 0.5, 0]), {beat: 'last', at: 0, eye: [END - 3.7, 0.42, 1.55], look: [END + 0.6, 0.72, 0.1], fov: 40, hold: 3}]},
-  ], {places: {desk: {near: 0.06, far: 400}, snow: {near: 0.06, far: 900}, sand: {near: 0.06, far: 900}}, hand: 0.6});
+    {in: 'desk', stops: [{...beside(0, [-1.25, 0.8, 1.72], [0.5, 0.74, -0.35]), later: 0, hold: BEGIN - 0.7}, ...inside('desk').slice(1)]}, {by: FRAME},
+    {in: 'snow', stops: inside('snow')}, {by: PORTAL},
+    {in: 'sand', stops: [...inside('sand').slice(0, -1), {...beside(LAST, [-1.6, 0.5, 1.62], [0.75, 0.66, -0.35]), hold: 9}]},
+  ], {places: {desk: {near: 0.006, far: 400}, snow: {near: 0.04, far: 2000}, sand: {near: 0.2, far: 4000}}, hand: 0.5});
   return {
-    timeline, road, starts, cameraAt: road.cameraAt, rowAt: t => tipped(starts, t),
+    timeline, road,
+    crowd: CROWD.map(({by, at: [x, z], look}) => { const spot = LINE[by]!, stand: V3 = [spot.foot + x, 0, z], top = (t: number): V3 => { const now = tipped(t); return [now.front, now.tall * 0.8, 0]; }; return createActing(timeline, look, [{beat: 'desk', at: 0, go: stand, turn: [spot.foot - 1, 1, 0], look: top}, {beat: 'desk', at: 0, later: HIT.at(by) - 0.5, go: add(stand, [0.3, 0, Math.sign(z) * 1.6]), mood: 'surprised'}]); }),
+    cameraAt: (t, from) => { const pose = road.cameraAt(t, from), away = Math.hypot(...add(pose.look, scale(pose.eye, -1))); return {...pose, look: add(pose.look, [0, away * Math.tan((jolt(t) * Math.PI) / 180), 0])}; },
     lightAt: t => LIGHTS[road.at(t).in as Place], lampsAt: t => LAMPS[road.at(t).in as Place],
-    subjectAt: t => [tipped(starts, t).front, 0.5, 0],
+    subjectAt: t => { const {front, tall} = tipped(t); return [front, tall / 2, 0]; },
   };
+};
+
+/** 一声一声照 LANDINGS 排：骨牌是清脆的，门是木头的，石碑越来越闷，后几块前面加一声受力的吱呀 */
+const seconds = (at: number) => ['desk', 0, at] as const;
+const sound: Sound = {
+  spaces: [{from: ['desk', 0], kind: 'cabin'}, {from: ['snow', 0.3], kind: 'field'}],
+  layers: [
+    {kind: 'air', from: ['desk', 0], to: ['snow', 0.3], gain: 0.4},
+    ...PLACES.map((beat, i) => ({kind: 'wind' as const, from: [beat, 0] as const, to: [beat, 1] as const, gain: 0.2 + 0.3 * i})), {kind: 'wind', from: ['last', 0], to: ['last', 1], gain: 0.9},
+    {kind: 'rumble', from: ['sand', 0.5], to: ['last', 0.6], gain: 0.7},
+  ],
+  hits: LANDINGS.flatMap(({at, run, tall, gain}, i): Sound['hits'] => [
+    {kind: run === 'desk' ? 'click' : run === 'snow' ? 'knock' : 'thud', at: seconds(at), gain},
+    ...(tall > 1.2 ? [{kind: 'drum' as const, at: seconds(at), gain: gain * 0.6}] : []),
+    ...(tall > 4 ? [{kind: 'slide' as const, at: seconds(HIT.at(i) + 0.1), gain: 0.4}] : []),
+  ]),
+  sprinkles: [], pads: [{from: ['last', 0.5], to: ['last', 1], notes: [98, 146.8, 220], gain: 0.7}],
 };
 
 export const world: World<Relay> = {
   story: {
-    title: '一路倒下去', description: '书桌上的骨牌穿过相框推倒雪地里的门，门穿过门洞推倒夕阳下的石碑。',
+    title: '越倒越大', description: '桌上一枚小骨牌穿过相框推倒雪地里的门，门穿过大门推倒夕阳下十二米高的石碑。',
     beats: [
-      {id: 'desk', seconds: 2.2, label: '灯下的骨牌一路倒，钻进相框'},
-      {id: 'snow', seconds: 2.4, label: '相框里是雪地，一排门接着倒'},
-      {id: 'sand', seconds: 3, label: '穿过门洞是沙漠，石碑一块块倒'},
-      {id: 'last', seconds: 2.9, label: '最后一块倒下，露出太阳'},
+      {id: 'desk', seconds: HIT.at(firstOf('snow')), label: '钢珠碰倒第一枚骨牌，队伍钻进相框'},
+      {id: 'snow', seconds: HIT.at(firstOf('sand')) - HIT.at(firstOf('snow')), label: '相框里是雪地，门一扇比一扇大'},
+      {id: 'sand', seconds: HIT.at(LAST) - HIT.at(firstOf('sand')), label: '穿过大门是沙漠，石碑越倒越沉'},
+      {id: 'last', seconds: FALL + REST, label: '最后一块倒下，露出太阳'},
     ],
-    words: {}, narration: [],
-    sound: {
-      spaces: [{from: ['desk', 0], kind: 'cabin'}, {from: ['snow', 0.3], kind: 'field'}],
-      layers: [{kind: 'air', from: ['desk', 0], to: ['snow', 0.3], gain: 0.4}, {kind: 'wind', from: ['desk', 0.6], to: ['last', 1], gain: 0.6}, {kind: 'rumble', from: ['sand', 0], to: ['last', 0.4], gain: 0.6}],
-      hits: [
-        ...Array.from({length: 17}, (_, i) => ({kind: 'click' as const, at: ['desk', (i + 0.9) / 17] as const, gain: 0.5})),
-        ...Array.from({length: 12}, (_, i) => ({kind: 'knock' as const, at: ['snow', (i + 0.9) / 12] as const, gain: 0.6})),
-        ...Array.from({length: 9}, (_, i) => ({kind: 'thud' as const, at: ['sand', (i + 0.9) / 9] as const, gain: 0.7})),
-        {kind: 'drum', at: ['last', FALL / 2.9], gain: 1}, {kind: 'thud', at: ['last', FALL / 2.9], gain: 1},
-      ],
-      sprinkles: [], pads: [{from: ['last', 0.3], to: ['last', 1], notes: [98, 146.8, 220], gain: 0.7}],
-    },
+    words: {}, narration: [], sound,
   },
   air, createPath,
   look: cinema<Relay>({
     grade: (t, path) => {
-      const place = path.road.at(t).in as Place, open = ease(0.45, 1, t - path.starts[LAST]!);      // 石碑让开，太阳漫出来
+      const place = path.road.at(t).in as Place, open = ease(HIT.at(LAST) + 0.4 * FALL, HIT.at(LAST) + FALL, t);      // 石碑让开，太阳漫出来
       return place === 'desk' ? base : place === 'snow' ? {...base, saturation: 1.12, exposure: 1.02} : {...base, exposure: 0.95, saturation: 1.06, contact: 0.5, bloom: mix(0.36, 0.6, open), rays: 0.3 * open};
     }, air,
     extras: stage => ({
-      focus: (path, t) => { const {eye} = path.cameraAt(t), x = path.rowAt(t).front; return {distance: Math.hypot(eye[0] - x, eye[1] - 0.5, eye[2]), blur: {desk: 0.42, snow: 0.16, sand: 0.05}[path.road.at(t).in as Place]}; },
-      // 门和石碑每倒一块，脚下扬起一股雪、一股沙；最后一块最大
+      focus: (path, t) => { const {eye} = path.cameraAt(t), {front, tall} = tipped(t); return {distance: Math.hypot(eye[0] - front, eye[1] - tall / 2, eye[2]), blur: {desk: 0.42, snow: 0.16, sand: 0.05}[path.road.at(t).in as Place]}; },
+      // 每砸一下，脚边扬起一股雪、一股沙，大小照那一块；最后一块拍在地上，沿着碑身三股
       volume: createBillow<Relay>(stage, (path, t) => {
-        const place = path.road.at(t).in as Place;
+        const place = path.road.at(t).in as Place, sand = place === 'sand', wind: V3 = [0.5, 0, 0.35];
         if (place === 'desk') return {wind: [0, 0, 0]};
-        const sand = place === 'sand', puff = (i: number, late: number, big: number, far: number): Plume => {
-          const since = path.starts[i]! + late;
-          return {from: [LINE[i]!.foot + far, -0.1, 0.42], since, until: since + 0.3 * big ** 2, width: 0.26 * big, rise: i === LAST ? 0.42 : 0.6 * big, spread: 0.8, tint: sand ? [0.42, 0.25, 0.155] : [0.75, 0.8, 0.9], fade: (sand ? 2.4 : 1.1) * big};
-        };
-        if (sand && t > path.starts[LAST]! + FALL - 0.04) return {wind: [0.35, 0, 0.25], plumes: [0.4, 1, 1.6].map((far, i) => puff(LAST, FALL - 0.04 + 0.03 * i, 1.3 + 0.15 * i, far))};
-        const now = path.starts.filter(one => one + 0.35 < t).length - 1;
-        return {wind: [0.35, 0, 0.25], plumes: [now, now - 1, now - 2].filter(i => i < LAST && LINE[i]!.run === place).map(i => puff(i, 0.35, sand ? 1 : 0.6, 0.5))};
+        const puff = (i: number, far: number, since: number, big = 1): Plume => { const {foot, tall, run} = LINE[i]!, w = 0.24 * tall * big; return {from: [foot + far * tall, -0.02 * tall, (RUNS[run].wide / 2 + 0.08) * tall], since, until: since + 0.3 * Math.sqrt(tall), width: w, rise: 1.7 * w, spread: 1.2, tint: sand ? [0.19, 0.125, 0.085] : [0.75, 0.8, 0.9], fade: (sand ? 1.7 : 0.9) * Math.sqrt(tall)}; };
+        const down = LANDINGS[LAST]!.at - 0.04;
+        if (t > down) return {wind, plumes: [0.3, 0.7, 1.02].map((far, k) => puff(LAST, far, down + 0.03 * k))};
+        const now = Math.floor(HIT.step(t));
+        return {wind, plumes: [now, now - 1, now - 2].filter(i => i > 0 && LINE[i]!.run === place).map(i => puff(i, 0.1, HIT.at(i) + 0.02, 0.7))};
       }, {plumes: 3, bursts: 1}),
     }),
   }),
@@ -146,7 +167,7 @@ export const world: World<Relay> = {
   },
 };
 
-// ---------------------------------------------------------------- 会倒的东西：骨牌、门、石碑
+// ---------------------------------------------------------------- 会倒的东西：骨牌、门、石碑。都按一个单位高做，摆的时候再放大
 /** 棱角磨圆的方块。wobble 是边上磕碰掉多少 */
 function block({three}: Stage, [x, y, z]: V3, round: number, wobble = 0) {
   const geometry = new three.BoxGeometry(x, y, z, 10, 28, 18), at = geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -186,7 +207,7 @@ const pieces: Record<Place, (stage: Stage) => Matter & {pick?: (i: number) => nu
     }`,
   }),
   snow: stage => ({
-    geometry: block(stage, size('snow'), 0.008), color: [1, 1, 1], roughness: 0.42,
+    geometry: block(stage, size('snow'), 0.008), color: [1, 1, 1], roughness: 0.62,
     pick: i => [...PAINTS[i % 7]!, (i * 0.618) % 1],
     surface: /* glsl */ `{
       vec4 g = noiseOn(vLocal*vec3(1.2, .35, 3.) + vPick.w*5., vec3(1., 0., 0.));
@@ -219,13 +240,13 @@ const pieces: Record<Place, (stage: Stage) => Matter & {pick?: (i: number) => nu
 };
 /** 压在门线上的那扇门，一半在雪地的太阳里，一半在沙漠的背光里，像被切了一刀。所以越靠近门线，两边越用同一个光 */
 const SEAM = /* glsl */ `{
-  float s = smoothstep(1., .1, abs(vWorld.x - ${sill('sand').toFixed(2)}));
+  float s = smoothstep(1.3, .15, abs(vWorld.x - ${sill('sand').toFixed(2)}));
   glow = mix(glow, albedo*mix(vec3(.72, .56, .56), vec3(.3, .2, .17), step(.5, abs(normalize(vOwnN).z))), s); albedo *= 1. - s; rough = mix(rough, 1., s); }`;
-/** 这一处的一排，外加前后各三块邻居：正好倒在门线上的那几块，两边都要有 */
+/** 这一处的一排，外加前后几块邻居：正好倒在门线上的那几块，两边都要有 */
 function createRow(stage: Stage, here: Place) {
   const from = firstOf(here), to = from + RUNS[here].count, made: {run: Place; ids: number[]; part: Solids}[] = [];
   for (const run of PLACES) {
-    const ids = LINE.map((_, i) => i).filter(i => LINE[i]!.run === run && i >= from - 3 && i < to + 3);
+    const ids = LINE.map((_, i) => i).filter(i => LINE[i]!.run === run && i >= from - 3 && i < to + 2);
     if (ids.length) { const {pick, ...matter} = pieces[run](stage); made.push({run, ids, part: createSolids(stage, {...matter, ...(run === 'snow' ? {surface: `${matter.surface} ${SEAM}`} : {}), count: ids.length, pick: k => pick!(LINE[ids[k]!]!.k)})}); }
   }
   const doors = made.find(one => one.run === 'snow'), knobs = doors && createSolids(stage, {geometry: new stage.three.SphereGeometry(0.017, 20, 14), count: doors.ids.length * 2, color: hex('#d9a441'), metal: 1, roughness: 0.25});
@@ -236,9 +257,9 @@ function createRow(stage: Stage, here: Place) {
       for (const {run, ids, part} of made) {
         const {thick} = RUNS[run];
         ids.forEach((id, k) => {
-          const a = angles[id]!, [c, s] = [Math.cos(a), Math.sin(a)], big = id === LAST ? BIG : 1, spot = (out: number, up: number, z = 0): V3 => [LINE[id]!.foot + (out * c + up * s) * big, (up * c - out * s) * big, z];   // 绕着脚下前沿那条边倒。out 往前，up 往上
+          const a = angles[id]!, [c, s] = [Math.cos(a), Math.sin(a)], {tall: big} = LINE[id]!, spot = (out: number, up: number, z = 0): V3 => [LINE[id]!.foot + (out * c + up * s) * big, (up * c - out * s) * big, z * big];   // 绕着脚下前沿那条边倒。out 往前，up 往上
           part.place(k, spot(-thick / 2, 0.5), [big, big, big], [0, 0, -a]);
-          if (run === 'snow') for (const side of [0, 1]) knobs!.place(k * 2 + side, spot(side ? 0.016 : -thick - 0.016, 0.47, side ? -0.185 : 0.185));
+          if (run === 'snow') for (const side of [0, 1]) knobs!.place(k * 2 + side, spot(side ? 0.016 : -thick - 0.016, 0.47, side ? -0.185 : 0.185), [big, big, big]);
         });
         part.commit();
       }
@@ -246,106 +267,147 @@ function createRow(stage: Stage, here: Place) {
     },
   };
 }
+/** 砸下去崩起来的碎块：雪地里是雪，沙漠里是石头。真的重力，所以越大的一块，碎块看着飞得越慢 */
+function createChips(stage: Stage, here: Place, color: V3) {
+  const EACH = 26, random = seededRandom(stage.seed + 7), ids = LANDINGS.map((_, i) => i).filter(i => LINE[i]!.run === here);
+  const part = createSolids(stage, {geometry: new stage.three.IcosahedronGeometry(1, 0), count: ids.length * EACH, color, roughness: 0.95, surface: 'albedo *= .6 + .7*vPick.x;'});
+  const chips = ids.flatMap(i => Array.from({length: EACH}, () => {
+    const {tall, foot} = LINE[i]!, last = i === LAST, wide = RUNS[here].wide * tall, side = random() < 0.8 ? 1 : -1, push = Math.sqrt(9.8 * tall);
+    const start: V3 = last ? [foot + tall * (0.1 + random()), 0.02 * tall, side * wide * 0.52] : [foot + tall * 0.55, tall * (0.72 + 0.12 * random()), wide * (random() - 0.5)];   // 最后一块从碑底下崩出来，前面的从两块相撞的地方掉
+    const speed: V3 = last ? [push * 0.25 * (random() - 0.4), push * (0.15 + 0.45 * random()), side * push * (0.1 + 0.35 * random())] : [push * 0.16 * (random() - 0.6), push * 0.25 * random(), push * 0.4 * (random() - 0.4)];
+    return {at: LANDINGS[i]!.at, start, speed, size: tall * (0.006 + 0.022 * random() ** 3), spin: random() * 9};
+  }));
+  return {part, update(t: number) {
+    chips.forEach(({at, start: [x, y, z], speed: [a, b, c], size, spin}, i) => {
+      const land = (b + Math.sqrt(b * b + 19.6 * y)) / 9.8, s = Math.min(Math.max(0, t - at), land);
+      part.place(i, [x + a * s, Math.max(0, y + b * s - 4.9 * s * s) + size * 0.3, z + c * s], t < at ? [0, 0, 0] : [size, size * 0.7, size * 0.85], [spin + s * 5, spin * 2, s * 4]);
+    });
+    part.commit();
+  }};
+}
 const lathe = ({three}: Stage, points: [number, number][]) => new three.LatheGeometry(points.map(p => new three.Vector2(...p)), 64);
 const box = ({three}: Stage, [x, y, z]: V3 = [1, 1, 1]) => new three.BoxGeometry(x, y, z);
 
-// ---------------------------------------------------------------- 书桌：相框、书、杯子、铅笔，远处几点灯
+// ---------------------------------------------------------------- 书桌：碰倒第一块的钢珠，铅笔、杯子、书、酒瓶都是真的大小，骨牌多大看它们；远处几点灯
 function createDesk(stage: Stage) {
   const {three} = stage, random = seededRandom(stage.seed), sky = createSky(three, stage.noise, stage.air), row = createRow(stage, 'desk'), {at: [x, , z], wide, high} = FRAME;
-  const boards = wood({color: hex('#4f2d19'), scale: 0.4}), desk = createSolids(stage, {geometry: box(stage, [60, 0.2, 12]), ...boards, surface: `${boards.surface}{
+  const boards = wood({color: hex('#4f2d19'), scale: 7}), desk = createSolids(stage, {geometry: box(stage, [5, 0.04, 3.4]), ...boards, surface: `${boards.surface}{
     // 相框里吹出来的雪，薄薄洒在桌上
-    vec2 p = vec2(${x.toFixed(2)} - vWorld.x, abs(vWorld.z - ${z.toFixed(2)})); vec4 g = noiseOn(vWorld*.55, n), s = noiseOn(vWorld*2.6, n);
-    float snow = smoothstep(.42, .62, g.r*.45 + s.g*.35 + .42*exp(-max(p.x, 0.)*.9)*smoothstep(${(wide / 2 + 0.5).toFixed(2)}, ${(wide / 2 - 0.5).toFixed(2)}, p.y) - .06)*step(0., p.x)*step(.5, n.y);
+    vec2 p = vec2(${x.toFixed(2)} - vWorld.x, abs(vWorld.z - ${z.toFixed(2)})); vec4 g = noiseOn(vWorld*4., n), s = noiseOn(vWorld*19., n);
+    float snow = smoothstep(.42, .62, g.r*.45 + s.g*.35 + .42*exp(-max(p.x, 0.)*4.)*smoothstep(${(wide / 2 + 0.1).toFixed(2)}, ${(wide / 2 - 0.1).toFixed(2)}, p.y) - .06)*step(0., p.x)*step(.5, n.y);
     albedo = mix(albedo, vec3(.72, .78, .88)*(.8 + .3*s.b), snow*.92); rough = mix(rough, .9, snow); }`});
-  desk.place(0, [6, -0.1, -0.6]);
-  const shop = createWorkshop(stage, {size: 3}), walnut = skins.wood([0.085, 0.036, 0.016]), gold = skins.brass([0.75, 0.47, 0.16]);
-  for (const side of [-1, 1]) { shop.box([0.22, high + 0.36, 0.34], walnut, {at: [x + 0.04, high / 2 + 0.17, z + side * (wide / 2 + 0.17)], round: 0.05}); shop.box([0.1, high, 0.05], gold, {at: [x - 0.09, high / 2, z + side * (wide / 2 + 0.02)], round: 0.02}); }
-  shop.box([0.22, 0.34, wide + 0.68], walnut, {at: [x + 0.04, high + 0.18, z], round: 0.05});
-  shop.box([0.1, 0.05, wide + 0.08], gold, {at: [x - 0.09, high + 0.02, z], round: 0.02});
+  desk.place(0, [0.6, -0.02, 0]);
+  const shop = createWorkshop(stage, {size: 0.4}), walnut = skins.wood([0.085, 0.036, 0.016]), gold = skins.brass([0.75, 0.47, 0.16]);
+  for (const side of [-1, 1]) { shop.box([0.07, high + 0.1, 0.1], walnut, {at: [x + 0.03, high / 2 + 0.05, z + side * (wide / 2 + 0.05)], round: 0.014}); shop.box([0.03, high, 0.014], gold, {at: [x - 0.012, high / 2, z + side * (wide / 2 + 0.004)], round: 0.005}); }
+  shop.box([0.07, 0.1, wide + 0.2], walnut, {at: [x + 0.03, high + 0.05, z], round: 0.014});
+  shop.box([0.03, 0.014, wide + 0.02], gold, {at: [x - 0.012, high + 0.004, z], round: 0.005});
   const frame = shop.build({wear: 0.25, grime: 0.3, dust: 0.1});
-  const cloth = woven({scale: 0.35}), books = createSolids(stage, {geometry: box(stage), count: 12, ...cloth, pick: () => [random(), random(), random(), random()], surface: `${cloth.surface}
+  const cloth = woven({scale: 6}), books = createSolids(stage, {geometry: box(stage), count: 4, ...cloth, pick: () => [random(), random(), random(), random()], surface: `${cloth.surface}
     albedo *= mix(mix(vec3(1.5, .35, .25), vec3(.3, .75, .8), step(.4, vPick.x)), vec3(1.6, 1.1, .5), step(.75, vPick.x));
-    vec3 m = normalize(vOwnN); if (abs(m.y) < .5 && m.x < .5 || m.x < -.5) albedo = vec3(.6, .5, .36)*(.7 + .3*sin(vOwn.y*160.));`});
-  ([[[1.4, 0.3, -2.9], [3.8, 0.6, 2.7], 0.2], [[1.5, 0.82, -2.9], [3.5, 0.44, 2.4], -0.08], [[1.3, 1.2, -3], [3.6, 0.32, 2.5], 0.3], [[-4, 0.3, -2.7], [3.6, 0.6, 2.6], -0.3], [[13.2, 0.35, -1.6], [3.4, 0.7, 2.6], 0.4]] as [V3, V3, number][])
-    .forEach(([at, s, turn], i) => books.place(i, at, s, [0, turn, 0]));
-  for (let i = 5; i < 12; i += 1) books.place(i, [6.6 + (i - 5) * 0.72, 1.7 + 0.12 * Math.sin(i * 5), -4.4], [0.6, 3.4 + 0.24 * Math.sin(i * 5), 2.4], [0, 0, i === 11 ? 0.14 : 0]);
-  const mug = createSolids(stage, {geometry: lathe(stage, [[0, 0], [0.72, 0], [0.8, 0.08], [0.84, 1.75], [0.78, 1.76], [0.75, 0.18], [0, 0.14]]), thin: true, ...lacquer({color: hex('#1d5560'), scale: 0.6})});
-  mug.place(0, [5, 0, -2.6]);
-  const pencils = createSolids(stage, {geometry: new three.CylinderGeometry(0.075, 0.075, 3.4, 6).rotateZ(Math.PI / 2), count: 3, color: hex('#d98a1c'), roughness: 0.35});
-  ([[[3.3, 0.075, -1.25], 0.12], [[6.2, 0.075, 2.5], -0.3], [[-1.5, 0.075, -1.3], 0.3]] as [V3, number][]).forEach(([at, turn], i) => pencils.place(i, at, [1, 1, 1], [0, turn, 0]));
-  const bulbs = createSolids(stage, {geometry: new three.SphereGeometry(0.1, 16, 12), count: 46, color: [0, 0, 0], surface: 'glow = mix(vec3(3.4, 1.5, .5), vec3(.8, 1.6, 2.8), step(.72, vPick.x))*(.4 + vPick.y);'});
-  for (let i = 0; i < 46; i += 1) bulbs.place(i, [14 + 9 * random(), 0.4 + 6.5 * random(), -13 + 22 * random()]);
-  const still = [desk, frame, books, mug, pencils], shadow = createShadow(stage, [...still, ...row.parts], {center: [0, 0.5, 0], reach: 5, size: 1024, soft: 0.06});
+    vec3 m = normalize(vOwnN); if (abs(m.y) < .5 && m.x < .5 || m.x < -.5) albedo = vec3(.6, .5, .36)*(.7 + .3*sin(vOwn.y*3000.));`});
+  ([[[0.4, 0.018, -0.36], [0.24, 0.036, 0.17], 0.2], [[0.4, 0.05, -0.36], [0.22, 0.028, 0.155], -0.08], [[0.39, 0.075, -0.36], [0.23, 0.022, 0.16], 0.3], [[-0.3, 0.018, -0.2], [0.23, 0.036, 0.16], -0.3]] as [V3, V3, number][]).forEach(([at, s, turn], i) => books.place(i, at, s, [0, turn, 0]));
+  const mug = createSolids(stage, {geometry: lathe(stage, [[0, 0], [0.036, 0], [0.04, 0.004], [0.042, 0.094], [0.039, 0.095], [0.037, 0.009], [0, 0.007]]), thin: true, ...lacquer({color: hex('#1d5560'), scale: 9})});
+  mug.place(0, [0.22, 0, -0.17]);
+  const bottle = createSolids(stage, {geometry: lathe(stage, [[0, 0], [0.034, 0], [0.038, 0.006], [0.038, 0.18], [0.034, 0.205], [0.016, 0.235], [0.0145, 0.29], [0.017, 0.291], [0.017, 0.302], [0, 0.303]]), ...lacquer({color: hex('#0c2416'), scale: 5}), surface: `${lacquer({color: hex('#0c2416'), scale: 5}).surface} if (vLocal.y > .06 && vLocal.y < .15) { albedo = vec3(.62, .54, .4)*(.85 + .2*ownNoise(20.).r); rough = .8; }`});
+  bottle.place(0, [0.66, 0, -0.3]);
+  const pencils = createSolids(stage, {geometry: new three.CylinderGeometry(0.0037, 0.0037, 0.175, 6).rotateZ(Math.PI / 2), count: 2, color: hex('#d98a1c'), roughness: 0.35, surface: 'if (vLocal.x > .072) albedo = vec3(.6, .2, .16); else if (vLocal.x > .062) { albedo = vec3(.5, .45, .35); metal = 1.; rough = .35; }'});
+  pencils.place(0, [0.09, 0.0037, -0.062], [1, 1, 1], [0, 0.14, 0]);
+  pencils.place(1, [0.46, 0.0037, -0.19], [1, 1, 1], [0, -0.5, 0]);
+  const marble = createSolids(stage, {geometry: new three.SphereGeometry(0.008, 48, 32), ...brushed({color: hex('#c9ccd2'), scale: 60})});
+  const bulbs = createSolids(stage, {geometry: new three.SphereGeometry(0.012, 16, 12), count: 40, color: [0, 0, 0], surface: 'glow = mix(vec3(3.4, 1.5, .5), vec3(.8, 1.6, 2.8), step(.72, vPick.x))*(.4 + vPick.y);'});
+  for (let i = 0; i < 40; i += 1) bulbs.place(i, [-0.2 + 3 * random(), 0.1 + 1.1 * random(), -2.2 - 0.6 * random()]);
+  const still = [desk, frame, books, mug, bottle, pencils], casters = [...still, marble, ...row.parts], shadow = createShadow(stage, casters, {center: [0, 0, 0], reach: 0.55, size: 2048, soft: 0.05});
   for (const one of [...still, bulbs]) one.commit();
-  shadow.cover(...still, ...row.parts);
-  const all = [...still, bulbs, ...row.parts];
+  shadow.cover(...casters);
+  const all = [...casters, bulbs], stop = LINE[0]!.foot - (RUNS.desk.thick * FIRST) - 0.008;
   return {
     objects: [shadow.mesh, sky.mesh, ...all.map(one => one.mesh)],
-    update(path: Relay, t: number) { const now = path.rowAt(t); row.update(now); shadow.refresh([now.front + 0.6, 0.5, 0.4]); },
+    update(_: Relay, t: number) {
+      const s = t - BEGIN, roll = stop + (s < 0 ? 0.13 * s : -0.006 * (1 - Math.exp(-s * 4)));
+      marble.place(0, [roll, 0.008, 0], [1, 1, 1], [0, 0, -roll / 0.008]);
+      marble.commit();
+      const now = tipped(t);
+      row.update(now);
+      shadow.refresh([now.front + 0.15, 0.1, 0]);
+    },
     dispose() { for (const part of [...all, sky, shadow]) part.dispose(); },
   };
 }
 
-// ---------------------------------------------------------------- 雪地：门洞、松林、小山、飘着的雪
+// ---------------------------------------------------------------- 雪地：马灯、木椅说清门有多大；大门、松林、小山、飘着的雪
 function createSnow(stage: Stage) {
-  const {three} = stage, random = seededRandom(stage.seed + 1), sky = createSky(three, stage.noise, stage.air), row = createRow(stage, 'snow'), {at: [x, , z], wide, high} = PORTAL, near = sill('snow');
+  const {three} = stage, random = seededRandom(stage.seed + 1), sky = createSky(three, stage.noise, stage.air), row = createRow(stage, 'snow'), chips = createChips(stage, 'snow', [0.7, 0.76, 0.88]), {at: [x, , z], wide, high} = PORTAL, near = sill('snow');
   const floor = createFloor(stage, {
     color: [1, 1, 1], wet: 0, rough: 1,
     surface: /* glsl */ `
       vec4 broad = texture2D(uNoise, p*.045), g = texture2D(uNoise, p*.4);
       albedo = vec3(.66, .72, .84)*(.82 + .22*broad.r + .12*(g.g - .5)) + vec3(.8)*step(.985, dice(floor(p*90.)).x)*fadeDetail(p*90.)*.5;
       // 门洞里漫出来的沙
-      float off = ${x.toFixed(2)} - p.x, sand = smoothstep(.45, .6, g.r*.4 + fine.g*.25 + .5*exp(-max(off, 0.)*.8)*smoothstep(${(wide / 2 + 0.4).toFixed(2)}, ${(wide / 2 - 0.6).toFixed(2)}, abs(p.y - ${z.toFixed(2)})))*step(-.2, off);
+      float off = ${x.toFixed(2)} - p.x, sand = smoothstep(.45, .6, g.r*.4 + fine.g*.25 + .5*exp(-max(off, 0.)*.6)*smoothstep(${(wide / 2 + 0.6).toFixed(2)}, ${(wide / 2 - 1).toFixed(2)}, abs(p.y - ${z.toFixed(2)})))*step(-.2, off);
       albedo = mix(albedo, vec3(.5, .28, .15)*(.7 + .5*fine.b), sand); wet = 0.; rough = 1.;`,
   });
   const shop = createWorkshop(stage, {size: 3}), timber = skins.wood([0.13, 0.07, 0.04]), snowy = skins.plain([0.72, 0.78, 0.88], 0.95);
   for (const side of [-1, 1]) {
-    shop.box([0.42, high + 0.1, 0.34], timber, {at: [x + 0.1, high / 2, z + side * (wide / 2 + 0.17)], round: 0.03});
-    shop.box([0.6, 0.3, 0.6], timber, {at: [x + 0.1, 0.12, z + side * (wide / 2 + 0.24)], round: 0.04});
+    shop.box([0.7, high + 0.2, 0.6], timber, {at: [x + 0.2, high / 2, z + side * (wide / 2 + 0.3)], round: 0.05});
+    shop.box([1.1, 0.7, 1.1], timber, {at: [x + 0.2, 0.3, z + side * (wide / 2 + 0.4)], round: 0.06});
   }
-  shop.box([0.46, 0.36, wide + 1.3], timber, {at: [x + 0.1, high + 0.18, z], round: 0.04});
-  shop.box([0.6, 0.1, wide + 1.6], timber, {at: [x + 0.1, high + 0.41, z], round: 0.03});
-  shop.box([0.64, 0.17, wide + 1.62], snowy, {at: [x + 0.1, high + 0.53, z], round: 0.08});
+  shop.box([0.8, 0.7, wide + 3], timber, {at: [x + 0.2, high + 0.35, z], round: 0.06});
+  shop.box([1.1, 0.2, wide + 3.6], timber, {at: [x + 0.2, high + 0.8, z], round: 0.05});
+  shop.box([1.15, 0.3, wide + 3.6], snowy, {at: [x + 0.2, high + 1.02, z], round: 0.13});
   const portal = shop.build({wear: 0.7, grime: 0.6, dust: 0.3});
+  // 真的大小：马灯三十厘米，椅子九十厘米
+  const things = createWorkshop(stage, {size: 0.4}), pine = skins.wood([0.2, 0.09, 0.04]), iron = skins.plain([0.03, 0.035, 0.04], 0.5), [cx, cz] = [LINE[firstOf('snow') + 3]!.foot, -1.25], [lx, lz] = [LINE[firstOf('snow')]!.foot + 0.42, -0.42];
+  for (const [a, b] of [[-1, -1], [-1, 1], [1, -1], [1, 1]] as const) things.box([0.045, b < 0 ? 0.92 : 0.45, 0.045], pine, {at: [cx + a * 0.19, b < 0 ? 0.46 : 0.225, cz + b * 0.19], round: 0.008});
+  things.box([0.46, 0.035, 0.45], pine, {at: [cx, 0.46, cz], round: 0.012});
+  for (const y of [0.62, 0.74, 0.86]) things.box([0.4, 0.07, 0.022], pine, {at: [cx, y, cz - 0.19], round: 0.008});
+  things.box([0.4, 0.05, 0.4], snowy, {at: [cx, 0.495, cz + 0.01], round: 0.022});
+  things.box([0.13, 0.04, 0.13], iron, {at: [lx, 0.02, lz], round: 0.01});
+  things.box([0.13, 0.03, 0.13], iron, {at: [lx, 0.235, lz], round: 0.01});
+  for (const [a, b] of [[-1, -1], [-1, 1], [1, -1], [1, 1]] as const) things.box([0.01, 0.2, 0.01], iron, {at: [lx + a * 0.055, 0.13, lz + b * 0.055], round: 0.002});
+  things.box([0.07, 0.05, 0.07], iron, {at: [lx, 0.27, lz], round: 0.02});
+  const chair = things.build({wear: 0.5, grime: 0.4, dust: 0.1}), flame = createSolids(stage, {geometry: lathe(stage, [[0, 0], [0.018, 0.01], [0.024, 0.05], [0.012, 0.1], [0, 0.13]]), color: [0, 0, 0], surface: 'glow = vec3(9., 3.6, .9);'});
+  flame.place(0, [lx, 0.05, lz]);
+  flame.commit();
   const drifts = createSolids(stage, {geometry: new three.SphereGeometry(1, 48, 24), count: 6, color: [0.68, 0.74, 0.86], roughness: 0.95, surface: 'vec4 g = noiseOn(vWorld*.5, n); albedo *= .85 + .25*g.r; n = bumped(n, vWorld*.5, .05);'});
-  ([[-0.3, 1, 0.9, 0.34], [0.5, 1.25, 1, 0.42], [-0.15, -1.15, 0.8, 0.3], [0.5, -1.2, 1.1, 0.4], [0.9, 1.9, 1.5, 0.3], [0.8, -1.9, 1.6, 0.34]] as const).forEach(([dx, side, r, tall], i) => drifts.place(i, [x + dx, -0.04, z + side * (wide / 2 + 0.35)], [r, tall, r * 0.8]));
+  ([[-0.8, 1, 1.8, 0.7], [1, 1.2, 2, 0.9], [-0.5, -1.1, 1.7, 0.7], [1, -1.15, 2.2, 0.8], [1.8, 1.6, 3, 0.7], [1.6, -1.6, 3.2, 0.8]] as const).forEach(([dx, side, r, tall], i) => drifts.place(i, [x + dx, -0.08, z + side * (wide / 2 + 0.8)], [r, tall, r * 0.8]));
   const tier: [number, number][] = [[0, 0], [0.05, 0], [0.05, 0.1], [0.3, 0.08], [0.15, 0.36], [0.24, 0.34], [0.1, 0.62], [0.17, 0.6], [0, 1]];
   const pines = createSolids(stage, {
     geometry: lathe(stage, tier), count: 74, color: [0.02, 0.05, 0.05], roughness: 0.95,
     surface: 'vec4 g = noiseOn(vWorld*.9, n); n = bumped(n, vWorld*.9, .1); albedo = mix(albedo*(.6 + g.g), vec3(.62, .69, .82), smoothstep(.22, .5, n.y + (g.r - .5)*.8));',
   });
   for (let i = 0; i < 74; i += 1) {   // 都在相框里面，框外头那边看过来才不会露馅
-    const side = i % 2 ? 1 : -1, far = 4 + 22 * random() ** 1.4, tall = 2.6 + 2.6 * random();
-    pines.place(i, [near + 1.5 + far * 0.6 + 26 * random(), -0.15, side * (far * (0.6 + 0.5 * random()) + 1)], [tall * 0.8, tall, tall * 0.8], [0, i, 0]);
+    const side = i % 4 ? -1 : 1, far = 3.5 + 34 * random() ** 1.3, tall = 3.5 + 6 * random();
+    pines.place(i, [near + 1 + far * 0.5 + 34 * random(), -0.15, side * (far + 2)], [tall * 0.55, tall, tall * 0.55], [0, i, 0]);
   }
-  const hills = createSolids(stage, {geometry: new three.SphereGeometry(1, 64, 32), count: 5, color: [0.6, 0.68, 0.82], roughness: 0.95, surface: 'vec4 g = noiseOn(vWorld*.03, n); albedo = mix(albedo, vec3(.05, .09, .1), smoothstep(.5, .62, g.g)*.75);'});
-  for (let i = 0; i < 5; i += 1) { const a = (i / 4 - 0.5) * 2.2; hills.place(i, [near + Math.cos(a) * 100, -12, Math.sin(a) * 100], [40, 24 + 8 * Math.sin(i * 3), 48], [0, i, 0]); }
-  const FLAKES = 460, /* 镜头走的那条道上不飘，贴脸的雪花像白球 */ drift = Array.from({length: FLAKES}, (_, i) => [random() * 16, random() * 4, i % 4 ? 0.8 - 6 * random() : 2 + 2 * random(), 0.5 + 0.6 * random(), random() * 9] as const);
+  const hills = createSolids(stage, {geometry: new three.SphereGeometry(1, 64, 32), count: 5, color: [0.6, 0.68, 0.82], roughness: 0.95, surface: 'vec4 g = noiseOn(vWorld*.012, n); albedo = mix(albedo, vec3(.05, .09, .1), smoothstep(.5, .62, g.g)*.75);'});
+  for (let i = 0; i < 5; i += 1) { const a = (i / 4 - 0.5) * 2.2; hills.place(i, [near + Math.cos(a) * 260, -30, Math.sin(a) * 260], [100, 62 + 20 * Math.sin(i * 3), 120], [0, i, 0]); }
+  const FLAKES = 460, /* 镜头走的那条道上不飘，贴脸的雪花像白球 */ drift = Array.from({length: FLAKES}, (_, i) => [random() * 16, random() * 4, -1 - 7 * random(), 0.5 + 0.6 * random(), random() * 9] as const);
   const flakes = createSolids(stage, {geometry: new three.IcosahedronGeometry(0.009, 1), count: FLAKES, color: [0.85, 0.9, 1], roughness: 1, surface: 'glow = vec3(.1, .12, .17);'});
-  const casters = [portal, pines, ...row.parts], all = [...casters, drifts, hills, flakes], shadow = createShadow(stage, casters, {center: [0, 0.5, 0], reach: 7, size: 2048, soft: 0.02});
-  for (const one of [portal, drifts, pines, hills]) one.commit();
-  shadow.cover(floor, drifts, ...casters);
+  const casters = [portal, pines, chair, ...row.parts], all = [...casters, chips.part, flame, drifts, hills, flakes], shadow = createShadow(stage, casters, {center: [0, 0.5, 0], reach: 9, size: 2048, soft: 0.02});
+  for (const one of [portal, drifts, pines, hills, chair]) one.commit();
+  shadow.cover(floor, drifts, chips.part, ...casters);
   return {
     objects: [shadow.mesh, sky.mesh, floor.mesh, ...all.map(one => one.mesh)], resize: floor.setSize,
-    update(path: Relay, t: number) {
-      const now = path.rowAt(t);
+    update(_: Relay, t: number) {
+      const now = tipped(t);
       row.update(now);
+      chips.update(t);
       drift.forEach(([a, y, b, speed, phase], i) => flakes.place(i, [near + 0.1 + ((((a - t * 0.6) % 16) + 16) % 16), (((y - t * speed) % 4) + 4) % 4, b + 0.2 * Math.sin(t * 1.3 + phase)]));
       flakes.commit();
-      shadow.refresh([now.front + 1.5, 0.5, 0.4]);
+      shadow.refresh([now.front + 2.5, 1, 0]);
     },
     dispose() { for (const part of [...all, sky, floor, shadow]) part.dispose(); },
   };
 }
 
-// ---------------------------------------------------------------- 沙漠：远处的山，和三个小人
+// ---------------------------------------------------------------- 沙漠：远处的山；几个人站在旁边抬头看，碑多大看他们
 function createSand(stage: Stage) {
-  const {three} = stage, sky = createSky(three, stage.noise, stage.air), row = createRow(stage, 'sand');
+  const {three} = stage, sky = createSky(three, stage.noise, stage.air), row = createRow(stage, 'sand'), chips = createChips(stage, 'sand', hex('#8f5a38'));
   const floor = createFloor(stage, {
     color: [1, 1, 1], wet: 0, rough: 1,
     surface: /* glsl */ `
-      vec4 broad = texture2D(uNoise, p*.045); float ripple = sin(p.x*9. + p.y*3.5 + 3.*broad.g + 2.4*sin(p.y*.9 + 4.*broad.r));
-      albedo = vec3(.56, .31, .165)*(.68 + .3*broad.r + .26*ripple*fadeDetail(vec2(p.x*1.6)) + .22*(fine.b - .5)*fadeDetail(p*30.)); wet = 0.; rough = 1.;`,
+      vec4 broad = texture2D(uNoise, p*.045); float ripple = sin(p.x*4. + p.y*1.6 + 3.*broad.g + 2.4*sin(p.y*.4 + 4.*broad.r));
+      albedo = vec3(.56, .31, .165)*(.68 + .3*broad.r + .26*ripple*fadeDetail(vec2(p.x*.7)) + .22*(fine.b - .5)*fadeDetail(p*30.)); wet = 0.; rough = 1.;`,
   });
   const rock = new three.CylinderGeometry(0.7, 1, 1, 72, 40).translate(0, 0.5, 0), points = rock.getAttribute('position');
   for (let i = 0; i < points.count; i += 1) {
@@ -354,17 +416,15 @@ function createSand(stage: Stage) {
     points.setXYZ(i, x * wall, y, z * wall);
   }
   rock.computeVertexNormals();
-  const mesas = createSolids(stage, {geometry: rock, count: 8, color: hex('#8a4a2c'), roughness: 0.95, surface: 'vec4 g = noiseOn(vWorld*.05, n); albedo *= .6 + .7*g.g; albedo = mix(albedo, albedo*1.5, stripe(vWorld.y*.7 + g.r*2., .3)*.5); n = bumped(n, vWorld*.05, .9);'});
-  ([[62, 7, -4, 13, 9], [74, 10, 22, 15, 12], [52, 5, 34, 14, 7], [58, 8, -52, 15, 11], [40, 5, -46, 12, 8], [96, 13, 48, 22, 10], [120, 11, -12, 26, 13], [90, 9, -70, 20, 12]] as const).forEach(([x, tall, z, wide], i) => mesas.place(i, [END + x, -0.3, z], [wide, tall, wide * 0.7], [0, i * 1.7, 0]));
-  const people = createSolids(stage, {geometry: lathe(stage, [[0.001, 0], [0.017, 0], [0.022, 0.045], [0.015, 0.075], [0.007, 0.08], [0.013, 0.09], [0.012, 0.104], [0.001, 0.11]]), count: 3, color: [0.05, 0.04, 0.045], roughness: 0.9});
-  ([[1.9, 1.16], [1.98, 1.1], [2.4, 1.36]] as const).forEach(([x, z], i) => people.place(i, [END + x, 0, z], [1, i === 1 ? 0.72 : 1, 1]));
-  const casters = [people, ...row.parts], all = [...casters, mesas], shadow = createShadow(stage, casters, {center: [0, 0.5, 0], reach: 6, size: 2048, soft: 0.02});
+  const mesas = createSolids(stage, {geometry: rock, count: 8, color: hex('#8a4a2c'), roughness: 0.95, surface: 'vec4 g = noiseOn(vWorld*.008, n); albedo *= .6 + .7*g.g; albedo = mix(albedo, albedo*1.5, stripe(vWorld.y*.11 + g.r*2., .3)*.5); n = bumped(n, vWorld*.008, 5.);'});
+  ([[62, 7, -4, 13, 9], [74, 10, 22, 15, 12], [52, 5, 34, 14, 7], [58, 8, -52, 15, 11], [40, 5, -46, 12, 8], [96, 13, 48, 22, 10], [120, 11, -12, 26, 13], [90, 9, -70, 20, 12]] as const).forEach(([x, tall, z, wide], i) => mesas.place(i, [END.foot + x * 6.5, -2, (z - 24) * 6.5], [wide * 6.5, tall * 6.5, wide * 4.6], [0, i * 1.7, 0]));
+  const crowd = CROWD.map(({look}) => createActor(stage, look)), people = crowd.flatMap(one => one.parts);
+  const casters = [...people, ...row.parts], all = [...casters, chips.part, mesas], shadow = createShadow(stage, casters, {center: [0, 0.5, 0], reach: 26, size: 2048, soft: 0.02});
   mesas.commit();
-  people.commit();
-  shadow.cover(floor, ...casters);
+  shadow.cover(floor, chips.part, ...casters);
   return {
-    objects: [shadow.mesh, sky.mesh, floor.mesh, ...all.map(one => one.mesh)], resize: floor.setSize,
-    update(path: Relay, t: number) { const now = path.rowAt(t); row.update(now); shadow.refresh([Math.min(now.front, END - 1) + 0.6, 0.5, 0.4]); },
+    objects: [shadow.mesh, sky.mesh, floor.mesh, ...crowd.map(one => one.group), ...[...row.parts, chips.part, mesas].map(one => one.mesh)], resize: floor.setSize,
+    update(path: Relay, t: number) { const now = tipped(t); row.update(now); chips.update(t); crowd.forEach((one, i) => one.pose(path.crowd[i]!(t))); shadow.refresh([now.front + 4, 3, 0]); },
     dispose() { for (const part of [...all, sky, floor, shadow]) part.dispose(); },
   };
 }
