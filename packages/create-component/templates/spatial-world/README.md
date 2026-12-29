@@ -102,7 +102,7 @@ export const room: Scene = {
 - **拼东西**：`createWorkshop` 有圆角盒、车件、弯管、放样、带洞的板，一把椅子拼好 `build({count: 8})` 摆八把。近看再加铆钉、螺栓、板缝，磨损自带；车件加 `open` 就是剖开。写法在 `../stage/workshop.ts` 开头，样子看 `samples/compressor.ts`。
 - **第一视角**：在找、在跑、在躲时用。`cameraAt: createEyes(timeline, {body, gaze, breath, steps, hits})`，身体走到哪、眼睛看什么分两张表写，身体再颠，眼睛也钉在看着的那样东西上；抖动只来自呼吸、脚步和碰撞，不写就不抖。写法在 `../stage/eyes.ts` 开头，照 `samples/hallway.ts` 改。
 - **光会变**：`lightAt: createDaylight(timeline, keys, 方位角)`，每行 `{beat, at}` 加 `light` 那些项，`sun` 只写高度角。`lightAt` 的返回值里加 `air: {haze: 1/800}`，雾就能起能散。
-- **灯**（桌面、书房、夜里的戏）：`createPath` 里写 `lampsAt: t => [{at, aim, color, power, size, beam}]`，最多四盏，近亮远暗，影子和金属上的倒影自动有。写法在 `../stage/lamps.ts` 开头，样子看 `samples/desk.ts`。
+- **灯**（桌面、书房、夜里的戏）：`createPath` 里写 `lampsAt: t => [{at, aim, color, power, size, beam}]`，最多四盏，近亮远暗，影子和金属上的倒影自动有。写法在 `../stage/lamps.ts` 开头，样子看 `samples/desk/`。
 - **逐个亮起**：`createSolids` 加 `pick: i => [i, 0, 0, 0], declare: 'uniform float uLit;', uniforms: {uLit: {value: 0}}`，surface 写 `glow += vec3(1., .6, .2)*clamp(uLit - vPick.x, 0., 1.);`，update 里把 `box.uniforms.uLit.value` 从 0 加到个数。
 - **一个接一个**（骨牌、灯一盏盏亮、产量一年年翻）：`../stage/chain.ts` 里 `createChain` 排好每一下在第几秒，`chainSound` 照它配出整条声音，越大越沉，`createChase` 跟着越来越大的那个拍。样子看 `samples/transitions/relay.ts`。
 - **平面版面**：幕表里写 `look: plain()`（文件 plain），颜色原样显示。底色：`const back = createPage(three, {behind: true})`，`back.block(颜色, 0, 0, 1280, 720)`，也要 `follow`。
@@ -115,7 +115,7 @@ export const room: Scene = {
 - **水面**：湖、河、要看清倒影的水，用 `createWater` 代替 floor，照 `samples/water` 写。开阔的海用 `createSea`，贴着浪尖到几千米高空是同一片，船坐在浪上，身后自己拖航迹，加 `spray: true` 船头翻白浪、甩水花；云接 `createBillow` 的 `layer`，光只写几点钟 `hourLight(17.5, 60)`。写法在 `../stage/sea.ts` 开头，照 `samples/harbor.ts` 改。
 - **云、烟、火**：能钻过去的云层、被风吹弯的烟柱、亮一下再变黑的火球，用 `createBillow`，光跟着 `lightAt` 走。写成这一幕的 `volume: stage => createBillow(…)`，写法和不合适的地方都在 `../stage/billow.ts` 开头，样子看 `samples/summit.ts`。
 - **光点**：`createPoints(stage, {count, color, size, place: (i, random) => ({from, to})})`，`.points` 放进返回值的 `front`，每帧 `.update({travel, alpha, height})`，height 是 update 的第三个参数。
-- **沿着一条路走的东西**：光线、电流、气流、水流。讲“什么从哪儿到哪儿”就用它。`createFlow(stage, {kind: 'beads', paths: [[起点, 中间点, 终点]], color, width: .02})`，`kind` 有三种：`light` 一整条亮线，`beads` 一粒粒往前跑，`wisp` 一束断断续续的细丝。`.mesh` 放进 `objects`，每帧 `.update({reach, height})`，`reach` 从 0 到 1 就是从头长到尾。亮的背景上加 `solid: 1`。样子看 `samples/flow.ts`。
+- **沿着一条路走的东西**：光线、电流、气流、水流。讲“什么从哪儿到哪儿”就用它。`createFlow(stage, {kind: 'beads', paths: [[起点, 中间点, 终点]], color, width: .02})`，`kind` 有三种：`light` 一整条亮线，`beads` 一粒粒往前跑，`wisp` 一束断断续续的细丝。`.mesh` 放进 `objects`，每帧 `.update({reach, height})`，`reach` 从 0 到 1 就是从头长到尾。亮的背景上加 `solid: 1`。样子看 `samples/flow/`。
 - **字印在东西上**：不进 page，直接摆 `title.mesh`，用 `title.mesh.scale.setScalar(.01)` 缩小。
 - **自己的形状和花纹**：`createSolids(stage, {geometry, color, count: 1, roughness: 0.6, metal: 0, thin: false, surface: 'vec4 g = noiseOn(vWorld*.4, n); albedo *= .6 + .8*g.r; n = bumped(n, vWorld*.4, .02);'})`，前两项必填，纸、叶子这类薄片 thin 要 true。`surface` 是 GLSL，小数写成 `1.`，`discard` 是裁掉；本地构建和校验不编译它，写错要到看图或正式构建才报。变量名别用 GLSL 保留字，常撞上的有 `cast filter input output sample half common active using template`。`pow` 的底数、`sqrt` 和 `normalize` 的输入可能为负或为零时先 `max` 一下，不然本机看着正常，真显卡上是黑白碎块。
   - 实体能改 `vec3 albedo glow n`、`float rough metal`，能读 `vWorld vLocal vSize vPick`。`noiseOn(坐标, n)` 返回四层 0~1 的噪声，r 最粗、b 最细；`bumped` 末项是起伏多高，光滑的金属给 .002。
