@@ -71,21 +71,18 @@ export const keyTimes = (timeline: Timeline, keys: When[], name: string) => {
 
 /** 镜头停着时每秒还漂多少：看着的东西有多远，就漂那么远的千分之四。再多像在慢慢滑，一点不漂又像死机了 */
 export const DRIFT = 0.004;
-/**
- * 走一截路，u 是时间过了几成，返回路走了几成：一路加快，最后 land 成才刹住。start 是起步时的快慢，0 是从停着起步，1 是顺着上一截的速度走。
- * 刹得短，人才觉得镜头有分量；拖着慢慢滑到头，是最容易显得闷的走法。
- */
+/** 走一截路，u 是时间过了几成，返回路走了几成：先一路加快，最后 land 成刹住，快慢是一个鼓包，没有匀速推的那一截。start 是起步时的快慢，0 是从停着起步，1 是顺着上一截的速度走 */
 export function glide(u: number, land: number, start = 0) {
   const top = 2 - start * (1 - land), half = (x: number) => x * x * x * (1 - x / 2), x = u / (1 - land);
   return x < 1 ? (1 - land) * (start * x + (top - start) * half(x)) : 1 - top * land * half(clamp01((1 - u) / land));
 }
-/** 刹住占这一截的几成。不写 land 时，短的一截对半开，长的最后 1.6 秒刹住 */
-const landing = (land: number | undefined, long: number, start: number) => Math.min(Math.max(0.2, land ?? Math.min(1.6, long / 2)) / long, start ? 0.65 : 0.85);
+/** 刹住占这一截的几成。不写 land 时：过门、切镜头的，最后 1.6 秒才刹住，短的对半开，这样有劲；一个地方里走，四成就到最快，剩下六成慢慢收，这样才顺 */
+const landing = (land: number | undefined, long: number, start: number, rush = true) => Math.min(Math.max(0.2, land ?? (rush ? Math.min(1.6, long / 2) : 0.6 * long)) / long, start ? 0.65 : 0.85);
 /**
- * 停得住、收得急，几张机位表都用它。写了 hold 的一行拆成「到了」和「该走了」两刻，曲线照 rows 排；
- * 去问曲线之前先过一遍 pace(t)：路线不变，只是走到停的那一行时，最后 land 秒收完。
+ * 停得住、收得稳，几张机位表都用它。写了 hold 的一行拆成「到了」和「该走了」两刻，曲线照 rows 排；
+ * 去问曲线之前先过一遍 pace(t)：路线不变，只是走到停的那一行时，最后 land 秒收完。rush 是冲过来的（过一扇门），收得急
  */
-export function pauses(when: number[], keys: {hold?: number; land?: number}[], total: number) {
+export function pauses(when: number[], keys: {hold?: number; land?: number; rush?: boolean}[], total: number) {
   const rows = keys.flatMap((key, i) => {
     const here = {key: i, at: when[i]!, late: 0}, next = when[i + 1];
     const stay = Math.min(key.hold ?? 0, next === undefined ? total + 0.2 - here.at : next - here.at - 0.4);   // 至少留 0.4 秒去走下一截
@@ -96,7 +93,7 @@ export function pauses(when: number[], keys: {hold?: number; land?: number}[], t
     if (!to || !from || to.late || rows[i + 1]?.key !== to.key) return t;
     const long = to.at - from.at, start = from.late ? 0 : 1;
     // 曲线自己走到头也会慢下来，倒推回去：要走到这么多，照它原来的走法是几成
-    const want = glide((t - from.at) / long, landing(keys[to.key]!.land, long, start), start);
+    const {land, rush = false} = keys[to.key]!, want = glide((t - from.at) / long, landing(land, long, start, rush), start);
     let [a, b] = [0, 1];
     for (let k = 0; k < 40; k += 1) { const x = (a + b) / 2; if (start * x * (1 - x) ** 2 + x * x * (3 - 2 * x) < want) a = x; else b = x; }
     return from.at + a * long;

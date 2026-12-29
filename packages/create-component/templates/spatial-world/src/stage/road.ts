@@ -19,13 +19,14 @@
  * face 朝着站在外面看它的人。从 of 往 to 是钻进去，反过来是退出来，写法一样；同一扇门可以进去再出来，一层层退就能回头看见走过的整段路。
  * 门里每一帧都是活的，前面有东西照样挡住它。窗洞、门洞、纸面都不用挖，照尺寸自己露；要不规则的边（撕开的口子、窗上的雨）见 drawn。
  *
- * 节奏是冲、停成对：两站之间走 2 到 6 秒，一路加快，最后一秒多刹住；停在写了 hold 的那一站，hold: 5 是停五秒，要紧话在这时候说。
+ * 节奏是冲、停成对：两站之间走 2 到 6 秒；停在写了 hold 的那一站，hold: 5 是停五秒，要紧话在这时候说。
  * 停的是镜头，不是画面：这五秒里主角在动、字在出、声音在响，眼睛才看得进去。镜头和主角一起停下，就成了定格，比走得慢还闷。
- * 要更有劲写 land: .8，最后 0.8 秒猛地收住；要慢慢滑停写大一点。停下也不会死，顺着来的方向漂一点点。
- * 不写 hold 的站是路过，pace 小了走得慢，大了冲过去。
+ * 顺不顺不用管，照这样走：过门那一截一路加快，最后一秒多刹住；同一个地方里先起来、后半程慢慢收，绕着看的东西走弧，
+ * 凑近时脚步先到、眼睛后跟上，退远时先转头再退，转得快时机身往那边轻轻歪一下。停着时绕着看的东西极慢地挪，它钉在画面里，前后景在错动。
+ * 要更有劲写 land: .8，最后 0.8 秒猛地收住。不写 hold 的站是路过，pace 小了走得慢，大了冲过去。
  * watch 是领着眼睛过去的那样东西：一段时间里镜头跟着它转，它过门，镜头就跟着过门。
  */
-import {clamp01, curve, ease, type V3} from './maths';
+import {clamp01, curve, ease, mix, type V3} from './maths';
 import {DRIFT, keyTimes, pauses, type Timeline} from './timeline';
 import {frameOf} from './frame';
 import type {CameraKey, CameraPose, When} from './types';
@@ -127,7 +128,7 @@ function stride(far0: number, far1: number) {
   const all = Math.exp(k) - 1;
   return {q: (u: number) => (Math.exp(k * u) - 1) / all, a: k / all, b: (k * r) / all};
 }
-function smooth<N extends number[]>({at, far, pace}: Track, values: N[], drift: (number[] | undefined)[]) {
+function smooth<N extends number[]>({at, far, pace}: Track, values: N[], drift: (number[] | undefined)[], bend: (((p: number, v: number) => number[]) | undefined)[] = []) {
   const n = at.length, steps = values.slice(1).map((_, i) => stride(far[i]!, far[i + 1]!)), long = (i: number) => at[i + 1]! - at[i]!;
   const chord = (i: number, end: 'a' | 'b') => values[i]!.map((v, k) => ((values[i + 1]![k]! - v) * steps[i]![end]) / long(i));
   const speed = values.map((_, i) => {
@@ -141,13 +142,29 @@ function smooth<N extends number[]>({at, far, pace}: Track, values: N[], drift: 
     const x = Math.min(at[n - 1]!, Math.max(at[0]!, t));
     let i = 0;
     while (i < n - 2 && x > at[i + 1]!) i += 1;
-    const h = long(i), step = steps[i]!, u = step.q((x - at[i]!) / h), u2 = u * u, u3 = u2 * u;
-    return values[i]!.map((v, k) => (2 * u3 - 3 * u2 + 1) * v + ((u3 - 2 * u2 + u) * h * speed[i]![k]!) / step.a + (3 * u2 - 2 * u3) * values[i + 1]![k]! + ((u3 - u2) * h * speed[i + 1]![k]!) / step.b) as N;
+    const h = long(i), step = steps[i]!, gone = (x - at[i]!) / h, u = step.q(gone), u2 = u * u, u3 = u2 * u, off = bend[i]?.(ease(0, 1, gone), 3 * u2 - 2 * u3);
+    return values[i]!.map((v, k) => (2 * u3 - 3 * u2 + 1) * v + ((u3 - 2 * u2 + u) * h * speed[i]![k]!) / step.a + (3 * u2 - 2 * u3) * values[i + 1]![k]! + ((u3 - u2) * h * speed[i + 1]![k]!) / step.b + (off?.[k] ?? 0)) as N;
   };
 }
 
+/** 半路上最多、两头正好是零的一个鼓包 */
+const bump = (x: number) => 16 * x * x * (1 - x) ** 2;
+/**
+ * 从停到停的一截别走直线：绕着看的东西走一段弧，返回离直线多远，两头是零。只在平面上弯，高低照旧，不会弯到地底下。a、b 是两站的机位
+ * 两站看的不是同一点时，绕着两点中间走，偏向离得近的那个；差得越远弧越浅
+ */
+function arcOf(a: {eye: V3; look: V3}, b: {eye: V3; look: V3}) {
+  const [near, away] = [a, b].map(({eye, look}) => Math.hypot(...less(look, eye))) as [number, number], [k, l] = [near ** -2, away ** -2], m = times(plus(times(a.look, k), times(b.look, l)), 1 / (k + l));
+  const miss = Math.hypot(...less(a.look, m)) / near + Math.hypot(...less(b.look, m)) / away, u = less(a.eye, m), v = less(b.eye, m), r = Math.hypot(u[0], u[2]), s = Math.hypot(v[0], v[2]);
+  const from = Math.atan2(u[0], u[2]), round = Math.atan2(Math.sin(Math.atan2(v[0], v[2]) - from), Math.cos(Math.atan2(v[0], v[2]) - from));
+  // 正上方往下看说不清在哪边，穿过中间那一点到了另一头也不叫绕，都不弯
+  const ahead = Math.min(...[a, b].map(({eye, look}) => dot(unit(less(m, eye)), unit(less(look, eye))))), aside = Math.min(r / Math.hypot(...u), s / Math.hypot(...v));
+  const much = (ease(0.02, 0.2, Math.abs(round)) * ease(0.1, 0.35, aside) * ease(0.2, 0.7, ahead)) / (1 + 4 * miss * miss);
+  return much ? (p: number, v: number): V3 => { const out = r ** (1 - p) * s ** p, way = from + round * p; return times([m[0] + out * Math.sin(way) - mix(a.eye[0], b.eye[0], v), 0, m[2] + out * Math.cos(way) - mix(a.eye[2], b.eye[2], v)], much); } : undefined;
+}
+
 export type Road<S = object> = ReturnType<typeof createRoad<S>>;
-export function createRoad<S = object>(timeline: Timeline, rows: (Leg<S> | {by: Door})[], {places = {}, watch = [], hand = 1, fps = 30}: {places?: Record<string, Place>; watch?: Watch[]; /** 手里的那点晃，0 是架在轨道上 */ hand?: number; fps?: number} = {}) {
+export function createRoad<S = object>(timeline: Timeline, rows: (Leg<S> | {by: Door})[], {places = {}, watch = [], hand = 0, fps = 30}: {places?: Record<string, Place>; watch?: Watch[]; /** 手持的晃，不写是 0，像架在摇臂上那么顺；慌张、纪实的片子写 1 */ hand?: number; fps?: number} = {}) {
   const legs = rows.filter((row): row is Leg<S> => 'in' in row), doors = rows.filter((row): row is {by: Door} => 'by' in row).map(row => row.by);
   rows.forEach((row, i) => { if (('in' in row) !== (i % 2 === 0) || (i === rows.length - 1 && i % 2)) throw new Error(`一条路第 ${i + 1} 行：地方和门要一个隔一个，{in: 甲}, {by: 门}, {in: 乙}`); });
   const empty = legs.findIndex(leg => !leg.stops.length);
@@ -161,21 +178,52 @@ export function createRoad<S = object>(timeline: Timeline, rows: (Leg<S> | {by: 
   doors.forEach((door, i) => { const go = through(door); world.push(both(world[i]!, enters[i] ? undo(go) : go)); });
   const local = world.map(undo);
 
-  const passed = legs.flatMap((leg, i) => leg.stops.map(stop => ({...stop, leg: i}))), when = keyTimes(timeline, passed, '一条路');
+  const alone = legs.length === 1 && legs[0]!.stops.length === 1;      // 只有一站，就是一直停着
+  const passed = legs.flatMap((leg, i) => leg.stops.map(stop => ({...stop, leg: i, hold: stop.hold || (alone ? timeline.total : 0)}))), when = keyTimes(timeline, passed, '一条路');
   // 停的一站拆成两站：刚到，和漂到要走的时候
-  const {rows: rests, at, pace} = pauses(when, passed, timeline.total), stops = rests.map(one => passed[one.key]!);
+  const {rows: rests, at, pace} = pauses(when, passed.map((stop, i) => ({...stop, rush: passed[i - 1]?.leg !== stop.leg})), timeline.total), stops = rests.map(one => passed[one.key]!);
   const far = stops.map(stop => Math.hypot(...less(stop.look, stop.eye)) * world[stop.leg]!.s), placed = passed.map(stop => move(world[stop.leg]!, stop.eye));
-  const drifts = rests.map(({key}, i) => passed[key]!.hold ? times(unit(placed[key - 1] ? less(placed[key]!, placed[key - 1]!) : less(placed[key + 1] ?? placed[key]!, placed[key]!)), DRIFT * far[i]!) : undefined);
+  const rightOf = (ahead: V3) => unit(cross(ahead, Math.abs(ahead[1]) > 0.9995 ? [0, 0, -1] : [0, 1, 0]));
+  // 停着时横着挪：从左边过来的接着往右，从右边过来的接着往左
+  const drifts = rests.map(({key}, i) => {
+    const {leg, look, eye, hold} = passed[key]!, here = placed[key]!, came = placed[key - 1] ? less(here, placed[key - 1]!) : less(placed[key + 1] ?? here, here), right = spin(world[leg]!.q, rightOf(unit(less(look, eye))));
+    return hold ? times(right, (dot(came, right) < -0.1 * Math.hypot(...came) ? -1 : 1) * DRIFT * far[i]!) : undefined;
+  });
   const track = {at, far, pace: stops.map(stop => stop.pace ?? 1)}, even = {at, far: stops.map(() => 1), pace: track.pace.map(v => Math.min(1.2, Math.max(0.5, v)))};
-  const eyes = smooth(track, rests.map(({key, late}, i) => plus(placed[key]!, times(drifts[i] ?? [0, 0, 0], late))), drifts);
+  const spots = rests.map(({key, late}, i) => plus(placed[key]!, times(drifts[i] ?? [0, 0, 0], late)));
   const turns: Q[] = [];
-  for (const stop of stops) {
-    const ahead = unit(less(stop.look, stop.eye)), side = unit(cross(ahead, Math.abs(ahead[1]) > 0.9995 ? [0, 0, -1] : [0, 1, 0])), over = cross(side, ahead), a = ((stop.roll ?? 0) * Math.PI) / 180;
+  for (const [i, stop] of stops.entries()) {
+    const ahead = unit(less(stop.look, move(local[stop.leg]!, spots[i]!))), side = rightOf(ahead), over = cross(side, ahead), a = ((stop.roll ?? 0) * Math.PI) / 180;
     const [x, y] = [plus(times(side, Math.cos(a)), times(over, -Math.sin(a))), plus(times(over, Math.cos(a)), times(side, Math.sin(a)))];
     const q = twice(world[stop.leg]!.q, quat(x, y, times(ahead, -1))), last = turns[turns.length - 1];
     turns.push(last && q.reduce((sum, v, i) => sum + v * last[i]!, 0) < 0 ? q.map(v => -v) as Q : q);
   }
-  const facing = smooth(even, turns, drifts.map(one => one && [0, 0, 0, 0])), reach = curve(at, far.map(Math.log)), wide = curve(at, stops.map(stop => Math.log(Math.tan((stop.fov * Math.PI) / 360)))), blur = curve(at, stops.map(stop => stop.blur ?? 0));
+  const eyes = smooth(track, spots, drifts, stops.slice(1).map((next, i) => {
+    const stop = stops[i]!, {s, q} = world[stop.leg]!, stay = rests[i]!.key === rests[i + 1]!.key, [a, b] = [i, i + 1].map(k => move(local[stops[k]!.leg]!, spots[k]!)) as [V3, V3];
+    const off = !stay && drifts[i] && drifts[i + 1] && stop.leg === next.leg ? arcOf({eye: a, look: stop.look}, {eye: b, look: next.look}) : undefined;
+    return off && ((p: number, v: number) => times(spin(q, off(p, v)), s));
+  }));
+  // 停着时朝向也跟着慢慢转，看的那一点才钉得住
+  const turned = smooth(even, turns, rests.map(({key}, i) => { const j = rests[i + 1]?.key === key ? i : i - 1; return drifts[i] && (rests[j]?.key === key ? turns[j + 1]!.map((v, k) => (v - turns[j]![k]!) / (at[j + 1]! - at[j]!)) : [0, 0, 0, 0]); }));
+  // 从停到停、中间不过门的一趟：凑近时朝向晚半拍，退远时早半拍，焦距夹在中间。错开时主角会偏出中心，最多偏到三成画面
+  const trips = rests.flatMap(({key}, i) => {
+    let j = i + 1, fastest = 1e-6;
+    for (; j < rests.length; j += 1) {
+      fastest = Math.max(fastest, Math.acos(Math.min(1, Math.abs(turns[j]!.reduce((sum, v, k) => sum + v * turns[j - 1]![k]!, 0)))) * 2 / (at[j]! - at[j - 1]!));
+      if (drifts[j] || stops[j]!.leg !== stops[i]!.leg) break;
+    }
+    if (!drifts[i] || !drifts[j] || rests[j]!.key === key || stops[j]!.leg !== stops[i]!.leg) return [];
+    const room = Math.min(...stops.slice(i, j + 1).map(({fov}) => Math.atan(aspect * Math.tan((fov * Math.PI) / 360)))), long = at[j]! - at[i]!;
+    return [{from: at[i]!, long, early: (far[j]! > 1.15 * far[i]! ? 1 : -1) * Math.min(0.1 * long, (0.2 * room) / fastest)}];
+  });
+  const sooner = (s: number, k = 1) => { const trip = trips.find(({from, long}) => s > from && s < from + long); return trip ? s + k * trip.early * bump((s - trip.from) / trip.long) : s; }, facing = (s: number) => turned(sooner(s));
+  /** 机身往右歪几弧度：转得越快歪得越多，每秒十度歪不到一度，到顶两度，比转晚三分之一秒。自己写了 roll 的路不管 */
+  const rolled = stops.some(stop => stop.roll), leanAt = (t: number) => {
+    if (rolled) return 0;
+    const [, y, , w] = twice(back(whole(facing(pace(t - 0.5)))), whole(facing(pace(t - 0.1)))), lean = -0.19 * 2 * y * Math.sign(w);
+    return lean / Math.hypot(1, lean / 0.035);
+  };
+  const reach = curve(at, far.map(Math.log)), wide = curve(at, stops.map(stop => Math.log(Math.tan((stop.fov * Math.PI) / 360)))), blur = curve(at, stops.map(stop => stop.blur ?? 0));
 
   /** 最近、最远看到哪：没写就照这个地方每一站离看的东西多远来定 */
   const sight = legs.map(({in: name}) => {
@@ -197,7 +245,8 @@ export function createRoad<S = object>(timeline: Timeline, rows: (Leg<S> | {by: 
       all += w;
     }
     eye = times(eye, 1 / all);
-    let turn = whole(q);
+    const lean = leanAt(t);
+    let turn = twice(whole(q), [0, 0, -Math.sin(lean / 2), Math.cos(lean / 2)]);
     for (const one of looks) {
       const {start, end, ease: soft = 0.9, hold = 1} = one, w = hold * ease(start, start + soft, t) * (1 - ease(end - soft, end, t));
       if (w <= 0) continue;
@@ -210,7 +259,7 @@ export function createRoad<S = object>(timeline: Timeline, rows: (Leg<S> | {by: 
       const [a, b, c] = [sway(1, 0.4), sway(0.83, 2.2), sway(0.71, 5.1)].map(v => (v * hand * 0.22 * Math.PI) / 360);
       turn = whole(twice(turn, [b!, a!, c!, 1]));
     }
-    const pose = {eye, q: turn, far: Math.exp(reach(pace(t))), fov: (Math.atan(Math.exp(wide(pace(t)))) * 360) / Math.PI};
+    const pose = {eye, q: turn, far: Math.exp(reach(pace(t))), fov: (Math.atan(Math.exp(wide(sooner(pace(t), 0.5)))) * 360) / Math.PI};
     if (kept.size > 400) kept.clear();
     kept.set(key, pose);
     return pose;
