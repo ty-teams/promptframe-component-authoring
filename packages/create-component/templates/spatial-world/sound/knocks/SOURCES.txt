@@ -1,4 +1,4 @@
-骨牌、书、门、石头、沙石、滚珠、风和酒杯的录音，都切自 Freesound 用户以 CC0 1.0（公有领域）发布的原件，可以随片子和工程自由分发。原件取自公开数据集 FSD50K（https://zenodo.org/record/4060432，数据集整体 CC BY 4.0）。切短、去掉太低太高的部分、同类调到一样响一样厚以后存成单声道，16 到 32 kHz。
+骨牌、书、门、石头、沙石、滚珠、风、酒杯、水花、大鼓和几样乐器单音的录音，都切自 Freesound 用户以 CC0 1.0（公有领域）发布的原件，可以随片子和工程自由分发。原件取自公开数据集 FSD50K（https://zenodo.org/record/4060432，数据集整体 CC BY 4.0）。切短、去掉太低太高的部分、同类调到一样响一样厚以后存成单声道，16 到 32 kHz。
 
 tile-1                          hit - wooden 05.wav         Anthousai        https://freesound.org/s/406277/
 tile-2                          hit - wooden 07.wav         Anthousai        https://freesound.org/s/406275/
@@ -62,5 +62,20 @@ sheet-1 sheet-2                 PageRustle                  Tomoyo Ichijouji htt
 sheet-3                         7.wav（纸滑过去）           adcbicycle       https://freesound.org/s/13848/
 surge-1                         Water splash, emptying a bucket 8（放慢）  wormer2  https://freesound.org/s/417992/
 valley-1                        Soft Wind Blowing.wav       Aeonemi          https://freesound.org/s/337692/
+splash-1                        Water splash 6.wav          Adam_N           https://freesound.org/s/164595/
+splash-2                        Water splash                nilbul           https://freesound.org/s/404829/
+splash-3                        Water splash 1.wav          Adam_N           https://freesound.org/s/164594/
+plop-1                          Water Splash                alegemaate       https://freesound.org/s/364700/
+bars-1                          Celesta_C#4.wav             pjcohen          https://freesound.org/s/413761/
+bars-2                          Glockenspiel - F#4          Samulis          https://freesound.org/s/373367/
+bars-3                          Glockenspiel - F#5          Samulis          https://freesound.org/s/373368/
+harp-1                          Harp - E3                   Samulis          https://freesound.org/s/373567/
+harp-2                          Harp - B3                   Samulis          https://freesound.org/s/373559/
+harp-3                          Harp - E5                   Samulis          https://freesound.org/s/373568/
+push-1                          Wood_Scraping_Close_1.aif   RutgerMuller     https://freesound.org/s/104008/
+push-2                          Wood_Scrape_Soft_Close.aif  RutgerMuller     https://freesound.org/s/104006/
+wood-1                          hit - wooden 09.wav         Anthousai        https://freesound.org/s/406278/
+wood-2                          wood on wood taps.flac      arseniiv         https://freesound.org/s/327817/
+mallet-1                        1.WAV（大鼓，软槌）                stomachache      https://freesound.org/s/136413/
 
 CC0 1.0：https://creativecommons.org/publicdomain/zero/1.0/

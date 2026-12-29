@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""照片子的 sound 表合成一条环境与音效轨：48kHz 立体声，只用 Python 自带的库。大多是现算的，折纸撕纸用 paper/ 里的真录音，骨牌、书、门、石头的碰撞，珠子滚过木头、风和玻璃用 knocks/ 里的，马群、队伍、铠甲用 battle/ 里的。
+"""照片子的 sound 表合成一条环境与音效轨：48kHz 立体声，只用 Python 自带的库。大多是现算的，折纸撕纸用 paper/ 里的真录音，骨牌、书、门、石头的碰撞，珠子滚过木头、风和玻璃、水花、大鼓、钟琴竖琴的单音用 knocks/ 里的，马群、队伍、铠甲用 battle/ 里的。
 
   node --import ./tools/ts.mjs tools/plan.mjs                                  # 先算出 dist/cues.json
   python3 sound/make_sound.py dist/cues.json dist/sound.wav
@@ -317,27 +317,27 @@ SCALE = [293.66, 369.99, 440.0, 554.37, 659.26, 739.99, 880.0]  # 同一组音�
 
 
 def splash(t, g):
-    tone(t, 0.9, 118, 0.36 * g, attack=0.006, bend=-0.5, send=0.25, shape=6)
-    burst(t, 0.6, 0.38 * g, 0.6)
-    tone(t + 0.05, 0.5, 520, 0.24 * g, bend=0.85, pan=0.48, send=0.6)
-    for _ in range(14):
-        tone(t + 0.42 + rng.random() * 0.5, 0.12, rng.uniform(1100, 2600), rng.uniform(0.01, 0.035) * g, bend=0.5, pan=rng.random(), send=0.6)
+    """石头落水：真录的水花三条轮着用"""
+    tape(one_of('splash'), t, 1.05 * g, rng.uniform(0.9, 1.05), rng.uniform(0.42, 0.58), send=0.25)
+
+
+def drop(t, g):
+    """小东西落水：比 splash 小得多的一声，快收"""
+    LAST['drop'] = 'plop-1' if LAST.get('drop') == 'splash-2' else 'splash-2'
+    tape(LAST['drop'], t, 0.55 * g, rng.uniform(1.25, 1.45), rng.uniform(0.4, 0.55), send=0.6, edge=0.001, fade=4)
 
 
 def knock(t, g):
-    """木块落在桌上：两个很短的共振，加一下闷的碰撞"""
-    pitch = rng.uniform(0.94, 1.06)
-    tone(t, 0.16, 410 * pitch, 0.3 * g, attack=0.001, bend=-0.08, pan=0.46, send=0.16, shape=8)
-    tone(t, 0.09, 1130 * pitch, 0.12 * g, attack=0.0008, pan=0.52, send=0.14, shape=8)
-    tone(t, 0.22, 128, 0.26 * g, attack=0.002, bend=-0.2, send=0.12, shape=8)
-    burst(t, 0.05, 0.4 * g, 0.55, attack=0.0005, decay=80, send=0.12)
+    """木块落在桌上"""
+    tape(one_of('wood'), t, 0.9 * g, rng.uniform(0.9, 1.06), rng.uniform(0.44, 0.54), send=0.12, edge=0.0005)
 
 
 def slide(t, g):
-    """一排木块在纸上推过去：沙沙一声，尾巴上几下轻碰"""
-    burst(t, 0.5, 0.3 * g, 0.42, attack=0.09, decay=5, send=0.1)
-    for _ in range(7):
-        knock(t + rng.uniform(0.3, 0.48), rng.uniform(0.08, 0.26) * g)
+    """一排木块在桌上推过去：沙的一声，到头轻轻磕两下"""
+    pan = rng.uniform(0.42, 0.58)
+    tape(one_of('push'), t, 0.29 * g, rng.uniform(0.92, 1.05), pan, edge=0.03)
+    for i in (0, 1):
+        tape(one_of('tock'), t + 0.42 + 0.09 * i + rng.uniform(0, 0.03), (0.12 - 0.05 * i) * g, rng.uniform(1.0, 1.2), pan, edge=0.001, fade=14)
 
 
 def paper(t, g):
@@ -350,6 +350,18 @@ def peg(t, g):
     pan = rng.uniform(0.4, 0.6)
     tape(one_of('peg'), t, 0.55 * g, rng.uniform(1.35, 1.5), pan, send=0.06, edge=0.0005, fade=22)
     tape(one_of('peg'), t + 0.045, 0.16 * g, rng.uniform(1.7, 1.85), pan, send=0.06, edge=0.0005, fade=30)
+
+
+def tuned(family, t, gain, note, **more):
+    """真乐器录的单音，照 note 变快变慢。family 里高低备了几条，拿最近的那条来变"""
+    name, own = min(TUNED[family], key=lambda one: abs(math.log(note / one[1])))
+    tape(name, t, gain, note / own, **more)
+
+
+TUNED = {  # 录音和它本来的音高（Hz）
+    'bars': [('bars-1', 277.2), ('bars-2', 787.7), ('bars-3', 1578.7)],  # 钢片琴、钟琴
+    'harp': [('harp-1', 164.3), ('harp-2', 245.2), ('harp-3', 655.2)],  # 竖琴
+}
 
 
 def one_of(family):
@@ -597,19 +609,19 @@ def riser(t, g):
 
 HITS = {
     'splash': splash,
-    'drop': lambda t, g: tone(t, 0.9, 720, 0.24 * g, bend=0.5, pan=0.47, send=0.8),
+    'drop': drop,
     'thud': lambda t, g: (tone(t, 0.8, 74, 0.5 * g, attack=0.004, bend=-0.4, send=0.3, shape=7), burst(t, 0.25, 0.22 * g, 0.25, decay=16)),
-    'chime': lambda t, g: [tone(t + i * 0.11, 2.4, SCALE[n], 0.12 * g, attack=0.02, pan=0.35 + 0.1 * i, send=0.8, shape=4, overtone=0.12) for i, n in enumerate((0, 2, 4))],
+    'chime': lambda t, g: [tuned('bars', t + i * 0.11, 0.235 * g, SCALE[n] * 2, pan=0.35 + 0.1 * i, send=0.9, edge=0.001) for i, n in enumerate((0, 2, 4))],
     'click': lambda t, g: (burst(t, 0.05, 0.5 * g, 0.9, attack=0.0005, decay=90, send=0.3), tone(t, 0.09, 1900, 0.06 * g, attack=0.001, send=0.3, shape=8)),
     'knock': knock,
     'slide': slide,
-    'drum': lambda t, g: (tone(t, 1.3, 58, 0.62 * g, attack=0.006, bend=-0.22, send=0.35, shape=6), tone(t, 0.5, 101, 0.16 * g, attack=0.004, bend=-0.2, send=0.3, shape=7), burst(t, 0.12, 0.2 * g, 0.12, decay=26, send=0.3)),
+    'drum': lambda t, g: tape('mallet-1', t, 0.92 * g, send=1.0, edge=0.001),
     'paper': paper, 'peg': peg,
     'rip': rip,
     'fold': fold,
     'crease': crease,
-    'pluck': lambda t, g, note=220.0: (tone(t, 1.5, note, 0.26 * g, attack=0.003, send=0.22, shape=6.5), tone(t, 0.3, note * 3.93, 0.07 * g, attack=0.001, send=0.2, shape=7), burst(t, 0.03, 0.1 * g, 0.5, attack=0.0005, decay=120, send=0.1)),
-    'tine': lambda t, g, note=880.0: (tone(t, 2.4, note, 0.22 * g, attack=0.002, send=0.35, shape=5.5), tone(t, 0.45, note * 6.27, 0.05 * g, attack=0.001, send=0.3, shape=6), burst(t, 0.012, 0.05 * g, 0.6, attack=0.0005, decay=260, send=0.05)),  # 一头固定的钢片：八音盒、拇指琴
+    'pluck': lambda t, g, note=220.0: tuned('harp', t, 0.41 * g, note, send=0.3, fade=1.2, edge=0.001),
+    'tine': lambda t, g, note=880.0: tuned('bars', t, 0.46 * g, note, send=0.35, edge=0.001),  # 一头固定的钢片：八音盒、拇指琴
     'glass': lambda t, g, note=622.0: tape('glass-1', t, 0.5 * g, note / 622, rng.uniform(0.3, 0.7), send=0.9, edge=0.012),  # 指甲轻轻弹一下酒杯
     'plunge': plunge,
     'breach': breach, 'skip': skip, 'swish': swish, 'coin': coin, 'clink': clink, 'clock': clock, 'hook': hook, 'surge': surge,
