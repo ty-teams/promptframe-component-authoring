@@ -61,19 +61,20 @@ export function createWater({three, air, noise, seed}: Stage, input: {
         float fresnel = .02 + .98*pow(1. - max(dot(n, view), 0.), 5.);
         vec2 mirrorUv = vMirror.xy/vMirror.w;
         vec2 bend = slope*vec2(1.1, 1.6)*(.35 + .65/(1. + far*.12));
-        // 远处的波面小于一个像素，看上去是把倒影上下拉长。取几个上下错开的点来代替，太阳才会变成一条光路
-        float smear = .3*smoothstep(5., 90., far);
+        // 倒影怎么碎：近处看得清一道道浪，浪是横着的，就把倒影横着一段段错开；远处的浪小于一个像素，才上下抹开。近处也抹，会拉出一道道竖丝
+        vec2 chop = (wave(vec2(p.x*.05, p.y*.34) + uTime*vec2(.008, .03))*.6 + wave(vec2(p.x*.17, p.y*1.1) - uTime*vec2(.015, .05))*.5)*smoothstep(4., 30., far)*mix(1., .2, smoothstep(80., 350., far));
+        vec2 apart = bend + chop*vec2(.012, .03);
+        float smear = .03*smoothstep(4., 30., far) + .26*smoothstep(60., 320., far);
         float shift = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5;
         vec3 mirror = vec3(0.);
-        if (smear > .004) {
-          for (int i = 0; i < 8; i++) {
-            float s = (float(i) + .5 + shift)/8. - .5;
-            vec2 uv = mirrorUv + bend + vec2(s*smear*.08, s*smear);
-            // 越远越不靠贴图里的日轮：它只有一个圆点，怎么拉都是一团光。远处的光路在下面另算
-            mirror += min(texture2D(uMirrorMap, clamp(uv, .002, .998)).rgb, vec3(mix(6., .9, smoothstep(12., 60., far))));
-          }
-          mirror /= 8.;
-        } else mirror = min(texture2D(uMirrorMap, clamp(mirrorUv + bend, .002, .998)).rgb, vec3(9.));
+        for (int i = 0; i < 8; i++) {
+          float s = (float(i) + .5 + shift)/8. - .5;
+          vec3 one = texture2D(uMirrorMap, clamp(mirrorUv + apart + vec2(s*(.01 + smear*.08)*smoothstep(4., 30., far), s*smear), .002, .998)).rgb;
+          // 越远越不靠贴图里的日轮：它只有一个圆点，怎么拉都是一团光，远处的光路在下面另算。压亮要三个颜色一起压，各压各的，橙色会变成黄绿
+          mirror += one*min(1., mix(6., 1., smoothstep(12., 60., far))/max(max(one.r, one.g), max(one.b, .001)));
+          if (smear < .001) { mirror *= 8.; break; }
+        }
+        mirror /= 8.;
         vec3 body = mix(uShallow, uDeep, 1. - exp(-depth*5.));
         body = body*(uZenith*2.6 + uHorizon*.9 + uSunColor*.1*lit);
         // 逆光下浪尖透出一点青绿

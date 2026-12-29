@@ -73,7 +73,7 @@ export const world: World<Sky> = {
   }),
   build(stage) {
     const {three, words} = stage, sky = createSky(three, stage.noise, stage.air);
-    const water = createWater(stage, {deep: [0.012, 0.022, 0.035], shallow: [0.05, 0.036, 0.034], shape: 'open = .16; sparkle = .5;', paint: WATER});
+    const water = createWater(stage, {deep: [0.012, 0.022, 0.035], shallow: [0.05, 0.036, 0.034], shape: 'open = .16; sparkle = .5;'});
     const flock = createSwarm(stage, FLOCK, {near: birdShape(three), detail: 4.6, paint: STARLING});
     // 对岸：远近两道树影，贴着水面一条黑边，天和水才分得开。高低、疏密都由噪声定，树缝里透着天
     const shore = [900, 830].map((far, i) => { const one = createSolids(stage, {geometry: new three.CylinderGeometry(far, far, 40, 96, 1, true, Math.PI * 0.55, Math.PI * 0.9).translate(0, 20, 0), count: 1, color: hex(i ? '#0b0c0b' : '#1a1719'), roughness: 1, surface: SHORE.split('SEED').join(`${i * 7.3 + 1.1}`)}); one.commit(); return one; });
@@ -109,15 +109,6 @@ const SHORE = /* glsl */ `{
   float high = 1.1 + 1.1*twig + mass*(1.5 + 8.*smoothstep(.25, .8, crown) + 2.6*(twig - .5)) + lone*(.4 + .6*mass) + (leaf - .5)*1.9;
   if (y > high || (leaf > .80 && y > high*.45)) discard;
   rough = 1.; n = vec3(0., 0., 1.);
-}`;
-/** 水面的倒影自己重取一遍：横着的细浪把它一段段错开、打碎，不留竖道；太亮的地方整体压下来，橙色才不会截成黄绿 */
-const WATER = /* glsl */ `{
-  vec2 chop = wave(vec2(p.x*.05, p.y*.34) + uTime*vec2(.008, .03))*.6 + wave(vec2(p.x*.17, p.y*1.1) - uTime*vec2(.015, .05))*.5; chop *= mix(1., .2, smoothstep(80., 350., far)); vec3 sum = vec3(0.);
-  for (int i = 0; i < 6; i++) {
-    float s = (float(i) + .5 + shift)/6. - .5; vec3 one = texture2D(uMirrorMap, clamp(mirrorUv + bend + vec2(chop.x*.012 + s*.010, chop.y*.030 + s*.030), .002, .998)).rgb;
-    sum += one*min(1., mix(4., 1.1, smoothstep(12., 60., far))/max(max(one.r, one.g), .001));
-  }
-  color += (sum/6. - mirror)*clamp(fresnel*1.02, 0., 1.);
 }`;
 /** 椋鸟：黑底泛绿泛紫，身上一粒粒米色的星点，嘴是黄的，翅膀上一根根羽毛 */
 const STARLING = /* glsl */ `
