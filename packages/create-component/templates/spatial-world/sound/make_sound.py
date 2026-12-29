@@ -714,8 +714,8 @@ HITS = {
     'neigh': lambda t, g: tape('neigh-1', t, 0.4 * g, 1, 0.4, send=0.3),
     'creak': creak,
     'pour': lambda t, g: tape('pour-1', t, 0.5 * g, 1, rng.uniform(0.44, 0.56), send=0.06, edge=0.02),  # 厨房这几样都原速放，一变调就像玩具
-    'chop': lambda t, g: tape(one_of('chop'), t - 0.31, 0.65 * g, 1, rng.uniform(0.46, 0.54), send=0.06),  # 刀刃过菜、0.31 秒落到砧板上、再抽刀
-    'dish': lambda t, g: tape(one_of('dish'), t, 0.7 * g, 1, rng.uniform(0.44, 0.56), send=0.08, edge=0.001),
+    'chop': lambda t, g: tape('chop-1', t, 0.65 * g, 1, 0.5, send=0.06),  # 连着四刀一整串。别拆成单刀：屋里的底声一开一关，就成了锯木头
+    'dish': lambda t, g: tape('dish-1', t, 0.7 * g, 1, rng.uniform(0.44, 0.56), send=0.08, edge=0.001),
     'smooth': lambda t, g: tape(one_of('smooth'), t, g, 1, rng.uniform(0.42, 0.58), send=0.06),  # 一张薄纸折过去、压平。原速放，一变调就像玩具叫
     'squeeze': lambda t, g: tape('squeeze-1', t, 1.0 * g, rng.uniform(0.95, 1.05), rng.uniform(0.42, 0.58), send=0.06),  # 揉纸，放慢、压闷
     'groan': lambda t, g: tape(one_of('groan'), t, 0.8 * g, rng.uniform(0.94, 1.04), rng.uniform(0.35, 0.65), send=0.15, born=HAND),  # 老地板，放慢一半

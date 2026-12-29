@@ -91,8 +91,7 @@ mallet-1                        1.WAV（大鼓，软槌）                stomac
 boil-1                          Boiling water 3.aif         Piero            https://freesound.org/s/36267/
 sizzle-1                        sizzling_frypan.WAV         beatmad          https://freesound.org/s/201936/
 pour-1                          Coffee_Pour_4-7s.wav        stereostory      https://freesound.org/s/351757/
-chop-1 chop-2 chop-3            snijden_champignons_1.wav   dutchlady        https://freesound.org/s/360795/
+chop-1                          snijden_champignons_1.wav   dutchlady        https://freesound.org/s/360795/
 dish-1                          Cup set Down                aldenroth2       https://freesound.org/s/272022/
-dish-2                          hrnek položení.wav          13GPanska_Nalevajko_Filip  https://freesound.org/s/377500/
 
 CC0 1.0：https://creativecommons.org/publicdomain/zero/1.0/
