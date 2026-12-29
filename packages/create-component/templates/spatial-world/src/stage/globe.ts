@@ -174,14 +174,17 @@ export function createGlobe(stage: Stage, {lines = [], dots = []}: {lines?: Glob
 
   // ------------------------------------------------------------ 大气：球外面套一层，每个像素沿着视线走一遍，太阳照得到的地方才发蓝
   const TOP = 1.032, shell = new three.Mesh(new three.SphereGeometry(GLOBE * TOP * 1.004, 128, 80), new three.ShaderMaterial({
-    uniforms, transparent: true, depthWrite: false, depthTest: false, side: three.BackSide, blending: three.CustomBlending, blendSrc: three.OneFactor, blendDst: three.OneMinusSrcAlphaFactor,
+    uniforms, transparent: true, depthWrite: false, side: three.BackSide, blending: three.CustomBlending, blendSrc: three.OneFactor, blendDst: three.OneMinusSrcAlphaFactor,
     vertexShader: 'varying vec3 vAt; void main(){ vec4 p = modelMatrix*vec4(position, 1.); vAt = p.xyz; gl_Position = projectionMatrix*viewMatrix*p; }',
     fragmentShader: /* glsl */ `${COMMON}
-      varying vec3 vAt; const float R = ${GLOBE.toFixed(1)}, TOP = ${TOP};
+      varying vec3 vAt; uniform mat4 projectionMatrix; const float R = ${GLOBE.toFixed(1)}, TOP = ${TOP}, LID = 1.0006;
       void main(){
         vec3 eye = cameraPosition/R, ray = normalize(vAt - cameraPosition); float b = -dot(eye, ray); vec3 close = eye + ray*b; float q2 = dot(close, close);
         if (q2 > TOP*TOP) discard;
         float half_ = sqrt(TOP*TOP - q2), from = max(b - half_, 0.), to = b + half_; if (q2 < 1. && b > 0.) to = b - sqrt(1. - q2);
+        // 这一层深浅照视线走到的那一点写：站在球和镜头之间的东西挡得住它，贴着地的云和线照样蒙在里面
+        float hit = b - sqrt(max(LID*LID - q2, 0.)), stop_ = q2 < LID*LID && b > 0. ? max(hit - fwidth(hit)*1.5, 0.) : to; vec4 deep = projectionMatrix*viewMatrix*vec4((eye + ray*stop_)*R, 1.);
+        gl_FragDepth = clamp(.5*deep.z/deep.w + .5, 0., 1.);
         const int STEPS = 12; float dt = (to - from)/float(STEPS), seen = 0., c = dot(ray, uSun);
         vec3 sum = vec3(0.); float dust = 0.;
         for (int i = 0; i < STEPS; i++) {
