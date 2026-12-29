@@ -10,11 +10,10 @@
  *          enter: {by: 'match', was: 0.4, now: 60}
  *   into   钻进去：上一个镜头正看着的地方浮出这个镜头的画面，推进去就到了。说到纸上、屏上、窗里的那个地方
  *   out    退出来：上一个画面变成一张照片，放在这个镜头正看着的地方，镜头从照片上退开。从现场回到桌面、地图、档案
- *          这两种要有桌面、纸、墙、窗、屏来放，空地上照片会飘在半空，那里改用 focus 或 whip。嵌进窗、屏、报纸里就不要白边，中心和高照那块面写：{by: 'into', bare: true, at: [0, 1.4, 0], size: 0.9}
- *   focus  虚掉再对上：两边都化成光斑，在最虚的时候换。想起来、过了一阵、从一样东西想到另一样
+ *          这两种要有桌面、纸、墙、窗、屏来放，空地上照片会飘在半空，那里走一条路（road.ts）。嵌进窗、屏、报纸里就不要白边，中心和高照那块面写：{by: 'into', bare: true, at: [0, 1.4, 0], size: 0.9}
  *
  * 前后两个镜头的场景、光、调色都照各自的时间写，不用管换的那一下两边怎么同时在：另一边只画一次，像照片一样留着用。
- * 后三种要靠平台入口合成，经过 cameraAt 交出去的 join 才认得出来：自己包一层机位时写 {...pose, eye: …}，别丢掉其余的，第二个参数也传进去。
+ * into、out 要靠平台入口合成，经过 cameraAt 交出去的 join 才认得出来：自己包一层机位时写 {...pose, eye: …}，别丢掉其余的，第二个参数也传进去。
  * 旁白落在换的那一下就早半拍起动；前后都别停住，接着往同一个方向走最顺。一样的接法别连着用三次。
  */
 import {add, clamp01, ease, mix, mix3, scale, softEase, type V3} from './maths';
@@ -31,18 +30,18 @@ type Options = {
   /** 一共几秒 */ takes?: number;
   /** whip 甩出去多少度，不写是 28。甩到的地方也要有东西 */ turn?: number;
 };
-export type EnterWord = 'whip' | 'crash' | 'into' | 'out' | 'focus';
+export type EnterWord = 'whip' | 'crash' | 'into' | 'out';
 export type Enter = EnterWord | ({by: EnterWord} & Options) | {by: 'match'; was: number | Spot; now: number | Spot};
 
 /** 一幅画面放在世界里：中心、朝向、哪边是上、多高 */
 export type Sheet = {at: V3; face: V3; up: V3; size: number; /** 显出来几成 */ show: number; /** 占满画面几成，1 是正好铺满 */ full: number; /** 不要白边 */ bare: boolean};
 /** 正在换的这一帧怎么合成，由 changes.ts 照着画 */
-export type Joining = {by: 'into' | 'out' | 'focus'; /** 换的那一刻，第几秒 */ when: number; /** 离换还有几秒，负数是还没换 */ s: number; takes: number; sheet?: Sheet};
+export type Joining = {by: 'into' | 'out'; /** 换的那一刻，第几秒 */ when: number; /** 离换还有几秒，负数是还没换 */ s: number; takes: number; sheet: Sheet};
 
 const FRAME = 1 / 30;
 /** 画面自己放大几倍，用在换的前后：推着的那股劲不能在换的那一帧断掉 */
 const grown = (pose: CameraPose, by: number): CameraPose => ({...pose, fov: (Math.atan(1 / (zoom(pose.fov) * by)) * 360) / Math.PI});
-const TAKES = {whip: 0.6, crash: 0.8, into: 1.6, out: 1.7, focus: 0.8};
+const TAKES = {whip: 0.6, crash: 0.8, into: 1.6, out: 1.7};
 /** 钻进去、退出来那一瞬间放大得多快，每秒几倍的对数；两边都照它走 */
 const RATE = 2.2;
 
@@ -57,11 +56,6 @@ export function sidesOf(enter: Exclude<Enter, {by: 'match'}>, when: number, was:
     // 停在还认得出是什么的地方，也不闪成一片白
     const {before, after} = crashSides(at ?? was.look, 0.2), over = (s: number) => 1 + (flash(s) - 1) * 0.22;
     return {before: (pose, s) => ({...before(pose, s), over: over(s)}), after: (pose, s) => ({...after(pose, s), over: over(s)})};
-  }
-
-  if (by === 'focus') {
-    const blur = (pose: CameraPose, s: number): CameraPose => Math.abs(s) > takes / 2 ? pose : {...pose, join: {by, when, s, takes}};
-    return {before: blur, after: blur};
   }
 
   // into 的画面放在旧镜头看着的地方，out 的放在新镜头看着的地方。两种是同一个动作，一个正着走，一个倒着走

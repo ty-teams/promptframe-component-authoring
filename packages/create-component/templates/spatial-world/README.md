@@ -99,7 +99,7 @@ export const world: World = {
   - 门选画面里本来就有、和下一处有关系的东西，差几千倍也行。
   - 钻进、退出写法一样；一层层退出来，回头能看见整段路。
   - 云、雾、黑写 `mist`，撕口写 `drawn`。
-- **镜头表**：`cameraAt: createShots(timeline, [{beat, at, from: {eye, look, fov}, to}])`，世界坐标，不写 `to` 就锁死。行里能加自己的项，用 `cameraAt.at(t)` 取回。不写 `enter` 是硬切，写了就接着换：`whip` 甩过去，`crash` 撞上去，`focus` 虚掉再对上；`out` 上一个画面变成照片留在新场景里，`into` 钻进眼前的照片、屏；`{by: 'match', was: 0.4, now: 60}` 前后两样东西接在同一处，写各自的半径。能调的见 `../stage/enter.ts`，整段的照 `samples/transitions/`。
+- **镜头表**：`cameraAt: createShots(timeline, [{beat, at, from: {eye, look, fov}, to}])`，世界坐标，不写 `to` 就锁死。行里能加自己的项，用 `cameraAt.at(t)` 取回。不写 `enter` 是硬切，写了就接着换：`whip` 甩过去，`crash` 撞上去；`out` 上一个画面变成照片留在新场景里，`into` 钻进眼前的照片、屏；`{by: 'match', was: 0.4, now: 60}` 前后两样东西接在同一处，写各自的半径。能调的见 `../stage/enter.ts`，整段的照 `samples/transitions/`。
 - **布景多**：每个布景写成 `stage => ({objects, update, dispose})`，用 `../stage/sets.ts` 的 `createSets` 装起来，`show(名字)` 换景。
 - **拼东西**：`createWorkshop` 有圆角盒、车件、弯管、放样、带洞的板，一把椅子拼好 `build({count: 8})` 摆八把。近看再加铆钉、螺栓、板缝，磨损自带；车件加 `open` 就是剖开。写法在 `../stage/workshop.ts` 开头，样子看 `samples/compressor.ts`。
 - **第一视角**：在找、在跑、在躲时用。`cameraAt: createEyes(timeline, {body, gaze, breath, steps, hits})`，身体走到哪、眼睛看什么分两张表写，身体再颠，眼睛也钉在看着的那样东西上；抖动只来自呼吸、脚步和碰撞，不写就不抖。写法在 `../stage/eyes.ts` 开头，照 `samples/hallway.ts` 改。
@@ -191,7 +191,7 @@ createSolids(stage, {geometry: new three.BoxGeometry(1, 1, 1), color: hex('#ffff
 - `dive` 9.2 秒横屏，水上飞机贴着瀑布扎进峡湾。机位由 `../stage/flight.ts` 从一条路线算出来。
 - `dolphin` 8.6 秒横屏，海豚扎进水里，穿过鱼群。水下的颜色、光柱、水花、气泡在 `../stage/underwater.ts`。
 - `atlas` 10 秒横屏，桌上一张海图，船站起来，等高线长成山。图纸变实景在 `../stage/chart.ts`。
-- `water` 连续长镜头，有云和透镜；`cannae` 锁死镜头加硬切；`average` 有意做平面的例外；`zoom/nest` 穿过六个小世界，`zoom/pull` 从一盏灯拉到一百万倍以外。
+- `water` 连续长镜头，有云和透镜；`cannae` 锁死镜头加硬切；`zoom/nest` 穿过六个小世界，`zoom/pull` 从一盏灯拉到一百万倍以外。
 
 **对焦**：主角实、前后虚。给 `cinema` 加一项，`distance` 是镜头到主角多远，`blur` 是虚多少（1 约等于微距，0 全清楚）；拉到全景时收小。字要从 `objects` 挪到 `front`（`front: [page.group]`），不然会跟着虚掉。会换焦点的做法看 `samples/dew/path.ts` 的 `focusAt`。
 

@@ -33,7 +33,7 @@ export type CameraKey = When & {eye: V3; look: V3; fov: number; /** 机身往右
 
 /**
  * 镜头表的一条：从哪一刻换进来，一直用到下一条。写了 to 就从 from 匀速走到 to，不写就是锁死。
- * enter 是怎么换进来：'whip' 甩、'crash' 撞、'into' 钻进去、'out' 退出来、'focus' 虚掉再对上，都在 enter.ts。不写是硬切。
+ * enter 是怎么换进来：'whip' 甩、'crash' 撞、'into' 钻进去、'out' 退出来，都在 enter.ts。不写是硬切。
  * 配 timeline.ts 的 createShots 用。
  */
 export type Framing = {eye: V3; look: V3; fov: number; /** 画面的上方朝哪，不写就是正上方 */ up?: V3; /** 机身往右压多少度 */ roll?: number; /** 最近、最远能看到哪，照 from 的 */ near?: number; far?: number};

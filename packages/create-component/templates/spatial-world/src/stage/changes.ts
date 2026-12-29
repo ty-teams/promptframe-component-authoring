@@ -1,5 +1,5 @@
 /**
- * 换画面时把两边合成一帧。镜头表里写了 into、out、focus 才用得到，平台入口自己会接上，拍片时不用管。
+ * 换画面时把两边合成一帧。镜头表里写了 into、out 才用得到，平台入口自己会接上，拍片时不用管。
  *
  * 场景每一刻只摆成一个样子。换的那一下要两边都在，另一边就拿它贴着切口的那一帧拍一张照片，只拍一次，前后几十帧接着用。
  * 照片只由时间决定，从哪一帧开始渲染都一样。没在换的帧直接交给片子自己的成像，画面和耗时都不变。
@@ -80,25 +80,6 @@ void main(){
   float shadow = exp(-max(box((a + vec2(-.012, .02))*wide, wide*.5 + .02), 0.)*22.)*.4*(1. - uBare)*(1. - cover);
   gl_FragColor.rgb = mix(behind, behind*(1. - shadow) *(1. - cover) + sum, uShow*clear_);
 }`;
-/** 失焦：亮的地方化成一片一片的光斑 */
-const FOCUS = /* glsl */ `${HEAD}
-uniform float uRadius; uniform float uMix;
-vec3 soft(sampler2D map){
-  vec3 sum = vec3(0.); float all = 0.;
-  float lod = max(0., log2(uRadius*float(textureSize(map, 0).y)/7.));
-  for (int i = 0; i < 56; i++) {
-    float r = sqrt((float(i) + .5)/56.), a = float(i)*2.39996;
-    vec3 c = pow(textureLod(map, vUv + vec2(cos(a), sin(a))*r*uRadius/vec2(uAspect, 1.), lod).rgb, vec3(2.2));
-    float w = 1. + 7.*smoothstep(.45, 1., max(c.r, max(c.g, c.b)));
-    sum += c*w; all += w;
-  }
-  return sum/all;
-}
-void main(){
-  vec3 c = mix(uMix < 1. ? soft(uNow) : vec3(0.), uMix > 0. ? soft(uPhoto) : vec3(0.), uMix);
-  gl_FragColor = vec4(pow(c, vec3(1./2.2)) + (hash_(gl_FragCoord.xy + uTime) - .5)/255., 1.);
-}`;
-
 /** 片子自己的成像，外面套上换画面的合成 */
 export const joined = <P extends Path>(world: World<P>): ReturnType<Look<P>> => {
   const create = world.look(world);
@@ -110,16 +91,15 @@ export const joined = <P extends Path>(world: World<P>): ReturnType<Look<P>> => 
     const uniforms = {
       uNow: {value: null as THREE.Texture | null}, uPhoto: {value: null as THREE.Texture | null}, uDepth: {value: null as THREE.Texture | null}, uDeep: {value: 0},
       uAspect: {value: 1}, uTime: {value: 0}, uClip: {value: new three.Vector2()}, uTo: {value: new three.Matrix3()}, uWas: {value: new three.Matrix3()},
-      uDistance: {value: 0}, uSize: {value: 1}, uShow: {value: 1}, uFull: {value: 0}, uBare: {value: 0}, uRadius: {value: 0}, uMix: {value: 0},
+      uDistance: {value: 0}, uSize: {value: 1}, uShow: {value: 1}, uFull: {value: 0}, uBare: {value: 0},
     };
-    const material = (fragmentShader: string) => new three.ShaderMaterial({uniforms, vertexShader: VERTEX, fragmentShader, depthTest: false, depthWrite: false, toneMapped: false});
-    const materials = {sheet: material(SHEET), focus: material(FOCUS)};
+    const material = new three.ShaderMaterial({uniforms, vertexShader: VERTEX, fragmentShader: SHEET, depthTest: false, depthWrite: false, toneMapped: false});
     const canvas = () => new three.WebGLRenderTarget(2, 2, {depthBuffer: false, generateMipmaps: true, minFilter: three.LinearMipmapLinearFilter, anisotropy: 8});
     const live = canvas(), photos = [canvas(), canvas()].map(target => ({target, key: '', used: 0}));
     let linear: THREE.WebGLRenderTarget | undefined, count = 0;
 
     /** 屏幕上的一点落在那幅画面的哪里，写成一个矩阵 */
-    const homography = (into: THREE.Matrix3, pose: CameraPose, aspect: number, {at, face, up, size}: NonNullable<Joining['sheet']>) => {
+    const homography = (into: THREE.Matrix3, pose: CameraPose, aspect: number, {at, face, up, size}: Joining['sheet']) => {
       const view = new three.PerspectiveCamera(pose.fov, aspect);
       view.position.set(...pose.eye);
       view.up.set(...pose.up);
@@ -141,7 +121,7 @@ export const joined = <P extends Path>(world: World<P>): ReturnType<Look<P>> => 
         const painter = root.getObjectByName(FRONT_NAME)?.userData.painter as Painter | undefined;
         const openings = painter ? (path as Path).road?.openings(t) : undefined;
         if (openings?.length) return doors.render(input, path, openings, painter!);
-        if (!join || !painter || join.sheet?.show === 0) return look.render(input);
+        if (!join || !painter || join.sheet.show === 0) return look.render(input);
 
         const other = join.s < 0 ? join.when : join.when - 1 / clock.fps, key = `${JSON.stringify(clock.props)}/${other}/${width}x${height}`;
         let photo = photos.find(one => one.key === key);
@@ -162,31 +142,25 @@ export const joined = <P extends Path>(world: World<P>): ReturnType<Look<P>> => 
         live.setSize(width, height);
         look.render({...input, target: live});
 
-        const aspect = width / height, u = uniforms, {s, takes, sheet} = join;
+        const aspect = width / height, u = uniforms, {sheet} = join;
         u.uNow.value = live.texture;
         u.uPhoto.value = photo.target.texture;
         u.uAspect.value = aspect;
         u.uTime.value = clock.worldFrame % 64;
-        if (sheet) {
-          const lens = camera as THREE.PerspectiveCamera;
-          u.uDepth.value = depth ?? null;
-          u.uDeep.value = depth ? 1 : 0;
-          u.uClip.value.set(lens.near, lens.far);
-          u.uDistance.value = homography(u.uTo.value, path.cameraAt(t), aspect, sheet);
-          const was = path.cameraAt(Math.max(0, t - 0.4 / clock.fps), t);
-          homography(u.uWas.value, was, aspect, was.join?.sheet ?? sheet);
-          u.uSize.value = sheet.size;
-          u.uShow.value = sheet.show;
-          u.uFull.value = sheet.full;
-          u.uBare.value = Number(sheet.bare);
-        } else {
-          const near = Math.max(0, 1 - Math.abs(s) / (takes / 2)), half = Math.min(0.12, takes / 5);
-          u.uRadius.value = 0.055 * near * near * (3 - 2 * near) + 1e-4;
-          u.uMix.value = 0.5 * Math.max(0, 1 - Math.abs(s) / half);
-        }
+        const lens = camera as THREE.PerspectiveCamera;
+        u.uDepth.value = depth ?? null;
+        u.uDeep.value = depth ? 1 : 0;
+        u.uClip.value.set(lens.near, lens.far);
+        u.uDistance.value = homography(u.uTo.value, path.cameraAt(t), aspect, sheet);
+        const was = path.cameraAt(Math.max(0, t - 0.4 / clock.fps), t);
+        homography(u.uWas.value, was, aspect, was.join?.sheet ?? sheet);
+        u.uSize.value = sheet.size;
+        u.uShow.value = sheet.show;
+        u.uFull.value = sheet.full;
+        u.uBare.value = Number(sheet.bare);
         const clear = renderer.autoClear;
         renderer.autoClear = false;
-        quad.material = materials[sheet ? 'sheet' : 'focus'];
+        quad.material = material;
         renderer.setRenderTarget(target);
         renderer.render(scene, flat);
         renderer.autoClear = clear;
@@ -195,7 +169,7 @@ export const joined = <P extends Path>(world: World<P>): ReturnType<Look<P>> => 
         look.dispose();
         doors.dispose();
         linear?.dispose();
-        for (const one of [live, ...photos.map(photo => photo.target), ...Object.values(materials), quad.geometry]) one.dispose();
+        for (const one of [live, ...photos.map(photo => photo.target), material, quad.geometry]) one.dispose();
       },
     };
   };
