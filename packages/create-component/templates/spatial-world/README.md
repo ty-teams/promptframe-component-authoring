@@ -194,7 +194,7 @@ createSolids(stage, {geometry: new three.BoxGeometry(1, 1, 1), color: hex('#ffff
 - `dive` 9.2 秒横屏，水上飞机贴着瀑布扎进峡湾。机位由 `../stage/flight.ts` 从一条路线算出来。
 - `dolphin` 8.6 秒横屏，海豚扎进水里，穿过鱼群。水下的颜色、光柱、水花、气泡在 `../stage/underwater.ts`。
 - `atlas` 10 秒横屏，桌上一张海图，船站起来，等高线长成山。图纸变实景在 `../stage/chart.ts`。
-- `water` 连续长镜头，有云和透镜；`cannae` 锁死镜头加硬切；`zoom/nest` 穿过六个小世界，`zoom/pull` 从一盏灯拉到一百万倍以外。
+- `water` 长镜头，云和透镜；`cannae` 一镜到底，跟着骑兵绕战场一圈；`zoom/nest` 穿过六个世界，`zoom/pull` 从一盏灯拉远百万倍。
 
 **对焦**：主角实、前后虚。给这一幕加一项，`distance` 是镜头到主角多远，`blur` 是虚多少（1 约等于微距，0 全清楚）；拉到全景时收小。字要从 `objects` 挪到 `front`（`front: [page.group]`），不然会跟着虚掉。会换焦点的做法看 `samples/dew/path.ts` 的 `focusAt`。
 

@@ -8,7 +8,7 @@ import type {World} from '../../stage/types';
 import {createPath, createUnits, placeOf, type BattlePath} from './battle';
 import {look} from './look';
 import {createMap, SHEET} from './map';
-import {air, FIELD, PAINT, story} from './story';
+import {air, FIELD, PAINT, ROUTE, story} from './story';
 
 /** 灯照出的一圈亮，外面很快暗下去 */
 const POOL = /* glsl */ `float pool(vec2 p){ return mix(.03, 1., smoothstep(13.5, 2.5, length((p - vec2(-.9, -.2))*vec2(.95, 1.3)))); }`;
@@ -183,7 +183,7 @@ export const world: World<BattlePath> = {
       mesh.renderOrder = 4;
       return {mesh, draw(progress: number) { uniforms.uTo.value = progress * length; mesh.visible = progress > 0.01; }};
     };
-    const sweep = stroke([[-3.45, 0.5], [-3.45, -1.3], [-2.7, -2.75], [-0.6, -3.55], [2.4, -3.6], [4.7, -3.0], [5.5, -2.0]], 0.1);
+    const sweep = stroke(ROUTE.points, 0.1);
     const closing = [-1, 1].map(side => stroke([[FIELD + side * 4.0, 2.75], [FIELD + side * 4.45, 1.9], [FIELD + side * 4.35, 1.05], [FIELD + side * 3.95, 0.72]], 0.075));
 
     const shadow = own(createShadow(stage, [blocks, card], {center: [0, 0, 0], reach: 9.5, size: 3072}));

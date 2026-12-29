@@ -3,7 +3,6 @@ import type * as THREE from 'three';
 import {pathFor} from '../../stage/timeline';
 import type {Look} from '../../stage/types';
 import type {BattlePath} from './battle';
-import {BLUR} from './story';
 
 const VERTEX = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 
@@ -63,7 +62,7 @@ export const look: Look<BattlePath> = world => ({three}) => {
   return {
     render({renderer, color, depth, target, camera, width, height, clock}) {
       const eye = camera as THREE.PerspectiveCamera;
-      const pose = pathFor(world, clock.props.beats).cameraAt(clock.worldFrame / clock.fps);
+      const path = pathFor(world, clock.props.beats), now = clock.worldFrame / clock.fps, pose = path.cameraAt(now);
       const draw = (material: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget) => {
         quad.material = material;
         renderer.setRenderTarget(to);
@@ -77,7 +76,7 @@ export const look: Look<BattlePath> = world => ({three}) => {
       u.uDepth!.value = depth ?? null;
       u.uClip!.value.set(eye.near, eye.far);
       u.uFocus!.value = Math.hypot(...pose.eye.map((v, i) => v - pose.look[i]!)); // 对焦在看的那一点上
-      u.uBlur!.value = depth ? BLUR[pose.shot ?? 0] ?? 0 : 0;
+      u.uBlur!.value = depth ? path.blurAt(now) : 0;
       u.uAspect!.value = width / height;
       draw(lens, sharp);
       print.uniforms.uScene!.value = sharp.texture;
