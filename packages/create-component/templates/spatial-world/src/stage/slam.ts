@@ -43,6 +43,31 @@ export function dropped(s: number, {from, takes = 0.5, bounce = 0.02, rock = 0.0
 /** 落地前压过来的那一下，几秒；前一幕放大几倍，u 从 0 到 1 */
 const PRESS = 0.54, pressed = (u: number) => 1 + 0.16 * u * u + 0.42 * u ** 4;
 
+/** 重重一下以后，从落点推开的一圈波、跟在后面的一圈灰。q 是离落点多远（画面半高是 1），t 是过了几秒 */
+export const DUST_GLSL = /* glsl */ `
+uniform sampler2D uGrit;   // createGrit 给的一张随机数
+float dice_(vec2 p){ return texelFetch(uGrit, ivec2(floor(p)) & 127, 0).r; }
+float puff_(vec2 p){
+  float sum = 0., big = .55;
+  for (int i = 0; i < 4; i++) { vec2 f = fract(p); sum += big*texture2D(uGrit, (floor(p) + f*f*(3. - 2.*f) + .5)/128.).r; p = p*2.13 + 7.; big *= .5; }
+  return sum;
+}
+/** 波越走越慢、越走越弱，返回这里往外斜了多少 */
+float rippled(float r, float t){ float x = r - .06 - 1.75*(1. - exp(-2.3*t)); return (cos(34.*x) - 2.24*x*sin(34.*x))*exp(-38.*x*x - 2.6*t); }
+/** x 是灰盖住几成，y 是灰里的疏密 */
+vec2 dusty(vec2 q, float t){
+  float r = length(q); vec2 way = q/max(r, 1e-4); float ring = (r*(.86 + .3*puff_(way*1.7 + 3.)) - .16 - 1.5*(1. - exp(-2.4*t)))/(.1 + .34*t), much = exp(-ring*ring*(ring > 0. ? 3.2 : 1.1) - 2.7*t);
+  if (much < .006) return vec2(0.);
+  vec2 roll = q - way*(1.1*(1. - exp(-2.4*t))); float cloud = .6*puff_(roll*4.5 + way*.8) + .4*puff_(roll*13. - way*t);
+  return vec2(min(.9*much*smoothstep(.02, .1, t)*smoothstep(.3, .7, cloud), .8), cloud);
+}`;
+
+export function createGrit(three: typeof THREE) {
+  const random = seededRandom(7), grit = new three.DataTexture(Uint8Array.from({length: 128 * 128}, () => random() * 256), 128, 128, three.RedFormat);
+  Object.assign(grit, {wrapS: three.RepeatWrapping, wrapT: three.RepeatWrapping, minFilter: three.LinearFilter, magFilter: three.LinearFilter, needsUpdate: true});
+  return grit;
+}
+
 const HEAD = /* glsl */ `
 vec3 plain_(vec3 c){ return pow(max(c, 0.), vec3(2.2)); }
 vec3 shown_(vec3 c){ return pow(max(c, 0.), vec3(1./2.2)); }`;
@@ -90,20 +115,13 @@ export function createSlam(three: typeof THREE) {
     uOld: {value: null as THREE.Texture | null}, uNew: {value: null as THREE.Texture | null}, uDepth: {value: null as THREE.Texture | null}, uClip: {value: new three.Vector2()}, uThing: {value: new three.Vector4()}, uFloor: {value: 0}, uGo: {value: new three.Vector2()}, uPixel: {value: new three.Vector2()},
     uAhead: {value: new three.Vector3()}, uAcross: {value: new three.Vector3()}, uAbove: {value: new three.Vector3()}, uPoint: {value: new three.Vector4()}, uWide: {value: 0}, uAspect: {value: 1},
   };
-  const falling = pass(f, FALLING);
+  const falling = pass(f, FALLING), grit = createGrit(three);
   const add = pass({uOne: {value: null}, uShare: {value: 1}}, 'varying vec2 vUv; uniform sampler2D uOne; uniform float uShare; void main(){ gl_FragColor = texture2D(uOne, vUv)*uShare; }', {blending: three.CustomBlending, blendSrc: three.OneFactor, blendDst: three.OneFactor, blendSrcAlpha: three.OneFactor, blendDstAlpha: three.OneFactor, transparent: true});
   // 落地以后：碎块盖在后一幕上，砸下来的那样东西在它们前面，头几帧一直看得见。一圈波推过后一幕，尘土跟在它后面
-  const over = pass({...f, uBits: {value: null}, uFront: {value: 0}, uSince: {value: 0}, uDust: {value: new three.Vector3()}}, `${THING} uniform sampler2D uBits; uniform float uFront; uniform vec4 uPoint; uniform float uAspect; uniform float uSince; uniform vec3 uDust;
-    float dice_(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)))*43758.5453); }
-    float puff_(vec2 p){
-      float sum = 0., big = .55;
-      for (int i = 0; i < 4; i++) { vec2 c = floor(p), f = fract(p); f *= f*(3. - 2.*f); sum += big*mix(mix(dice_(c), dice_(c + vec2(1., 0.)), f.x), mix(dice_(c + vec2(0., 1.)), dice_(c + 1.), f.x), f.y); p = p*2.13 + 7.; big *= .5; }
-      return sum;
-    }
+  const over = pass({...f, uBits: {value: null}, uFront: {value: 0}, uSince: {value: 0}, uGrit: {value: grit}, uDust: {value: new three.Vector3()}}, `${THING} ${DUST_GLSL} uniform sampler2D uBits; uniform float uFront; uniform vec4 uPoint; uniform float uAspect; uniform float uSince; uniform vec3 uDust;
     void main(){
       vec2 wide = vec2(uAspect, 1.), q = (vUv - uPoint.xy)*wide; float r = length(q), t = uSince; vec2 way = q/max(r, 1e-4);
-      // 波：越走越慢，越走越弱
-      float x = r - .06 - 1.75*(1. - exp(-2.3*t)), swell = exp(-38.*x*x - 2.6*t), slope = (cos(34.*x) - 2.24*x*sin(34.*x))*swell;
+      float slope = rippled(r, t);
       vec3 now = plain_(texture2D(uNew, clamp(vUv - way*slope*.0085/wide, 0., 1.)).rgb)*(1. + .16*slope*dot(way, vec2(-.51, .86)))*(1. - .1*exp(-5.*t)*smoothstep(.2, 1.2, r));
       // 碎块投在后一幕上的影子，离得越远越淡
       float dark = 0.; for (int i = 0; i < 4; i++) dark += texture2D(uBits, vUv + (vec2(-.010, .021) + .006*vec2(float(i & 1) - .5, float(i >> 1) - .5))*(1. + 1.6*t)).a;
@@ -112,8 +130,7 @@ export function createSlam(three: typeof THREE) {
       if (uFront > 0.) for (int i = 0; i < 8; i++) k += inside(vUv + (vec2(float(i) + .5, mod(float(i)*5., 8.) + .5)/8. - .5)*uPixel)/8.;
       if (k > 0.) now = mix(now, plain_(texture2D(uNew, vUv).rgb), k*uFront);
       now = now*(1. - b.a*(1. - k*uFront)) + b.rgb*(1. - k*uFront);
-      float ring = (r*(.86 + .3*puff_(way*1.7 + 3.)) - .16 - 1.5*(1. - exp(-2.4*t)))/(.1 + .34*t), much = exp(-ring*ring*(ring > 0. ? 3.2 : 1.1) - 2.7*t);
-      if (much > .006) { vec2 roll = q - way*(1.1*(1. - exp(-2.4*t))); float cloud = .6*puff_(roll*4.5 + way*.8) + .4*puff_(roll*13. - way*t); now = mix(now, uDust*(.6 + .8*cloud), min(.9*much*smoothstep(.02, .1, t)*smoothstep(.3, .7, cloud), .8)*(1. - .8*k*uFront)); }
+      vec2 dust = dusty(q, t); now = mix(now, uDust*(.6 + .8*dust.y), dust.x*(1. - .8*k*uFront));
       gl_FragColor = vec4(shown_(now), 1.);
     }`);
 
@@ -253,6 +270,6 @@ export function createSlam(three: typeof THREE) {
       }
       renderer.autoClear = clear;
     },
-    dispose() { for (const part of [falling, add, over, bits, pieces.geometry, quad.geometry, one, all]) part.dispose(); },
+    dispose() { for (const part of [falling, add, over, bits, grit, pieces.geometry, quad.geometry, one, all]) part.dispose(); },
   };
 }
