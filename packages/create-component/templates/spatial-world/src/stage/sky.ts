@@ -5,6 +5,26 @@
 import type * as THREE from 'three';
 import {AIR_GLSL, DICE_GLSL, type Air} from './air';
 
+/** 大朵的云盖在天空底色 c 上。水面倒映的天也用它，天上有云水里才有云。接在 AIR_GLSL 后面，要有 uNoise */
+export const PUFF_GLSL = /* glsl */ `
+uniform float uSkyClouds;
+/** 云有多厚。贴图放得很大，先把取样点缓一缓，云边才没有一格一格的折痕 */
+float puff(vec2 p){ p = p*256. + .5; vec2 i = floor(p), f = p - i; return texture2D(uNoise, (i + f*f*(3. - 2.*f) - .5)/256.).r; }
+vec3 puffsOver(vec3 c, vec3 d){
+  if (d.y <= .004 || uSkyClouds <= 0.) return c;
+  // 朝太阳挪一小步再看一次，那边更厚，这里就是背光。
+  // 太阳贴着天边时是另一种天：云压成一层，越近天边越扁，只有朝太阳那头的底边被照亮，别处沉下去，天边留一道缝
+  float low = 1. - smoothstep(.08, .26, uSun.y);
+  vec2 at = d.xz/(d.y + mix(.16, .05, low))*.27 + uTime*vec2(.0052, .0021);
+  at += (texture2D(uNoise, at*.6).r - .5)*.05;       // 边上带一点风吹过的弯，再多就成了一缕一缕的
+  float body = puff(at), ahead = puff(at + normalize(uSun.xz + 1e-5)*.021), least = .74 - .3*uSkyClouds;
+  float full = smoothstep(least, least + .44, body)*smoothstep(.02*low, .12, d.y + (body - .5)*.12*low);
+  float lit = clamp(.4 + (body - ahead)*1.8, 0., 1.)*mix(1., exp(-9.*d.y)*pow(max(dot(normalize(d.xz), normalize(uSun.xz + 1e-5)), 0.), 3.), low);
+  vec3 bright = uSunColor*.42 + skyDown()*.5, dull = (skyDown()*.5 + uHorizon*.42)*mix(1., .3 + 1.4*body, low);
+  return mix(c, mix(dull, bright, lit), full*mix(.88, .97, low));
+}
+`;
+
 export function createSky(three: typeof THREE, noise: THREE.Texture, air: Air) {
   const material = new three.ShaderMaterial({
     side: three.BackSide,
@@ -15,9 +35,8 @@ export function createSky(three: typeof THREE, noise: THREE.Texture, air: Air) {
       void main(){ vec3 p = (modelMatrix*vec4(position, 1.)).xyz; vRay = p - cameraPosition; gl_Position = projectionMatrix*viewMatrix*vec4(p, 1.); gl_Position.z = gl_Position.w; }`,
     fragmentShader: /* glsl */ `
       ${AIR_GLSL} ${DICE_GLSL}
-      uniform sampler2D uNoise; uniform float uSkyClouds; varying vec3 vRay;
-      /** 云有多厚。贴图放得很大，先把取样点缓一缓，云边才没有一格一格的折痕 */
-      float puff(vec2 p){ p = p*256. + .5; vec2 i = floor(p), f = p - i; return texture2D(uNoise, (i + f*f*(3. - 2.*f) - .5)/256.).r; }
+      uniform sampler2D uNoise; varying vec3 vRay;
+      ${PUFF_GLSL}
       void main(){
         vec3 d = normalize(vRay);
         vec3 c = skyColor(d);
@@ -30,18 +49,7 @@ export function createSky(three: typeof THREE, noise: THREE.Texture, air: Air) {
           vec3 lit = uHorizon*.9 + uGlow*(.25 + 1.1*pow(toSun, 6.)) + uSunColor*.05;
           c = mix(c, lit, veil*.5*uAir.y);
         }
-        // 大朵的云，软边。朝太阳挪一小步再看一次，那边更厚，这里就是背光。
-        // 太阳贴着天边时是另一种天：云压成一层，越近天边越扁，只有朝太阳那头的底边被照亮，别处沉下去，天边留一道缝
-        if (d.y > .004 && uSkyClouds > 0.) {
-          float low = 1. - smoothstep(.08, .26, uSun.y);
-          vec2 at = d.xz/(d.y + mix(.16, .05, low))*.27 + uTime*vec2(.0052, .0021);
-          at += (texture2D(uNoise, at*.6).r - .5)*.05;       // 边上带一点风吹过的弯，再多就成了一缕一缕的
-          float body = puff(at), ahead = puff(at + normalize(uSun.xz + 1e-5)*.021), least = .74 - .3*uSkyClouds;
-          float full = smoothstep(least, least + .44, body)*smoothstep(.02*low, .12, d.y + (body - .5)*.12*low);
-          float lit = clamp(.4 + (body - ahead)*1.8, 0., 1.)*mix(1., exp(-9.*d.y)*pow(max(dot(normalize(d.xz), normalize(uSun.xz + 1e-5)), 0.), 3.), low);
-          vec3 bright = uSunColor*.42 + skyDown()*.5, dull = (skyDown()*.5 + uHorizon*.42)*mix(1., .3 + 1.4*body, low);
-          c = mix(c, mix(dull, bright, lit), full*mix(.88, .97, low));
-        }
+        c = puffsOver(c, d);
         // 日轮。边缘略软，避免锯齿
         c += uSunColor*7.*uAir.z*smoothstep(.99986, .99996, toSun)*smoothstep(-.01, .004, d.y);
         if (uAir.w > 0.) {

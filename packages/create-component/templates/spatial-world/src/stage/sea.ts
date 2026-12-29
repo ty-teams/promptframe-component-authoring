@@ -12,6 +12,9 @@
  * 船头的浪花：createSea 里写 spray: true，船头就翻起一道白浪，甩出水花和水雾，水面上多一片泡沫。多大跟着船速走（6 米每秒约一米高），
  * 船头扎进浪里时更猛；船停下来就没有。要紧贴船身，船在水线处的形状照 halfBeam 建，或者用 entry 调到差不多。例子 samples/freighter.ts。
  *
+ * 近处的浪有坡有尖，背着太阳的浪面透出青绿，太阳和月亮的光碎成一片片亮鳞，天上写了 clouds 水里也照得到云，都是自带的，不用写。
+ * 最好看的是逆光：太阳压低、摆在镜头前方，eye 离水一两米。青绿深浅跟着 deep 走，晴天中午写深蓝 [.003, .028, .046]，傍晚可以绿一些 [.005, .06, .064]。
+ *
  * 另外三样配着用：
  *   几点钟    lightAt: t => hourLight(17.5, 60)（timeline.ts），清晨 5.8、正午 12.5、日落 18.4、月夜 21
  *   能见度    air: {haze: 1/30000, thick: 1500, …}，前一个数是能看多远；贴着水的薄雾写 {haze: 1/700, thick: 55}，水上看不见岸，升高就看见了
@@ -26,10 +29,11 @@
  * 不合适：湖、河、岸边、要看见清楚倒影的静水，用 water.ts。没有拍岸的浪，也没有暴风雨里迎面立起来的浪墙。
  */
 import type * as THREE from 'three';
-import {AIR_GLSL, createWaveTexture} from './air';
+import {AIR_GLSL} from './air';
 import {LAMP_GLSL} from './lamps';
 import {LAYER_GLSL, layerUniforms, type Billow} from './billow';
 import {clamp01, seededRandom} from './maths';
+import {PUFF_GLSL} from './sky';
 import {SHADOW_GLSL} from './solids';
 import type {Stage, V3} from './types';
 
@@ -71,14 +75,14 @@ export function createSwell({height = 1.5, from = 120}: {height?: number; from?:
     });
     return out;
   };
-  /** 这一点的水面有多高。blur 是多少米以下的小浪不算，给大船用 */
+  /** 这一点的水面有多高，不含十几米以下的碎浪（起伏大约是浪高的一两成）。blur 是多少米以下的小浪也不算，给大船用 */
   const heightAt = (x: number, z: number, t: number, blur = 0) => {
     let [bx, bz] = [x, z];
     for (let i = 0; i < 4; i += 1) { const o = shape(bx, bz, t, blur); bx = x - o[0]; bz = z - o[2]; }   // 浪会把水往两边推，倒着找回原来那一点
     return shape(bx, bz, t, blur)[1];
   };
   return {
-    height, heightAt,
+    height, heightAt, from, size, long,
     /** 船坐在浪上：放在哪、怎么歪，直接交给 place。船头朝 -z 建模，吃水线在 y = 0 */
     ride(track: Track, length: number, t: number): {at: V3; turn: V3} {
       const {x, z, dx, dz} = headingAt(track, t);
@@ -128,6 +132,86 @@ vec2 slopeAt(vec2 p, float foot, vec2 stir, inout float lost){
   };
 }
 
+/** 碎浪一共几道、最长的占几米、最短是最长的几分之一、往横里推多少。推得越多浪尖越尖，浪谷越平 */
+const CHOP = [{count: 26, patch: 44, low: 3, high: 17, lean: 0.85, spread: 0.95, pixels: 256}, {count: 32, patch: 5.7, low: 2, high: 36, lean: 0.7, spread: 1.4, pixels: 512}] as const;
+/**
+ * 十几米到一拃长的碎浪。每帧先把几十道小浪叠好存成两张小图（高低、往两边的坡度、坡度的平方），海面上每一点查图就行，不用一道一道现算。
+ * 存坡度的平方是为了远处：一个像素盖住好多道浪，坡互相抵掉，剩下平方减去它，就是这一格里浪面还有多散，太阳光路照它铺开。
+ */
+function createChop(stage: Stage, swell: Swell) {
+  const {three} = stage, random = seededRandom(733), long = Math.max(0.42, swell.long), power = 0.2 + 0.86 * Math.min(Math.sqrt(swell.size), 1.3);
+  const camera = new three.Camera(), scene = new three.Scene(), sheet = new three.PlaneGeometry(2, 2);
+  const layers = CHOP.map(({count, patch, low, high, lean, spread, pixels}, which) => {
+    const side = patch * (which ? Math.min(1.25, long ** 0.4) : long);
+    const list = Array.from({length: count}, (_, i) => {
+      const u = (i + 0.5) / count, many = low * (high / low) ** u, a = ((swell.from + 180) * Math.PI) / 180 + (random() + random() + random() - 1.5) * spread * (0.7 + 0.9 * u);
+      const [x, z] = [Math.round(Math.sin(a) * many) || (which ? 0 : 1), Math.round(-Math.cos(a) * many) || 1], k = (Math.PI * 2 * Math.hypot(x, z)) / side;
+      return {x: (x * Math.PI * 2) / side, z: (z * Math.PI * 2) / side, tall: ((which ? 0.064 : 0.05) * power * (0.7 + 0.6 * random())) / k, w: Math.sqrt(9.81 * k), phase: random() * 6.2832};
+    });
+    const target = new three.WebGLRenderTarget(pixels, pixels, {type: three.HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: three.LinearMipmapLinearFilter, magFilter: three.LinearFilter, wrapS: three.RepeatWrapping, wrapT: three.RepeatWrapping});
+    const waves = list.map(one => new three.Vector4(one.x, one.z, one.tall, 0));
+    const material = new three.ShaderMaterial({
+      depthTest: false, depthWrite: false, uniforms: {uWave: {value: waves}},
+      vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0., 1.); }',
+      fragmentShader: /* glsl */ `
+        uniform vec4 uWave[${count}];
+        void main(){
+          vec2 here = gl_FragCoord.xy*${f(side / pixels)}, from = here, push, slope; float high, xx, xz, zz;
+          for (int again = 0; again < 3; again++) {                                 // 浪把水往浪尖上推，倒着找回推过来以前在哪
+            push = slope = vec2(0.); high = xx = xz = zz = 0.;
+            for (int i = 0; i < ${count}; i++) {
+              vec4 w = uWave[i]; float th = dot(w.xy, from) + w.w, s = sin(th)*w.z, c = cos(th)*w.z, tight = ${f(lean)}*c/length(w.xy);
+              high += c; slope -= w.xy*s; push -= w.xy*s*${f(lean)}/length(w.xy);
+              xx += tight*w.x*w.x; xz += tight*w.x*w.y; zz += tight*w.y*w.y;
+            }
+            if (again < 2) from = here - push;
+          }
+          float a = 1. - xx, d = 1. - zz; slope = vec2(d*slope.x + xz*slope.y, xz*slope.x + a*slope.y)/max(a*d - xz*xz, .25);
+          gl_FragColor = vec4(high, slope, dot(slope, slope));
+        }`,
+    });
+    const mesh = new three.Mesh(sheet, material);
+    mesh.frustumCulled = false;
+    return {side, list, waves, target, material, mesh};
+  });
+  let when = NaN;
+  return {
+    uniforms: {uChopA: {value: layers[0]!.target.texture}, uChopB: {value: layers[1]!.target.texture}},
+    glsl: /* glsl */ `
+uniform sampler2D uChopA; uniform sampler2D uChopB;
+const mat2 CHOP_TURN = mat2(.87, .493, -.493, .87);
+/** 十几米到两三米的浪有多高。同一张图转个角度、放大一号再叠一遍，就看不出一格一格重复 */
+float chopHigh(vec2 p, float spacing){
+  float l = max(log2(spacing*${f(256 / layers[0]!.side)}) + .6, 0.);
+  return textureLod(uChopA, p/${f(layers[0]!.side)}, l).x + textureLod(uChopA, CHOP_TURN*p/${f(layers[0]!.side * 1.618)} + .37, max(l - .69, 0.)).x*.9;
+}
+/** 碎浪的坡度。wide 是一个像素横着盖住多少米，gust 是这一片风大风小；盖不下的算进 lost */
+vec2 chopSlope(vec2 p, float wide, float gust, inout float lost){
+  float a = max(log2(wide*${f(256 / layers[0]!.side)}), 0.), b = max(log2(wide*${f(512 / layers[1]!.side)}), 0.);
+  vec3 one = textureLod(uChopA, p/${f(layers[0]!.side)}, a).yzw, two = textureLod(uChopA, CHOP_TURN*p/${f(layers[0]!.side * 1.618)} + .37, max(a - .69, 0.)).yzw;
+  vec3 three = textureLod(uChopB, p/${f(layers[1]!.side)}, b).yzw, four = textureLod(uChopB, CHOP_TURN*p/${f(layers[1]!.side * 0.43)} + .19, b + 1.22).yzw;
+  one.z -= dot(one.xy, one.xy); two.z -= dot(two.xy, two.xy); three.z -= dot(three.xy, three.xy); four.z -= dot(four.xy, four.xy);
+  lost += .5*max(one.z + .31*two.z + gust*gust*(three.z + .5*four.z), 0.);
+  return one.xy + (two.xy*CHOP_TURN)*.556 + gust*(three.xy + (four.xy*CHOP_TURN)*.7);
+}
+`,
+    /** 画海面之前调一次，同一刻只算一遍 */
+    bake(renderer: THREE.WebGLRenderer, t: number) {
+      if (t === when) return;
+      when = t;
+      const previous = renderer.getRenderTarget();
+      for (const {list, waves, target, mesh} of layers) {
+        list.forEach((one, i) => { waves[i]!.w = (one.phase - one.w * t) % 6.283185307; });
+        scene.children = [mesh];
+        renderer.setRenderTarget(target);
+        renderer.render(scene, camera);
+      }
+      renderer.setRenderTarget(previous);
+    },
+    dispose() { sheet.dispose(); for (const one of layers) { one.target.dispose(); one.material.dispose(); } },
+  };
+}
+
 /** 这一刻船在哪、朝哪、多快 */
 function headingAt(track: Track, t: number) {
   const [[x, z], [ax, az], [bx, bz]] = [track(t), track(t - 0.05), track(t + 0.05)];
@@ -162,11 +246,10 @@ export function createSea(stage: Stage, input: {
   /** 船头要不要翻起白浪、甩出水花 */
   spray?: boolean;
 }) {
-  const {three, air, noise, seed} = stage;
+  const {three, air, noise} = stage;
   const {swell, clouds = false, deep = [0.0024, 0.018, 0.04], under = false, spray = false} = input;
   const boats = Math.max(1, input.boats ?? 1);                            // 空海面写 0 也行：留一个空位，着色器里的数组不能是 0 长
-  const waves = createWaveTexture(three, seed + 5);
-  waves.anisotropy = 8;
+  const chop = createChop(stage, swell);
   // 一圈圈往外放大的网格，跟着镜头走，从半米铺到两百多公里。y 里存这一圈有多稀
   const [RINGS, SPOKES, INNER, OUTER] = [210, 288, 0.6, 260000];
   const grow = (OUTER / INNER) ** (1 / (RINGS - 1));
@@ -195,7 +278,7 @@ export function createSea(stage: Stage, input: {
   const layers = clouds ? layerUniforms(stage) : undefined;
   const vectors = (n: number) => ({value: Array.from({length: n}, () => new three.Vector4())});
   const uniforms = {
-    ...air.uniforms, ...layers?.uniforms, uNoise: {value: noise}, uWaves: {value: waves}, uPix: {value: 0.001}, uDeep: {value: new three.Vector3(...deep)},
+    ...air.uniforms, ...layers?.uniforms, uNoise: {value: noise}, ...chop.uniforms, uPix: {value: 0.001}, uDeep: {value: new three.Vector3(...deep)},
     ...(spray ? {uBow: vectors(boats)} : {}), uTrail: {value: trails}, uBoat: vectors(boats), uRound: vectors(boats), uLamp: vectors(LAMPS), uLampColor: {value: Array.from({length: LAMPS}, () => new three.Vector3())},
     uShadowMap: {value: null as THREE.Texture | null}, uShadowMatrix: {value: new three.Matrix4()}, uShadowOn: {value: new three.Vector3()},
   };
@@ -203,25 +286,22 @@ export function createSea(stage: Stage, input: {
     // 从高处往下看，深度一格就是好几米，水面会从甲板里穿出来，所以让它一律往后退几格
     uniforms, side: three.DoubleSide, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: 4,
     vertexShader: /* glsl */ `
-      ${AIR_GLSL} ${swell.glsl}
+      ${AIR_GLSL} ${swell.glsl} ${chop.glsl}
       varying vec3 vWorld; varying vec2 vBase;
       void main(){
         vBase = cameraPosition.xz + position.xz;
         vec3 o = swellAt(vBase, position.y);
-        vWorld = vec3(vBase.x + o.x, o.y, vBase.y + o.z);
+        vWorld = vec3(vBase.x + o.x, o.y + chopHigh(vBase, position.y)*smoothstep(1.5, 8., length(position.xz)), vBase.y + o.z);   // 碎浪的起伏在镜头跟前收掉：机位和镜头上的水线照 heightAt 走，它不算碎浪
         gl_Position = projectionMatrix*viewMatrix*vec4(vWorld, 1.);
         gl_Position.z = min(gl_Position.z, gl_Position.w);   // 比 far 更远的海也照画
       }`,
     fragmentShader: /* glsl */ `
-      ${AIR_GLSL} ${SHADOW_GLSL} ${swell.glsl} ${clouds ? LAYER_GLSL : ''}
+      ${AIR_GLSL} ${SHADOW_GLSL} ${swell.glsl} ${chop.glsl} ${clouds ? LAYER_GLSL : ''}
       ${air.lamps ? LAMP_GLSL : ''}${under ? WATER_GLSL : ''}
-      uniform sampler2D uNoise; uniform sampler2D uWaves; uniform sampler2D uTrail; uniform float uPix; uniform vec3 uDeep;
+      uniform sampler2D uNoise; ${PUFF_GLSL} uniform sampler2D uTrail; uniform float uPix; uniform vec3 uDeep;
       ${spray ? `uniform vec4 uBow[${boats}];` : ''}uniform vec4 uBoat[${boats}]; uniform vec4 uRound[${boats}]; uniform vec4 uLamp[${LAMPS}]; uniform vec3 uLampColor[${LAMPS}];
       varying vec3 vWorld; varying vec2 vBase;
-      vec2 ripple(vec2 p, float size, float turn, vec2 flow){
-        float c = cos(turn), s = sin(turn); mat2 m = mat2(c, s, -s, c);
-        return transpose(m)*(texture2D(uWaves, (m*p)/size + flow*uTime).xy*2. - 1.);
-      }
+
       float cloudOver(vec2 p){ ${clouds ? 'return uLayer.z > 0. ? smoothstep(0., .5, liftAt(overAt(p))) : 0.;' : 'return 0.;'} }
       /** 碎光的颗粒：站得越高，花纹铺得越大，一粒总是一两个像素，高处看不会一格一格重复 */
       float glintAt(vec2 p, float foot){
@@ -308,15 +388,13 @@ ${spray ? /* glsl */ `          float H = uBow[i].x;
         float high_ = smoothstep(.22, .9, foot); vec2 stir = vec2(0.);
         if (high_ > 0.) stir = high_*(texture2D(uNoise, p/2300.).rg + .6*texture2D(uNoise, vec2(p.x*.83 - p.y*.56, p.x*.56 + p.y*.83)/870.).gr - .8);
         vec2 slope = slopeAt(p, foot, stir, lost);
-        float near1 = 1. - smoothstep(1.6, 9., foot), near2 = 1. - smoothstep(.5, 3.2, foot), near3 = 1. - smoothstep(.16, 1., foot), near4 = 1. - smoothstep(.05, .32, foot);
+        float near3 = 1. - smoothstep(.16, 1., foot);
         vec4 gust = texture2D(uNoise, p/5200. + uTime*.0006), gust2 = texture2D(uNoise, p.yx/1350. - uTime*.001), gust3 = texture2D(uNoise, p/290. + uTime*.003);
         float aloft = smoothstep(1.2, 5., foot);                                   // 从几千米高看，小块的花纹会一格一格重复，换成斜着铺的大块
         gust3 = mix(gust3, vec4(.5), aloft);
         gust2 = mix(gust2, texture2D(uNoise, vec2(p.x*.83 - p.y*.56, p.x*.56 + p.y*.83)/3300. + .21), .62*aloft);
-        float rough = (.35 + 1.*(gust.r*.45 + gust2.r*.35 + gust3.g*.2))*(.2 + .86*min(sqrt(SIZE), 1.3));
-        slope += rough*(ripple(p, 47., .3, vec2(.01, .017))*.06*near1 + ripple(p, 16.7, 2.2, vec2(-.031, .019))*.085*near2
-          + ripple(p, 5.3, 4.1, vec2(.075, .052))*.105*near3 + ripple(p, 1.9, 5.4, vec2(-.11, .13))*.095*near4);
-        lost += rough*(.002*(1. - near1) + .003*(1. - near2) + .0036*(1. - near3) + .0028*(1. - near4));
+        float blow = .4 + 1.2*(gust.r*.45 + gust2.r*.35 + gust3.g*.2);
+        slope += chopSlope(p, far*uPix, blow, lost);
         float milk = 0., hull = 0., foam = wakes(p, foot, milk, slope, hull);
 
 ${under ? `        if (!gl_FrontFacing) {                                                        // 从水下往上看：光拐一个弯出去，太斜就出不去，照出深处
@@ -336,7 +414,8 @@ ${under ? `        if (!gl_FrontFacing) {                                       
 
         // ---------- 倒映的天和水的本色 ----------
         vec3 r = reflect(-v, n); r.y = abs(r.y) + sigma*.55 + .03;                  // 浪越碎，照到的天越靠上
-        vec3 sky = skyColor(normalize(r))*vec3(.92, .97, 1.);
+        r = normalize(r);
+        vec3 sky = puffsOver(skyColor(r), r)*vec3(.92, .97, 1.);
         ${clouds ? /* glsl */ `vec3 calm_ = reflect(-v, normalize(vec3(-slope.x*.25, 1., -slope.y*.25))); calm_.y = max(abs(calm_.y), .1);
         float away = (uLayer.x + (uLayer.y - uLayer.x)*.3)/calm_.y;
         sky = mix(sky, uHorizon*.85 + uSunColor*.22, cloudOver(p + calm_.xz*away)*.34*smoothstep(12., 4., away/max(uLayer.x, 1.)));` : ''}
@@ -344,24 +423,24 @@ ${under ? `        if (!gl_FrontFacing) {                                       
         vec3 sunFlat = uSunColor*max(uSun.y, 0.)*1.7*sunny*mix(1., shaded, .8);
         vec3 body = uDeep*(sunFlat*1.25 + dome);
         vec2 toward = normalize(uSun.xz + 1e-4);
-        float through = pow(max(dot(-v.xz, toward), 0.), 2.)*max(dot(normalize(slope + 1e-5), -toward), 0.)*length(slope);
-        body += vec3(.01, .12, .115)*uSunColor*sunny*(through*3.2*pow(1. - max(v.y, 0.), 4.) + .05*smoothstep(.4, 1.8, vWorld.y))*(1. - smoothstep(250., 1400., far));   // 逆光平着看，浪尖透出青绿
+        float thin = .1 + 1.05*smoothstep(.1, 1.3, vWorld.y/max(SIZE, .3)), face = clamp(dot(slope, toward) + .1, 0., .7), through = pow(max(dot(-v.xz, toward), 0.), 3.)*face*(.15 + 2.5*face)*thin;
+        body += vec3(.008, .125, .1)*uSunColor*sunny*(through*.6*pow(1. - max(v.y, 0.), 4.) + .05*smoothstep(.4, 1.8, vWorld.y))*(1. - smoothstep(250., 1400., far));   // 逆着光平看，朝着镜头的浪面透出青绿，越近浪尖越薄越亮
         body = mix(body, vec3(.04, .19, .215)*(sunFlat*.55 + dome*.6), clamp(milk*.72, 0., .8));
         vec3 color = mix(body, sky, clamp(fresnel, 0., 1.));
 
         // ---------- 太阳的碎光：要把太阳照进眼睛，波面得斜多少？斜成那样的波面占多少？----------
         vec3 h = normalize(v + uSun);
         vec2 need = vec2(-h.x, -h.z)/h.y - slope;
-        float spread = lost + .0018, share = exp(-dot(need, need)/(2.*spread))/(6.2832*spread);
+        float spread = lost + .0024, share = exp(-dot(need, need)/(2.*spread))/(6.2832*spread);
         float glitter = share*(.02 + .98*pow(1. - max(dot(v, h), 0.), 5.))/(4.*max(nv, .12)*pow(h.y, 4.));
         float spark = texture2D(uNoise, p/2.3 + uTime*vec2(.21, .13)).b*texture2D(uNoise, p.yx/3.1 - uTime*vec2(.17, .23)).b;
         float glint = texture2D(uNoise, p/23. + uTime*vec2(.05, .03)).b*texture2D(uNoise, p.yx/37. - uTime*vec2(.03, .05)).b;
         float above = smoothstep(.7, 1.6, foot);                                    // 从高处看颗粒细、反差小，只剩一层毛茸茸的亮
         if (above > 0.) glint = mix(glint, glintAt(p, foot), above);
-        float grainy = mix(1., smoothstep(.3, .62, spark)*4.2, (1. - smoothstep(.3, 5., foot))*.85);
+        float grainy = mix(1., smoothstep(.3, .62, spark)*4.2, (1. - smoothstep(.3, 5., foot))*.3);
         grainy *= mix(1., mix(.22 + 5.5*smoothstep(.26, .56, glint), .16 + .3*smoothstep(.12, .42, glint), above), smoothstep(.5, 3., foot)*(1. - smoothstep(9., 30., foot)));
         float shine = glitter*3.*grainy*(.16 + 1.35*smoothstep(.36, .68, gust2.g*.36 + gust.g*.3 + gust3.r*.34));
-        color += uSunColor*vec3(1., .985, .95)*shine/(1. + shine*.6)*sunny*sunny*mix(1., shaded, .9)*smoothstep(-.01, .03, uSun.y);
+        color += uSunColor*vec3(1., .985, .95)*shine/(1. + shine*mix(.13, .6, smoothstep(.3, 1.5, foot)))*sunny*sunny*mix(1., shaded, .9)*smoothstep(-.01, .03, uSun.y);
 
         // ---------- 白沫：风大了浪尖自己会翻白 ----------
         float windy = clamp((SIZE*2.2 - .5)/3.2, 0., 1.);
@@ -392,6 +471,7 @@ ${under ? `        if (!gl_FrontFacing) {                                       
   if (bows.length) mesh.add(...bows.flatMap(one => one.meshes));
   const pixels = new three.Vector2();
   mesh.onBeforeRender = (renderer, _scene, camera) => {
+    chop.bake(renderer, uniforms.uTime.value);
     const height = renderer.getRenderTarget()?.height ?? renderer.getDrawingBufferSize(pixels).y;
     uniforms.uPix.value = 2 / (camera as THREE.PerspectiveCamera).projectionMatrix.elements[5]! / height;
   };
@@ -433,7 +513,7 @@ ${under ? `        if (!gl_FrontFacing) {                                       
         uniforms.uLampColor.value[i]!.set(...(lamp?.color ?? [0, 0, 0] as V3));
       }
     },
-    dispose() { geometry.dispose(); material.dispose(); waves.dispose(); trails.dispose(); layers?.uniforms.uPuff.value.dispose(); for (const one of bows) one.dispose(); },
+    dispose() { geometry.dispose(); material.dispose(); chop.dispose(); trails.dispose(); layers?.uniforms.uPuff.value.dispose(); for (const one of bows) one.dispose(); },
   };
 }
 
