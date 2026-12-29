@@ -65,7 +65,7 @@ export function createPage(three: typeof THREE, {behind = false} = {}) {
       camera.position.set(...pose.eye);
       camera.up.set(...pose.up);
       camera.lookAt(...pose.look);
-      const away = 1;
+      const away = Math.max(1, (pose.near ?? 0) * 2);   // 航拍的近裁面常在一米开外，版面得摆在它后面，不然整页被裁掉
       const scale = (2 * away * Math.tan((pose.fov * Math.PI) / 360)) / HEIGHT;
       group.quaternion.copy(camera.quaternion);
       group.scale.setScalar(scale);
