@@ -84,7 +84,7 @@ const LAMPS: Record<Place, Lamp[]> = {
   snow: [spill(PORTAL, [1, 0.5, 0.2], 0.6)],
   sand: [],
 };
-const base: Grade = {...studio, bloomFrom: 1.4, bloom: 0.28, contrast: 1.1, vignette: 0.26, grain: 0.012, shutter: 0.36};
+const base: Grade = {...studio, bloomFrom: 1.4, bloom: 0.28, contrast: 1.1, vignette: 0.13, grain: 0.012, shutter: 0.36};
 const air = {haze: 0.0022, veil: 0.9, disc: 1, stars: 0};
 
 /** 大块落地，镜头跟着地面一震：按尺寸涨，小块几乎没有 */

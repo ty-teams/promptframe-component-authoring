@@ -80,7 +80,7 @@ export const world: World<Show> = {
     },
   },
   air,
-  look: cinema<Show>({grade: {...studio, bloomFrom: 1.2, bloom: 0.22, contrast: 1.06, vignette: 0.22}, air}),
+  look: cinema<Show>({grade: {...studio, bloomFrom: 1.2, bloom: 0.22, contrast: 1.06, vignette: 0.11}, air}),
   createPath: timeline => ({
     timeline, lightAt: () => night, lampsAt: () => LAMPS, subjectAt: () => SCREEN,
     cameraAt: t => {

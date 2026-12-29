@@ -86,7 +86,7 @@ export const world: World<Waiting> = {
     },
   },
   air,
-  look: cinema<Waiting>({grade: {...studio, contrast: 1.1, vignette: 0.26, bloom: 0.12, saturation: 1.04}, air, extras: () => ({focus: (path, t) => {
+  look: cinema<Waiting>({grade: {...studio, contrast: 1.1, vignette: 0.13, bloom: 0.12, saturation: 1.04}, air, extras: () => ({focus: (path, t) => {
     const {eye} = path.cameraAt(t);
     const [a, b] = [path.boy.head(t), path.mum.head(t)].map(p => Math.hypot(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2])) as [number, number];
     return {distance: mix(a, (a + b) / 2, ease(path.timeline.when('hear', 0.4), path.timeline.when('rise', 0.2), t)), blur: 0.1};

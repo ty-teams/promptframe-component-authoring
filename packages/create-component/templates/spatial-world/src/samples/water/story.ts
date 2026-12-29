@@ -129,4 +129,4 @@ export const light: LightKey[] = [
 /** 主光从正前方往右偏多少度 */
 export const SUN_AZIMUTH = 13;
 export const air: AirSettings = {haze: 0.0042, veil: 1, disc: 1, stars: 0};
-export const grade: Grade = {exposure: 1.12, bloom: 0.16, vignette: 0.26, grain: 0.012, saturation: 1.06, shutter: 0.3, contact: 0, rays: 0.42};
+export const grade: Grade = {exposure: 1.12, bloom: 0.16, vignette: 0.13, grain: 0.012, saturation: 1.06, shutter: 0.3, contact: 0, rays: 0.42};

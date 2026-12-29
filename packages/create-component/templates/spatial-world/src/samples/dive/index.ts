@@ -73,7 +73,7 @@ export const world: World<Dive> = {
   },
   air: {haze: 1 / 3200, veil: 0.8, disc: 0, stars: 0}, createPath,
   look: cinema<Dive>({
-    grade: {...studio, bloomFrom: 1.5, bloom: 0.28, contrast: 1.12, vignette: 0.26, saturation: 1.02, shutter: 0.42, contact: 0.5}, air: {haze: 1 / 3200, veil: 0.8, disc: 0, stars: 0},
+    grade: {...studio, bloomFrom: 1.5, bloom: 0.28, contrast: 1.12, vignette: 0.13, saturation: 1.02, shutter: 0.42, contact: 0.5}, air: {haze: 1 / 3200, veil: 0.8, disc: 0, stars: 0},
     extras: stage => ({
       volume: createBillow<Dive>(stage, (path, t) => path.weather(t)),
       follow: (path, t) => ({at: path.flight.pose(t).at, radius: 6.2}),

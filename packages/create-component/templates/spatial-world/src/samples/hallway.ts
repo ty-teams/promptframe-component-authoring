@@ -80,7 +80,7 @@ export const world: World<Hallway> = {
   air,
   look: cinema<Hallway>({
     // 撞上那几帧快门收小，不然糊成一团
-    grade: (t, path) => ({...studio, exposure: 1.2, contrast: 1.12, vignette: 0.24, bloom: 0.22, bloomFrom: 1.4, saturation: 1.05, shutter: Math.abs(t - path.bump - 0.08) < 0.2 ? 0.12 : 0.4}),
+    grade: (t, path) => ({...studio, exposure: 1.2, contrast: 1.12, vignette: 0.12, bloom: 0.22, bloomFrom: 1.4, saturation: 1.05, shutter: Math.abs(t - path.bump - 0.08) < 0.2 ? 0.12 : 0.4}),
     air,
     extras: () => ({focus: (path, t) => {
       const [a, b] = [path.cameraAt(t).eye, path.ball(t)];

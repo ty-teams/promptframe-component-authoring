@@ -93,7 +93,7 @@ export const world: World<Summit> = {
   },
   air, createPath,
   look: cinema<Summit>({
-    grade: (t, path) => ({...studio, exposure: 0.92, contrast: 1.1, vignette: 0.26, bloomFrom: 1.6, bloom: 0.26 + 0.2 * (t > path.blow ? Math.exp(-(t - path.blow) * 3) : 0), saturation: 1.06, shutter: 0.35}),
+    grade: (t, path) => ({...studio, exposure: 0.92, contrast: 1.1, vignette: 0.13, bloomFrom: 1.6, bloom: 0.26 + 0.2 * (t > path.blow ? Math.exp(-(t - path.blow) * 3) : 0), saturation: 1.06, shutter: 0.35}),
     air,
     extras: stage => ({volume: createBillow<Summit>(stage, (path, t) => path.weather(t), {plumes: 2, bursts: 1})}),
   }),

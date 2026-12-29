@@ -44,7 +44,7 @@ const siege: Scene = {
     lightAt: () => ({sun: sunAt(24, 13), sunColor: [9, 6.4, 3.7], zenith: [0.05, 0.066, 0.1], horizon: [0.2, 0.175, 0.15], glow: [0.9, 0.55, 0.25], fog: 0, bounce: [0.13, 0.1, 0.07]}),
   }),
   air: {haze: 1 / 420, thick: 60, veil: 0.7, disc: 0, stars: 0},
-  grade: {...studio, contrast: 1.16, bloomFrom: 1.2, bloom: 0.34, vignette: 0.32, contact: 0.8, saturation: 0.98, exposure: 1.62, rays: 0.7},
+  grade: {...studio, contrast: 1.16, bloomFrom: 1.2, bloom: 0.34, vignette: 0.16, contact: 0.8, saturation: 0.98, exposure: 1.62, rays: 0.7},
   build(stage) {
     const sky = createSky(stage.three, stage.noise, stage.air), gate = createGate(stage), shadow = createShadow(stage, gate.solids, {center: [0, 3, 1], reach: 13, size: 3072, soft: 0.012});
     shadow.cover(...gate.solids);
@@ -93,7 +93,7 @@ const posted: Scene = {
     return {cameraAt: t => ({...rig(t), up: [0, 1, 0]}), lightAt: () => ({sun: SUN, sunColor: [3.7, 2.75, 1.65], zenith: [0.085, 0.14, 0.25], horizon: [0.42, 0.4, 0.37], glow: [0.4, 0.28, 0.14], fog: 0, bounce: [0.2, 0.18, 0.14], gobo: {by: 'leaves', size: 0.34, much: 0.62, soft: 0.45}})};
   },
   air: {haze: 1 / 150, thick: 30, veil: 0.6, disc: 0, stars: 0},
-  grade: {...studio, contrast: 1.13, bloomFrom: 1.4, bloom: 0.22, vignette: 0.2, contact: 0.8, saturation: 1.02, exposure: 1.08},
+  grade: {...studio, contrast: 1.13, bloomFrom: 1.4, bloom: 0.22, vignette: 0.1, contact: 0.8, saturation: 1.02, exposure: 1.08},
   build(stage) {
     const sky = createSky(stage.three, stage.noise, stage.air), gate = createGate(stage), sheet = createSheet(stage, {size: [WIDE, HIGH], draw: notice, pins: [[0, 0], [WIDE, 0], [WIDE / 2, 0], [WIDE / 2, HIGH * 0.55]], sun: SUN, reach: 1.6, through: 0.3});
     const {three} = stage, wing = new three.BufferGeometry().setAttribute('position', new three.Float32BufferAttribute([0, 0, -0.07, 0.13, 0, -0.09, 0, 0, 0.06, 0.13, 0, -0.09, 0.3, 0, 0.07, 0, 0, 0.06], 3)), birds = createSolids(stage, {geometry: wing, count: SWALLOWS.length * 2, thin: true, color: [0.018, 0.02, 0.03], roughness: 0.6});

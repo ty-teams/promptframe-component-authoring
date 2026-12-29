@@ -215,7 +215,7 @@ export const downpour = (style: Style): World<Street> => {
     },
     air,
     look: cinema<Street>({
-      grade: t => ({...studio, curve: 'film', grain: 0.008, exposure: 1.02, contact: 0.8, contrast: 1.06, vignette: 0.2, bloom: 0.1, tone: 0.35, saturation: mix(1.05, 0.96, ease(FIRST, FIRST + SOAK, t))}), air,
+      grade: t => ({...studio, curve: 'film', grain: 0.008, exposure: 1.02, contact: 0.8, contrast: 1.06, vignette: 0.1, bloom: 0.1, tone: 0.35, saturation: mix(1.05, 0.96, ease(FIRST, FIRST + SOAK, t))}), air,
       extras: () => ({focus: (path, t) => { // 近景对在主角脸上，全景收小
         const {shot} = path.shots.at(t), {eye} = path.cameraAt(t), who = [undefined, 'elder', undefined, 'man', 'child', 'elder', 'elder'][shot] as Who | undefined;
         const at = who ? path.cast[who].head(t) : ([0, 0.6, 0] as V3);

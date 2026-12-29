@@ -154,7 +154,7 @@ export const world: World<Path> = {
   },
   air,
   look: cinema({
-    grade: {...studio, exposure: 1.08, bloom: 0.22, bloomFrom: 1.5, contrast: 1.1, vignette: 0.28, grain: 0.012, contact: 1, shutter: 0.4},
+    grade: {...studio, exposure: 1.08, bloom: 0.22, bloomFrom: 1.5, contrast: 1.1, vignette: 0.14, grain: 0.012, contact: 1, shutter: 0.4},
     air,
     extras: () => ({focus: (path, t) => {
       const {eye, look} = path.cameraAt(t);

@@ -74,7 +74,7 @@ export const world: World<Desk> = {
   },
   air,
   look: cinema<Desk>({
-    grade: {...studio, exposure: 1.05, bloom: 0.25, bloomFrom: 1.6, contrast: 1.08, vignette: 0.3, grain: 0.012, contact: 0.9},
+    grade: {...studio, exposure: 1.05, bloom: 0.25, bloomFrom: 1.6, contrast: 1.08, vignette: 0.09, grain: 0.012, contact: 0.9},
     air,
     extras: () => ({focus: (path, t) => path.focusAt(t)}),
   }),

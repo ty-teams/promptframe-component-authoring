@@ -94,7 +94,7 @@ export const world: World<Swim> = {
   },
   air, createPath,
   look: cinema<Swim>({
-    grade: (t, path) => { const under = path.sunk(t); return {...studio, exposure: mix(1, 1.6, under), bloomFrom: 1.5, bloom: 0.3, contrast: mix(1.1, 1.14, under), vignette: 0.24, saturation: 1.06, shutter: 0.42, contact: 0.6}; }, air,
+    grade: (t, path) => { const under = path.sunk(t); return {...studio, exposure: mix(1, 1.6, under), bloomFrom: 1.5, bloom: 0.3, contrast: mix(1.1, 1.14, under), vignette: 0.12, saturation: 1.06, shutter: 0.42, contact: 0.6}; }, air,
     extras: stage => ({
       volume: createUnderwater<Swim>(stage, {swell, clear: 34, above: createBillow<Swim>(stage, (path, t) => path.weather(t))}),
       follow: (path, t) => ({at: path.flight.pose(t).at, radius: 1.5}),

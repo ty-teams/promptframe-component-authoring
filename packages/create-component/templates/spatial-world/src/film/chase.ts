@@ -157,7 +157,7 @@ export const chase: Scene = {
     ],
     hits: [{kind: 'knock', at: ['rest', 0.07], gain: 0.75, size: 0.4}, ...seams], sprinkles: [],
   },
-  grade: {...studio, bloom: 0.09, contrast: 1.12, saturation: 1.06, vignette: 0.22, highlights: [1.03, 1, 0.94], shadows: [0.94, 0.99, 1.08]}, air: {haze: 0.0022, veil: 0, disc: 0, stars: 0},
+  grade: {...studio, bloom: 0.09, contrast: 1.12, saturation: 1.06, vignette: 0.11, highlights: [1.03, 1, 0.94], shadows: [0.94, 0.99, 1.08]}, air: {haze: 0.0022, veil: 0, disc: 0, stars: 0},
   createPath: (timeline: Timeline) => ({cameraAt: follow(timeline, createRig(timeline, camera), marbleAt), lightAt: () => light, subjectAt: marbleAt}),
   focus: (path, t) => { const {eye} = path.cameraAt(t), at = marbleAt(t); const distance = Math.hypot(eye[0] - at[0], eye[1] - at[1], eye[2] - at[2]); return {distance, blur: 0.45 * ease(2, 7, distance)}; },
   follow: (_, t) => ({at: marbleAt(t), radius: RADIUS * 1.05}),

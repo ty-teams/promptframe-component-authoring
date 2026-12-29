@@ -99,7 +99,7 @@ const WOOD = 'vec4 g = noiseOn(vLocal*vSize/vUnit*vec3(.35, 3., 3.) + vPick.xyz,
 
 type PullPath = Path & {rig: ReturnType<typeof createLogRig>; /** 出大气层多少，0 到 1 */ spaceAt(t: number): number};
 const evening = {...studio, exposure: 1.05, bloom: 0.45, bloomFrom: 1.1, contrast: 1.12, shadows: [0.92, 0.98, 1.12] as V3, highlights: [1.04, 1, 0.95] as V3, tone: 0};
-const space = {...evening, exposure: 1.15, contrast: 1.2, vignette: 0.1};
+const space = {...evening, exposure: 1.15, contrast: 1.2, vignette: 0.05};
 
 export const world: World<PullPath> = {
   story: {

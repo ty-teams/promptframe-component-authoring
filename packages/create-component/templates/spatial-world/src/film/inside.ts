@@ -82,7 +82,7 @@ export const inside: Scene = {
     hits: ([[0.1, 587, 0.16], [0.72, 868, 0.1], [0.93, 748, 0.07], [1.68, 1196, 0.06], [2.24, 571, 0.11]] as const).map(([at, note, gain]) => ({kind: 'glass', at: ['glide', at], note, gain})),   // 气泡擦过去，叮的一点。隔得有长有短，音高每次都偏一点，听着才不像排好的
     pads: [{from: ['glide', 0], to: ['gap', 1], notes: [146.8, 220], gain: 0.18}],
   },
-  grade: {...studio, bloom: 0.35, bloomFrom: 1.2, contrast: 1.2, saturation: 1.12, vignette: 0.3}, air: {haze: 0.005, veil: 0, disc: 0, stars: 0},
+  grade: {...studio, bloom: 0.35, bloomFrom: 1.2, contrast: 1.2, saturation: 1.12, vignette: 0.15}, air: {haze: 0.005, veil: 0, disc: 0, stars: 0},
   createPath: timeline => ({cameraAt: createRig(timeline, camera) as never, lightAt: () => light, subjectAt: () => HANGING.at}),
   build,
 };

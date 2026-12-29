@@ -76,7 +76,7 @@ export const thaw = (frame: 'landscape' | 'portrait'): World<Path> => ({
     };
   },
   look: cinema({
-    grade: {...studio, exposure: 1, bloom: 0.35, contrast: 1.1, saturation: 1.05, vignette: 0.25, rays: 0.35, grain: 0.02},
+    grade: {...studio, exposure: 1, bloom: 0.35, contrast: 1.1, saturation: 1.05, vignette: 0.13, rays: 0.35, grain: 0.02},
     extras: () => ({focus: (_, t) => ({distance: mix(1.02, 7, ease(3, 6, t)), blur: mix(0.3, 0.04, ease(3, 5.6, t))})}),
   }),
 });

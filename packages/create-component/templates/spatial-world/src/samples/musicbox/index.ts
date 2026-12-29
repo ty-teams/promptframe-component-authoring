@@ -16,7 +16,7 @@ export const world: World<BoxPath> = {
   air,
   createPath,
   look: cinema<BoxPath>({
-    grade: {...studio, exposure: 1.1, bloom: 0.35, bloomFrom: 1.4, vignette: 0.3, contact: 0.9, tone: 0.5, contrast: 1.08, shutter: 0.45},
+    grade: {...studio, exposure: 1.1, bloom: 0.35, bloomFrom: 1.4, vignette: 0.15, contact: 0.9, tone: 0.5, contrast: 1.08, shutter: 0.45},
     air,
     extras: () => ({focus: (path, t) => path.focusAt(t)}),
   }),

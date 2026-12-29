@@ -109,7 +109,7 @@ export const world: World<Day> = {
   },
   air, createPath,
   look: cinema<Day>({
-    grade: {...studio, shutter: 0.3, bloomFrom: 1.35, bloom: 0.26, contrast: 1.08, vignette: 0.28, saturation: 1.05}, air,
+    grade: {...studio, shutter: 0.3, bloomFrom: 1.35, bloom: 0.26, contrast: 1.08, vignette: 0.14, saturation: 1.05}, air,
     extras: () => ({focus: (path, t) => {
       const {eye} = path.cameraAt(t), to = (k: number) => Math.hypot(...add(eye, scale(ROUND[k]!.at, -1))) - ROUND[k]!.size * 0.6;
       const at = curve(HOLDS.flat(), [0, 0, 1, 1, 2, 2, 3, 3])(t), k = Math.min(2, Math.floor(at)), far = (n: number) => Math.min(to(n), 40);

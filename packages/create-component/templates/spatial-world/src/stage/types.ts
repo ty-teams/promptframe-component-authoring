@@ -61,6 +61,7 @@ export type Lamp = {at: V3; /** 不写就是四面都照 */ aim?: V3; color: V3;
 export interface Grade {
   exposure: number;
   bloom: number;
+  /** 四角比正中暗几成，照看得见的亮度算：0.16 是暗一成六。棚拍 0.08 就够，白天 0.16，夜里、海上 0.34 */
   vignette: number;
   grain: number;
   saturation: number;

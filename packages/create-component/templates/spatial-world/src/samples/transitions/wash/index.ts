@@ -42,7 +42,7 @@ const night: Scene = {
     lightAt: () => ({sun: sunAt(17, -24), sunColor: [0.42, 0.56, 0.72], zenith: [0.01, 0.016, 0.027], horizon: [0.04, 0.055, 0.072], glow: [0.05, 0.07, 0.09], fog: 0, bounce: [0.03, 0.04, 0.05]}),
   }),
   air: {haze: 1 / 420, thick: 40, veil: 1, disc: 0, stars: 0},
-  grade: {...studio, exposure: 1.5, contrast: 1.12, bloomFrom: 1.1, bloom: 0.42, vignette: 0.34, saturation: 0.96, contact: 0.7},
+  grade: {...studio, exposure: 1.5, contrast: 1.12, bloomFrom: 1.1, bloom: 0.42, vignette: 0.17, saturation: 0.96, contact: 0.7},
   build(stage) {
     const sky = createSky(stage.three, stage.noise, stage.air), sea = createSea(stage, {swell: storm, deep: [0.003, 0.016, 0.022]}), tower = createLighthouse(stage);
     return {
@@ -68,7 +68,7 @@ const morning: Scene = {
     lightAt: t => hourLight(mix(6.5, 6.62, clamp01((t - timeline.when('morning')) / MORNING)), 62),
   }),
   air: {haze: 1 / 2600, thick: 60, veil: 0.9, disc: 1, stars: 0},
-  grade: {...studio, exposure: 1.02, contrast: 1.1, bloomFrom: 1.5, bloom: 0.26, vignette: 0.2, saturation: 1.02, contact: 0.8},
+  grade: {...studio, exposure: 1.02, contrast: 1.1, bloomFrom: 1.5, bloom: 0.26, vignette: 0.1, saturation: 1.02, contact: 0.8},
   build(stage) {
     const sky = createSky(stage.three, stage.noise, stage.air), sea = createSea(stage, {swell: calm, deep: [0.004, 0.028, 0.04]}), tower = createLighthouse(stage), gulls = createGulls(stage, 7, {around: [2, 0, -6], high: [15, 30], wide: [9, 22]});
     const shadow = createShadow(stage, tower.solids, {center: [0, 14, 0], reach: 34, size: 2048, soft: 0.015});

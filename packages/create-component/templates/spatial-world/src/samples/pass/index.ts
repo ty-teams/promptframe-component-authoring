@@ -59,8 +59,8 @@ function createPath(timeline: Timeline): Pass {
   };
 }
 
-const night = {...studio, exposure: 1.1, bloom: 0.42, bloomFrom: 0.65, contrast: 1.06, saturation: 1.06, vignette: 0.32, contact: 0.3, tone: 0.35, grain: 0.02};
-const day = {...night, exposure: 0.9, bloom: 0.34, bloomFrom: 1.2, contrast: 1.26, saturation: 1.14, vignette: 0.22, contact: 0, rays: 0.3, shadows: [0.93, 0.98, 1.1] as V3, highlights: [1.03, 1, 0.965] as V3};
+const night = {...studio, exposure: 1.1, bloom: 0.42, bloomFrom: 0.65, contrast: 1.06, saturation: 1.06, vignette: 0.16, contact: 0.3, tone: 0.35, grain: 0.02};
+const day = {...night, exposure: 0.9, bloom: 0.34, bloomFrom: 1.2, contrast: 1.26, saturation: 1.14, vignette: 0.11, contact: 0, rays: 0.3, shadows: [0.93, 0.98, 1.1] as V3, highlights: [1.03, 1, 0.965] as V3};
 
 export const world: World<Pass> = {
   story: {

@@ -77,7 +77,7 @@ export const world: World<Handover> = {
     },
   },
   air,
-  look: cinema({grade: {...studio, contrast: 1.08, vignette: 0.24}, air, extras: () => ({focus: (path, t) => {
+  look: cinema({grade: {...studio, contrast: 1.08, vignette: 0.12}, air, extras: () => ({focus: (path, t) => {
     const {eye} = path.cameraAt(t);
     const at = path.subjectAt!(t);
     return {distance: Math.hypot(eye[0] - at[0], eye[1] - at[1], eye[2] - at[2]) - 0.15, blur: 0.4};

@@ -114,7 +114,7 @@ export const world: World<FlowPath> = {
     },
   },
   air,
-  look: cinema<FlowPath>({grade: {...studio, bloomFrom: 1.3, bloom: 0.4, contrast: 1.1, vignette: 0.28, contact: 0.7}, air, extras: () => ({focus: (path, t) => ({distance: path.focusAt(t), blur: 0.3})})}),
+  look: cinema<FlowPath>({grade: {...studio, bloomFrom: 1.3, bloom: 0.4, contrast: 1.1, vignette: 0.14, contact: 0.7}, air, extras: () => ({focus: (path, t) => ({distance: path.focusAt(t), blur: 0.3})})}),
   createPath,
 
   build(stage) {

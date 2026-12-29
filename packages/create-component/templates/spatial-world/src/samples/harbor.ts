@@ -116,7 +116,7 @@ export const world: World<Harbor> = {
   },
   air, createPath,
   look: cinema<Harbor>({
-    grade: {...studio, exposure: 1.05, contrast: 1.08, vignette: 0.26, bloomFrom: 1.5, bloom: 0.3, saturation: 1.04, shutter: 0.35, contact: 0.5},
+    grade: {...studio, exposure: 1.05, contrast: 1.08, vignette: 0.13, bloomFrom: 1.5, bloom: 0.3, saturation: 1.04, shutter: 0.35, contact: 0.5},
     air,
     extras: stage => ({volume: createBillow<Harbor>(stage, (path, t) => path.weather(t))}),
   }),

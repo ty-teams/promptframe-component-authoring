@@ -52,7 +52,7 @@ export const room: Scene = {
     hits: [{kind: 'thud', at: ['stay', 0], gain: 0.6}],
     pads: [{from: ['in', 0], to: ['stay', 1], notes: [110, 165], gain: 0.5}],
   },
-  grade: {...studio, bloom: 0.07}, air: {haze: 0.03, veil: 0, disc: 0, stars: 0},  // 调色；远处变灰、薄云、日轮、星星
+  grade: studio, air: {haze: 0.03, veil: 0, disc: 0, stars: 0},  // 调色见下；远处变灰、薄云、日轮、星星
   createPath: timeline => ({
     lightAt: () => light, subjectAt: () => HERO,
     cameraAt: follow(timeline, createRig(timeline, camera), () => HERO),
@@ -90,7 +90,7 @@ export const room: Scene = {
 };
 ```
 
-引用在 `../stage/` 下：cinema（`studio`）、floor、flow（`createFlow trace`）、maths（`ease hex mix mix3 V3`）、page、scenes（`createFilm`，类型 `Scene`）、sky、solids（`createSolids createShadow`）、text、timeline（`createRig follow sunAt createShots createDaylight hourLight`）、types（`Light CameraKey`，用 `import type`）、workshop（`createWorkshop skins`）。
+引用在 `../stage/` 下：cinema（`studio grades mixGrade`）、floor、flow（`createFlow trace`）、maths（`ease hex mix mix3 V3`）、page、scenes（`createFilm`，类型 `Scene`）、sky、solids（`createSolids createShadow`）、text、timeline（`createRig follow sunAt createShots createDaylight hourLight`）、types（`Light CameraKey`，用 `import type`）、workshop（`createWorkshop skins`）。
 
 换别的做法：
 
@@ -109,10 +109,10 @@ export const room: Scene = {
 - **成片的灯、大山、天亮**：`../stage/lights.ts` 的 `createLights`；`../stage/mountains.ts` 的 `createMountains`，`dawn(几度)` 让明暗线从山尖爬到谷底。照 `samples/pass` 改。
 - **一个接一个**（骨牌、一年年翻的产量）：`../stage/chain.ts` 里 `createChain` 排好每一下在第几秒，`chainSound` 照它配声音，越大越沉，`createChase` 跟着越来越大的那个拍。样子看 `samples/transitions/relay.ts`。
 - **平面版面**：幕表里写 `look: plain()`（文件 plain），颜色原样显示。底色：`const back = createPage(three, {behind: true})`，`back.block(颜色, 0, 0, 1280, 720)`，也要 `follow`。
-- **成像**：`grade` 还能改 `exposure: 1, vignette: .16, rays: 0, tone: .3`，后几项越大越浓。白东西成了死白就把 `exposure` 降到 .5。
+- **调色**照光挑：`studio` 棚拍、`grades.day` 晒着的东西、`open` 开阔天地、`sea` 阴天海雾、`night` 灯火、`room` 屋里。改一项 `{...grades.day, exposure: .8}`，光会变写 `t => mixGrade(grades.night, grades.day, ease(4, 6, t))`。不好看先改光，别急着加 `contrast`。
 - **树影、窗影**：光里加 `gobo: {by: 'leaves', size: .3}` 或 `{by: 'window', size: 1}`，画外不用真有。
-- **调色跟着剧情变**：`grade: (t, path) => mixGrade(night, day, ease(4, 6, t))`。`bloomFrom: 1.3` 只让亮处发光（这时 `bloom` 用 .3 到 .7），`contrast: 1.15` 拉开反差，`shadows`、`highlights` 各乘一个颜色。
-- **机身倾斜**：机位表加 `roll: 5`，往右压 5 度。
+- **晴天**：光加 `shade: [.34, .48, .8]` 是影子的冷光，`air` 加 `clouds: .6` 有云。
+- **机身倾斜**：机位加 `roll: 5` 往右压 5 度。
 - **跨很多倍的镜头**：从桌面拉到星球，用 `zoom.ts` 的 `createLogRig(timeline, camera)`，动手前看 `samples/zoom/README.md`。
 - **倒影**只有地面和水面有，`wet` 越大越清楚。要桌面有，拿地面当桌面，`discard` 裁边。
 - **水面**：湖、河、要看清倒影的水，用 `createWater` 代替 floor，照 `samples/water` 写。开阔的海用 `createSea`，从浪尖到高空是同一片，船坐在浪上，身后自己拖航迹，加 `spray: true` 船头翻白浪、甩水花；云接 `createBillow` 的 `layer`，光只写几点钟 `hourLight(17.5, 60)`。写法在 `../stage/sea.ts` 开头，照 `samples/harbor.ts` 改。

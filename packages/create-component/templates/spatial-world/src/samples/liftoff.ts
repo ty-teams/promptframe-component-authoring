@@ -143,7 +143,7 @@ export const world: World<Liftoff> = {
     },
   },
   air,
-  look: cinema({grade: {...studio, contrast: 1.12, bloomFrom: 1.3, bloom: 0.24, vignette: 0.24, saturation: 1.04, exposure: 1.1}, air}),
+  look: cinema({grade: {...studio, contrast: 1.12, bloomFrom: 1.3, bloom: 0.24, vignette: 0.12, saturation: 1.04, exposure: 1.1}, air}),
   createPath(timeline) {
     const up = curve([LETGO[1] - 0.1, LETGO[1] + 0.8, LETGO[1] + 1.8, LETGO[1] + 3, LETGO[1] + 4], [0, 0.3, 1.05, 2, 2.75]), rig = createRig(timeline, [
       {beat: 'read', at: 0, eye: [0.14, 0.3, 1.35], look: [0.02, 0.3, 0], fov: 38},

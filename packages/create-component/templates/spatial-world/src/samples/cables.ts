@@ -84,7 +84,7 @@ export const world: World<Wire> = {
     },
   },
   air, createPath,
-  look: cinema<Wire>({grade: {...studio, exposure: 1.15, bloomFrom: 1, bloom: 0.55, contrast: 1.06, vignette: 0.2, saturation: 1.05, shutter: 0.36, contact: 0, grain: 0.02}, air}),
+  look: cinema<Wire>({grade: {...studio, exposure: 1.15, bloomFrom: 1, bloom: 0.55, contrast: 1.06, vignette: 0.1, saturation: 1.05, shutter: 0.36, contact: 0, grain: 0.02}, air}),
   build(stage) {
     const {three, words} = stage, sky = createSky(three, stage.noise, stage.air);
     const OFFICES = spreading(globeSpots(stage, 1500), LANDINGS, {from: 8.2, to: 12.4, size: 3.4, color: [2.4, 1.3, 0.5]});

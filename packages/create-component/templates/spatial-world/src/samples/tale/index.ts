@@ -22,7 +22,7 @@ const flat: Grade = {
   exposure: 1,
   bloom: 0,
   bloomFrom: 1.4,
-  vignette: 0.1,
+  vignette: 0.05,
   contact: 0,
   shutter: 0.5,
   contrast: 1,
@@ -39,14 +39,14 @@ const scroll: Grade = {
   bloom: 0.22,
   bloomFrom: 1.5,
   contact: 0.75,
-  vignette: 0.24,
+  vignette: 0.12,
   contrast: 1.12,
   saturation: 1.14,
   rays: 0.25,
   shadows: [0.93, 0.99, 1.07],
   highlights: [1.03, 1, 0.94],
 };
-const candle: Grade = {...scroll, exposure: 1.12, bloom: 0.5, bloomFrom: 1.1, contrast: 1.16, vignette: 0.34, shadows: [0.92, 0.97, 1.12], highlights: [1.05, 1, 0.92]};
+const candle: Grade = {...scroll, exposure: 1.12, bloom: 0.5, bloomFrom: 1.1, contrast: 1.16, vignette: 0.17, shadows: [0.92, 0.97, 1.12], highlights: [1.05, 1, 0.92]};
 
 const cosmos: Grade = {
   ...scroll,
@@ -54,7 +54,7 @@ const cosmos: Grade = {
   bloom: 0.6,
   bloomFrom: 1.0,
   contrast: 1.12,
-  vignette: 0.32,
+  vignette: 0.16,
   saturation: 1.1,
   contact: 0.7,
   rays: 0,
@@ -67,7 +67,7 @@ const neon: Grade = {
   bloom: 0.62,
   bloomFrom: 0.95,
   contrast: 1.14,
-  vignette: 0.32,
+  vignette: 0.16,
   saturation: 1.08,
   contact: 0.7,
   rays: 0,

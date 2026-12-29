@@ -102,7 +102,7 @@ export const world: World<Tower> = {
   },
   air, createPath,
   look: cinema<Tower>({
-    grade: {...studio, exposure: 0.92, contrast: 1.1, bloomFrom: 1.5, bloom: 0.26, vignette: 0.2, saturation: 1.06, shutter: 0.42, contact: 0.4}, air,
+    grade: {...studio, exposure: 0.92, contrast: 1.1, bloomFrom: 1.5, bloom: 0.26, vignette: 0.1, saturation: 1.06, shutter: 0.42, contact: 0.4}, air,
     extras: stage => ({volume: createBillow<Tower>(stage, (path, t) => path.weather(t))}),
   }),
   build(stage) {

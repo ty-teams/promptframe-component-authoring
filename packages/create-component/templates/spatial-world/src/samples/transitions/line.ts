@@ -157,7 +157,7 @@ export const world: World<Line> = {
   },
   air, createPath,
   look: cinema<Line>({
-    grade: {...studio, bloomFrom: 1.3, bloom: 0.26, contrast: 1.1, vignette: 0.26, grain: 0.012, saturation: 1.06}, air,
+    grade: {...studio, bloomFrom: 1.3, bloom: 0.26, contrast: 1.1, vignette: 0.13, grain: 0.012, saturation: 1.06}, air,
     extras: () => ({focus: (path, t) => ({distance: Math.min(path.focusAt(t), 60), blur: 0.22 * path.thickAt(t)})}),
   }),
   build(stage) {

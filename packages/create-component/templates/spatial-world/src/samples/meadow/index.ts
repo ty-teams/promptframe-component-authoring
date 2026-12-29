@@ -97,7 +97,7 @@ export const meadow = (frame: 'landscape' | 'portrait'): World<Path> => ({
     };
   },
   look: cinema({
-    grade: {...studio, exposure: 1.1, bloom: 0.4, bloomFrom: 0.7, contrast: 1.06, saturation: 1.05, highlights: [1.04, 1, 0.94], vignette: 0.34, contact: 0.35, tone: 0.35, grain: 0.02},
+    grade: {...studio, exposure: 1.1, bloom: 0.4, bloomFrom: 0.7, contrast: 1.06, saturation: 1.05, highlights: [1.04, 1, 0.94], vignette: 0.25, contact: 0.35, tone: 0.35, grain: 0.02},
     extras: () => ({volume: lampHaze(0.0055), focus: () => ({distance: 2.25, blur: 0.06})}),
   }),
 });

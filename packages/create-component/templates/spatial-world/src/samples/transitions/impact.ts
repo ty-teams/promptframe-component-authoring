@@ -37,7 +37,7 @@ const SUN = sunAt(5, -3);
 const night: Light = {sun: sunAt(16, 158), sunColor: [0.2, 0.3, 0.55], zenith: [0.012, 0.02, 0.05], horizon: [0.085, 0.09, 0.145], glow: [0, 0, 0], fog: 0.03};
 const dawn: Light = {sun: SUN, sunColor: [5.4, 2.5, 0.85], zenith: [0.045, 0.1, 0.25], horizon: [0.56, 0.29, 0.17], glow: [1.5, 0.6, 0.17], fog: 0};
 const air: AirSettings = {haze: 0.0028, veil: 0.7, disc: 1, stars: 0.5};
-const base: Grade = {...studio, bloomFrom: 1.4, bloom: 0.3, contrast: 1.1, vignette: 0.28, grain: 0.012};
+const base: Grade = {...studio, bloomFrom: 1.4, bloom: 0.3, contrast: 1.1, vignette: 0.14, grain: 0.012};
 
 type Bell = Path & {road: Road; hit: number; /** 钟声荡出去多远，米 */ ringAt(t: number): number; /** 撞木离钟还有多远 */ backAt(t: number): number};
 const createPath = (timeline: Path['timeline']): Bell => {

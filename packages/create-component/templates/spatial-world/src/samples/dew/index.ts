@@ -20,7 +20,7 @@ export const world: World<DewPath> = {
   air,
   createPath,
   look: cinema<DewPath>({
-    grade: {...studio, exposure: 1.18, bloom: 0.15, vignette: 0.3, grain: 0.012, shutter: 0.45, contact: 0.75, rays: 0.35, tone: 0.8},
+    grade: {...studio, exposure: 1.18, bloom: 0.15, vignette: 0.2, grain: 0.012, shutter: 0.45, contact: 0.75, rays: 0.35, tone: 0.8},
     air,
     extras: stage => ({
       volume: createShafts(stage),

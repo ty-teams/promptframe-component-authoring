@@ -102,7 +102,7 @@ export const lake: Scene<Lake> = {
     layers: [{kind: 'breeze', from: ['arrive', 0, -0.4], to: ['watch', 0.42], gain: [0.6, 0.08]}, {kind: 'air', from: ['arrive', 0], to: ['watch', 1], gain: 0.25}],   // 风停下来，字出来的时候是静的
     pads: [{from: ['arrive', 0], to: ['watch', 0.6], notes: [110, 164.8, 220], gain: 0.3}],
   },
-  grade: {...studio, bloom: 0.45, bloomFrom: 0.9, contrast: 1.12, saturation: 1.02, vignette: 0.3, tone: 0}, air: {haze: 1 / 16000, veil: 0, disc: 0, stars: 0},
+  grade: {...studio, bloom: 0.45, bloomFrom: 0.9, contrast: 1.12, saturation: 1.02, vignette: 0.15, tone: 0}, air: {haze: 1 / 16000, veil: 0, disc: 0, stars: 0},
   createPath: timeline => { const rig = createRig(timeline, camera); return {cameraAt: t => ({...rig(t), up: [0, 1, 0], near: 0.3, far: 12000}), lightAt: lightAt(timeline), subjectAt: () => WHO, she: actingOf(timeline)}; },
   build,
 };

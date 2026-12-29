@@ -77,7 +77,7 @@ export const world: World<Tea> = {
   },
   air, createPath,
   look: cinema<Tea>({
-    grade: {...studio, bloomFrom: 1.4, bloom: 0.26, contrast: 1.1, vignette: 0.24, saturation: 1.06}, air,
+    grade: {...studio, bloomFrom: 1.4, bloom: 0.26, contrast: 1.1, vignette: 0.12, saturation: 1.06}, air,
     extras: stage => ({volume: createBillow<Tea>(stage, (path, t) => path.weather(t), {plumes: 2, bursts: 1}), focus: (path, t) => path.sharp(t)}),
   }),
   build(stage) {

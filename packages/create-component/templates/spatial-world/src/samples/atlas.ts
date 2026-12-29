@@ -102,7 +102,7 @@ export const world: World<Voyage> = {
   },
   air, createPath,
   look: cinema<Voyage>({
-    grade: (t, path) => { const out = path.dayAt(t); return {...studio, exposure: mix(0.95, 0.98, out), bloomFrom: 1.5, bloom: 0.25, contrast: 1.12, vignette: mix(0.34, 0.2, out), saturation: 1.04, shutter: 0.4, contact: 0.7}; },
+    grade: (t, path) => { const out = path.dayAt(t); return {...studio, exposure: mix(0.95, 0.98, out), bloomFrom: 1.5, bloom: 0.25, contrast: 1.12, vignette: mix(0.1, 0.02, out), saturation: 1.04, shutter: 0.4, contact: 0.7}; },
     air,
     extras: stage => ({
       volume: createBillow<Voyage>(stage, (path, t) => ({wind: [5, 0, 2], layer: {bottom: 760, top: 1500, cover: 0.5 * path.dayAt(t), puff: 210, patchy: 1, shift: [600, -900]}})),

@@ -103,7 +103,7 @@ export const world: World<Port> = {
   },
   air, createPath,
   look: cinema<Port>({
-    grade: (t, path) => { const under = path.under(t); return {...studio, exposure: mix(1, 1.12, under), bloomFrom: 1.5, bloom: 0.28, contrast: 1.12, vignette: 0.24, saturation: 1.04, shutter: 0.42, contact: 0.6}; }, air,
+    grade: (t, path) => { const under = path.under(t); return {...studio, exposure: mix(1, 1.12, under), bloomFrom: 1.5, bloom: 0.28, contrast: 1.12, vignette: 0.12, saturation: 1.04, shutter: 0.42, contact: 0.6}; }, air,
     extras: stage => ({volume: createUnderwater<Port>(stage, {swell, clear: 26, edge: 0.022, above: createBillow<Port>(stage, (path, t) => path.weather(t))})}),
   }),
   build(stage) {

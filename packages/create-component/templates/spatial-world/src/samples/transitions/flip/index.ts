@@ -139,7 +139,7 @@ const stranded: Scene['build'] = stage => {
 };
 
 // ------------------------------------------------------------ 三个年代
-const base: Grade = {...studio, contrast: 1.12, bloomFrom: 1.6, bloom: 0.22, vignette: 0.22, contact: 0.7, grain: 0.014};
+const base: Grade = {...studio, contrast: 1.12, bloomFrom: 1.6, bloom: 0.22, vignette: 0.11, contact: 0.7, grain: 0.014};
 const sea = scene({
   beats: [{id: 'sea', seconds: SEA, label: '海还在，渔船停在浪上'}],
   light: {...hourLight(7.9, -158), bounce: [0.1, 0.2, 0.24]}, grade: {...base, saturation: 1.05}, build: afloat(hex('#143c52'), hex('#d8d2c2'), 0, [0.004, 0.05, 0.066]),

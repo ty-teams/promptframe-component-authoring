@@ -49,7 +49,7 @@ export const world: World = {
     },
   },
   air: {haze: 1 / 5200, thick: 260, veil: 0.7, disc: 1, stars: 0},
-  look: cinema({grade: {...studio, exposure: 0.98, contrast: 1.12, bloom: 0.28, bloomFrom: 1.5, vignette: 0.24, saturation: 0.94, grain: 0.012, shutter: 0.4, contact: 0.7}}),
+  look: cinema({grade: {...studio, exposure: 0.98, contrast: 1.12, bloom: 0.28, bloomFrom: 1.5, vignette: 0.12, saturation: 0.94, grain: 0.012, shutter: 0.4, contact: 0.7}}),
   createPath(timeline) {
     // 机位都写成离船多远，跟着船一起走
     const rig = createShots(timeline, [

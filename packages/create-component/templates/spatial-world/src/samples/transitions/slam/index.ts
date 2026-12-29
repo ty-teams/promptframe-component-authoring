@@ -43,7 +43,7 @@ const chess: Scene = {
     ]),
     lightAt: t => ({sun: sunAt(24, -58), sunColor: [4.4, 3, 1.62], zenith: [0.03, 0.036, 0.055], horizon: [0.15, 0.135, 0.13], glow: [0.2, 0.12, 0.05], fog: 0, bounce: [0.2, 0.11, 0.055], gobo: {by: 'window', size: 3.4, much: 0.94, soft: 0.1, at: [0.4 + 0.02 * t, 0.9]}}),
   }),
-  grade: {...studio, contrast: 1.14, bloomFrom: 1.4, bloom: 0.26, vignette: 0.34, contact: 0.8, saturation: 1.03, exposure: 1.06},
+  grade: {...studio, contrast: 1.14, bloomFrom: 1.4, bloom: 0.26, vignette: 0.17, contact: 0.8, saturation: 1.03, exposure: 1.06},
   build(stage) {
     const {three} = stage, set = createChess(stage, {white: WHITE, black: BLACK});
     const table = createSolids(stage, {geometry: new three.BoxGeometry(60, 1, 44).translate(0, -1, -4), ...wood({scale: 0.12}), color: [0.045, 0.022, 0.012], roughness: 0.4});
@@ -80,7 +80,7 @@ const breach: Scene = {
     lightAt: t => ({sun: sunAt(15 - 0.7 * (t - QUIET), -112 + 3.2 * (t - QUIET)), sunColor: [4.1, 2.35, 1.12], zenith: [0.05, 0.075, 0.135], horizon: [0.36, 0.3, 0.27], glow: [0.4, 0.22, 0.1], fog: 0, bounce: [0.27, 0.2, 0.14]}),
   }),
   air: {haze: 1 / 260, thick: 40, veil: 0.8, disc: 0, stars: 0},
-  grade: {...studio, contrast: 1.14, bloomFrom: 1.5, bloom: 0.26, vignette: 0.26, contact: 0.8, saturation: 0.98, rays: 0.12},
+  grade: {...studio, contrast: 1.14, bloomFrom: 1.5, bloom: 0.26, vignette: 0.13, contact: 0.8, saturation: 0.98, rays: 0.12},
   /** 尘土：落地那一下从石弹底下喷出来，贴着地推开一圈，慢慢落下去；远处一股黑烟一直在冒，口子里的灰刚往上腾 */
   volume: stage => createBillow(stage, (path, t) => {
     const s = t - path.timeline.when('breach'), wind: V3 = [0.55, 0, 0.12], far = [{from: [-6, 0, -40] as V3, since: -60, width: 4, rise: 13, tint: [0.085, 0.072, 0.065] as V3, dense: 0.8}, {from: [2.4, 1, -14.5] as V3, since: path.timeline.when('breach') - 3, width: 0.9, rise: 5.5, tint: [0.3, 0.25, 0.2] as V3, dense: 0.55}];
