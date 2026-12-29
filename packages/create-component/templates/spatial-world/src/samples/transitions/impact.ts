@@ -53,7 +53,7 @@ const createPath = (timeline: Path['timeline']): Bell => {
     {by: RELIEF},
     {in: 'dawn', stops: [
       {beat: 'dawn', at: 0.4, eye: [2, 20.5, 25], look: [-1.5, 18.6, -30], fov: 42},
-      {beat: 'dawn', at: 1, eye: [3.5, 16.6, -2], look: [-9, 17.4, -60], fov: 42, hold: 4},      // 贴着云往前漂，从亭子边上过去，到最后一帧也不停
+      {beat: 'dawn', at: 1, eye: [3.5, 16.6, -2], look: [-9, 17.4, -60], fov: 42, hold: 3.4, land: 3},      // 贴着云往前漂，从亭子边上过去，到最后一帧也不停
     ]},
   ], {places: {dawn: {near: 0.3, far: 3000}}});
   return {
