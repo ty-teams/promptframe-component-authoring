@@ -126,7 +126,7 @@ export const world: World = {
 - **材质和打光**：纸、陶、木、漆、石、绒、冰、织物、砖、金属的现成材质在 `../stage/surfaces`，写法 `createSolids(stage, {geometry, ...clay()})`。旧船壳、油罐、集装箱用 `weathered`；不锈钢盘子、锅用 `brushed({along: 'round'})`；旧金属加 `old`。选哪种、影子软硬、怎么透光，看 `samples/surfaces.md`。
 - 没有 three 的灯，`MeshStandardMaterial` 会全黑；`.glb` 模型用 `createModel` 放进来就正常。颜色是线性值。
 
-声音默认要有：先铺底噪或长音，再给关键动作配短声；用户要静音才不交。layers：wind stream waves rumble hum rain air；hits：splash drop thud chime click whoosh knock slide drum paper fold crease rip pluck tine boom creak riser（fold 是纸翻过来，crease 是压出折痕，rip 是撕开，都是真纸录的；pluck、tine 是弦和八音盒钢片，用 `note` 写音高；creak 是要倒没倒的吱呀，riser 往上拔、到那一刻收住，boom 砸下来，三个连着用最有劲）。短声都能写 `size`，多高的东西在响，单位米：门 2，石碑 12，越大越沉、拖得越长，一样东西有多大，观众是听出来的；sprinkles（多一项 `perSecond`）：sparkle bubbles ticks rip（撕纸的小粒，要跟着画面一段快一段慢地撕才用它，平时用上面那个完整的一声）。`spaces` 写从哪一刻起人在哪里：贴耳、小屋、长筒、旷野还是大屋子，回声跟着变；单个短声响在别处，另写 `space`，各种什么脾气见 `types.ts`。脚步、关门、动物这类一听就知道真假的，现成录音多半更像，另外放进作品的声音里。
+声音默认要有：先铺底噪或长音，再给关键动作配短声；用户要静音才不交。layers：wind stream waves rumble hum rain air；hits：splash drop thud chime click whoosh knock slide drum paper fold crease rip tile book door stone slump boom creak riser pluck tine（fold 是纸翻过来，crease 是压出折痕，rip 是撕开；tile book door stone 是骨牌、书、木门、石头各自撞上的一下，slump 是很重的东西陷进沙土，后面沙石落一阵；creak 是要倒没倒的吱呀。这些都是真录音，每一下都不一样。riser 往上拔、到那一刻收住，紧接着 slump 或 boom 砸下来，和前面的 creak 三个连着用最有劲；pluck、tine 是弦和八音盒钢片，用 `note` 写音高）。短声都能写 `size`，多高的东西在响，单位米：门 2，石碑 12，越大越沉、拖得越长，一样东西有多大，观众是听出来的；sprinkles（多一项 `perSecond`）：sparkle bubbles ticks rip（撕纸的小粒，要跟着画面一段快一段慢地撕才用它，平时用上面那个完整的一声）。`spaces` 写从哪一刻起人在哪里：贴耳、小屋、长筒、旷野还是大屋子，回声跟着变；单个短声响在别处，另写 `space`，各种什么脾气见 `types.ts`。脚步、动物这类一听就知道真假的，现成录音多半更像，另外放进作品的声音里。
 
 ## 跟着旁白的字走
 

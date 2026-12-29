@@ -1,0 +1,27 @@
+骨牌、书、门、石头、沙石的录音，都切自 Freesound 用户以 CC0 1.0（公有领域）发布的原件，可以随片子和工程自由分发。原件取自公开数据集 FSD50K（https://zenodo.org/record/4060432，数据集整体 CC BY 4.0）。切短、去掉太低太高的部分、同类调到一样响一样厚以后存成单声道，16 到 32 kHz。
+
+tile-1                          hit - wooden 05.wav         Anthousai        https://freesound.org/s/406277/
+tile-2                          hit - wooden 07.wav         Anthousai        https://freesound.org/s/406275/
+tile-3                          Wood_Knocks.aif             RutgerMuller     https://freesound.org/s/103998/
+tile-4 tile-5 tile-6            Chopping                    editor_adp       https://freesound.org/s/269484/
+desk-1                          Tap on Wooden Table         zembacraftworks  https://freesound.org/s/427393/
+book-1                          Desk Thud.wav               JWMalahy         https://freesound.org/s/146977/
+book-2 book-3                   shower box.wav              jimmyfisher      https://freesound.org/s/412191/
+door-1                          Clatter wood_07.wav         Adam_N           https://freesound.org/s/349268/
+door-2                          Loud Door Close.wav         VeronicaStratton https://freesound.org/s/388490/
+door-3                          Closet Door Shut.wav        meggiepie        https://freesound.org/s/389674/
+door-4                          wood_door_close.wav         j1987            https://freesound.org/s/335764/
+door-5                          Door Close                  Timmeh515        https://freesound.org/s/413272/
+door-6                          DoorClose2cs.wav            csproductions    https://freesound.org/s/36821/
+creak-1 creak-2 creak-3 creak-4 CHAIR,_WOODEN_SQUEAKS2.wav  rightpurdy       https://freesound.org/s/159645/
+slab-1                          big thud.wav                Reitanna         https://freesound.org/s/332661/
+slab-2                          big thud2.wav               Reitanna         https://freesound.org/s/332668/
+crack-1 crack-2                 footsteps - ice 02.wav      Anthousai        https://freesound.org/s/405633/
+crack-3                         footsteps - ice 01.wav      Anthousai        https://freesound.org/s/405634/
+crack-4                         weird impact.wav            Reitanna         https://freesound.org/s/244757/
+rubble-1                        Forge - Adding coal shortest ldezem          https://freesound.org/s/386145/
+sand-1                          Boots gravel wind           Vortichez        https://freesound.org/s/432686/
+sink-1                          Rabbit Thump on Soil        kessir           https://freesound.org/s/386007/
+sink-2                          CardboardBoxes_03.wav       JoeNovice        https://freesound.org/s/215473/
+
+CC0 1.0：https://creativecommons.org/publicdomain/zero/1.0/

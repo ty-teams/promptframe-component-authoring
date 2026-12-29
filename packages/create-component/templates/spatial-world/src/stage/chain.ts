@@ -6,7 +6,7 @@
  *   chain.at(4)       第 4 个被碰上是第几秒，声音表和字照它写
  *   chain.step(t)     这一刻走到第几个，带小数，一路连着
  *   chain.since(4, t) 第 4 个被碰上多久了，还没碰上是负的
- *   sound: chainSound(chain, 'fall', {tall: i => .05*1.4**i, land: 1.5})   整条声音：越高的越沉越响，风跟着大起来，最后一个倒地，地面滚一阵
+ *   sound: chainSound(chain, 'fall', {tall: i => .05*1.4**i, land: 1.5})   整条声音：越高的越沉越响，风跟着大起来，最后一个陷进地里，沙石再落一阵
  *
  * 一个比一个大时，用 createChase 跟着拍：世界迎着镜头缩，轮到谁，谁就是一个单位高。它在画面里钉住不动，飞过去的是身后的东西。
  *
@@ -38,13 +38,13 @@ export function createChain({count, push = 0, first, gap, faster = 1}: {count: n
   };
 }
 
-/** 撞上那一下由哪几声叠成，各多响。后两样是低音，巴掌大的东西没有，一人高以上才给足 */
-const STRUCK = {tile: {click: 1.2, knock: 0.35, thud: 0, boom: 0}, wood: {click: 1, knock: 1.8, thud: 0.15, boom: 0.5}, stone: {click: 0, knock: 1.2, thud: 0.7, boom: 1}};
+/** 什么东西撞什么声音，和声音表里的短声同名；wood 是门板 */
+const STRUCK = {tile: 'tile', book: 'book', wood: 'door', stone: 'stone'} as const;
 /** 一整条撞过去的声音，直接当声音表用。还要加别的就展开：{...chainSound(…), pads: […], spaces: […]}。beat 是 chain 从哪一段开头起算秒数 */
 export function chainSound(chain: Chain, beat: string, {tall, made = () => 'wood', land, loud = 1, wind = 1, accent = 0}: {
   /** 第几个有多高，米。声音低到哪，观众就信它有多大 */ tall: (i: number) => number;
-  /** 什么做的。tile 是骨牌、瓷砖，脆；wood 是木板、门；stone 是石头、水泥，闷 */ made?: (i: number) => keyof typeof STRUCK;
-  /** 最后一个被碰上以后，过几秒自己拍在地上。写了才有那一声和余震，片尾给它留 3 秒 */ land?: number;
+  /** 什么做的，几种材质音色全不一样，一路换着来才好听。tile 是骨牌、木牌，脆；book 是书，闷；wood 是门板，空腔里咚一声再吱一下；stone 是石头、水泥，硬，带碎渣 */ made?: (i: number) => keyof typeof STRUCK;
+  /** 最后一个被碰上以后，过几秒自己倒下去，陷进地里。写了才有那一声和后面落的沙石，片尾给它留 4 秒 */ land?: number;
   /** 撞击、风各多响，1 是正常 */ loud?: number; wind?: number; /** 又密又一样大的一串，每隔几下重一声才有节奏，写 4 */ accent?: number;
 }): Sound {
   const last = chain.count - 1, sizes = Array.from({length: chain.count}, (_, i) => tall(i)), end = sizes[last]!, least = Math.min(...sizes);
@@ -56,29 +56,21 @@ export function chainSound(chain: Chain, beat: string, {tall, made = () => 'wood
     const second = chain.at(i), size = sizes[i]!, heavy = i === last || (accent > 0 && i % accent === 0);
     if (second - before < 0.08 && !heavy) continue;   // 挤得太密就挑着响，不然糊成一片
     before = second;
-    const gain = quiet * (full / quiet) ** (Math.log(size / least) / span) * (accent > 0 && !heavy ? 0.62 : 1), kind = made(i), {click, knock, thud, boom} = STRUCK[kind], low = clamp01(Math.log10(size / 0.25));
-    add('click', second, gain * click, size);
-    add('knock', second, gain * knock, size);
-    add('thud', second, gain * thud * low, size);
-    add('boom', second, gain * boom * low, size);
-    if (kind !== 'tile') add('knock', second + 0.11 * size ** 0.3, gain * 0.3, size * 0.7);   // 板子弹一下，再轻轻碰一次
+    const gain = quiet * (full / quiet) ** (Math.log(size / least) / span) * Math.max(1, size) ** 0.16 * (accent > 0 && !heavy ? 0.62 : 1);   // 高过人的再加一点，听着才一级比一级厚
+    add(STRUCK[made(i)], second, gain, size);
     if (size > 1) add('whoosh', second - 0.1, gain * 0.3, size);   // 一人高往上，倒下来先压过来一阵风
   }
-  const over = chain.at(last) + (land ?? 0), slow = Math.min(1, Math.max(0.3, Math.sqrt(end / 12)));   // 越大，余震拖得越久
+  const over = chain.at(last) + (land ?? 0);
   if (land !== undefined) {
     add('creak', chain.at(last) + 0.08, full * 1.2, end);
     add('riser', over, full);
     add('whoosh', over - 0.1, full, end);
-    add('boom', over, full * 1.4, end);
-    add('drum', over, full * 0.7, end);
-    for (const [later, much] of [[0.42, 0.75], [0.95, 0.55], [1.7, 0.4]] as const) add('boom', over + later * slow, full * much, end * 1.6);
-    for (let k = 0; k < 9; k += 1) add('knock', over + (0.3 + 0.21 * k + 0.09 * (k % 3)) * slow, full * 0.2 * 0.8 ** k, 0.05 + 0.05 * ((k * 5) % 4));   // 碎块一颗颗落完
-    layers.push({kind: 'rumble', from: [beat, 0, over - 0.4], to: [beat, 0, over + 4 * slow], gain: [loud * 2.4, 0.15]});
+    add('slump', over, full * 1.4, end);
   }
-  layers.push({kind: 'air', from: [beat, 0], to: [beat, 0, over + 4 * slow], gain: 0.3});   // 底下一直有一点空气声，不会从死静里突然响起来
+  layers.push({kind: 'air', from: [beat, 0], to: [beat, 0, over + 4], gain: 0.3});   // 底下一直有一点空气声，不会从死静里突然响起来
   // 风从半人高的东西开始有，越大越响
   const windy = sizes.findIndex(size => size > 0.6), air = (size: number) => wind * clamp01(0.1 + Math.log(size / 0.6) / 3);
-  if (windy >= 0) layers.push({kind: 'wind', from: [beat, 0, chain.at(windy) - 0.8], to: [beat, 0, over + 4 * slow], gain: [air(sizes[windy]!), air(end)]});
+  if (windy >= 0) layers.push({kind: 'wind', from: [beat, 0, chain.at(windy) - 0.8], to: [beat, 0, over + 0.8], gain: [air(sizes[windy]!), air(end)]});
   return {layers, hits, sprinkles: [], pads: []};
 }
 

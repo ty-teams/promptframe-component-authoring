@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""照片子的 sound 表合成一条环境与音效轨：48kHz 立体声，只用 Python 自带的库。大多是现算的，折纸和撕纸用 paper/ 里的真录音。
+"""照片子的 sound 表合成一条环境与音效轨：48kHz 立体声，只用 Python 自带的库。大多是现算的，折纸撕纸用 paper/ 里的真录音，骨牌、书、门、石头的碰撞用 knocks/ 里的。
 
   node --import ./tools/ts.mjs tools/plan.mjs                                  # 先算出 dist/cues.json
   python3 sound/make_sound.py dist/cues.json dist/sound.wav
@@ -244,17 +244,28 @@ def paper(t, g):
         burst(t + rng.random() ** 1.6 * 0.6, rng.uniform(0.02, 0.07), rng.uniform(0.1, 0.4) * g, 0.8, attack=0.002, decay=50, send=0.12)
 
 
-TAPES = {}
+TAPES, LAST = {}, {}
+DRY = 0.35  # knocks/ 里的录音自带一点屋子的回声，再照样送一遍就重影，听着像鼓，只送这么多
 
 
-def tape(name, start, gain, speed=1.0, pan=0.5, send=0.08, skip=0.0, length=9.0, edge=0.004):
-    """放一段 paper/ 里的录音。speed 小于 1 又慢又低，skip 是从录音的第几秒起，edge 是两头各用多久淡入淡出"""
+def one_of(family):
+    """同一样东西录了好几条，随便挑，只是不连着放同一条"""
+    names = sorted(path.stem for path in Path(__file__).parent.glob(f'knocks/{family}-*.wav'))
+    LAST[family] = rng.choice([name for name in names if name != LAST.get(family)])
+    return LAST[family]
+
+
+def tape(name, start, gain, speed=1.0, pan=0.5, send=0.08, skip=0.0, length=9.0, edge=0.004, born=HAND, fade=0.0):
+    """放一段 paper/ 或 knocks/ 里的录音。speed 小于 1 又慢又低，skip 是从录音的第几秒起，edge 是两头各用多久淡入淡出。
+    born 是录的时候那件东西多高（米），要它演更大的就放慢；fade 越大，越往后收得越快"""
     if name not in TAPES:
-        with wave.open(str(Path(__file__).parent / 'paper' / f'{name}.wav')) as source:
-            TAPES[name] = source.getframerate(), array('h', source.readframes(source.getnframes()))
-    rate, data = TAPES[name]
-    speed *= big ** -0.2  # 大一张纸，翻得慢、声音低
+        path = next(Path(__file__).parent.glob(f'*/{name}.wav'))
+        with wave.open(str(path)) as source:
+            TAPES[name] = source.getframerate(), array('h', source.readframes(source.getnframes())), DRY if path.parent.name == 'knocks' else 1
+    rate, data, share = TAPES[name]
+    speed *= (big * HAND / born) ** -0.2  # 大一张纸，翻得慢、声音低
     wet, send = room(start, send)
+    send *= share
     step = speed * rate / RATE
     first, count = int(start * RATE), int(min(length, (len(data) / rate - skip) / speed) * RATE) - 2
     left, right = math.cos(pan * math.pi / 2), math.sin(pan * math.pi / 2)
@@ -262,6 +273,8 @@ def tape(name, start, gain, speed=1.0, pan=0.5, send=0.08, skip=0.0, length=9.0,
         p = skip * rate + k * step
         i = min(int(p), len(data) - 2)
         v = (data[i] + (data[i + 1] - data[i]) * (p - i)) / 32768 * gain * min(1, k / RATE / edge, (count - k) / RATE / edge)
+        if fade:
+            v *= math.exp(-fade * k / RATE)
         dry[0][first + k] += v * left
         dry[1][first + k] += v * right
         wet[0][first + k] += v * left * send
@@ -299,6 +312,89 @@ def rip(t, g):
         k += rng.uniform(0.6, 1.4) / (9 + 46 * pull)
 
 
+def heave(start, length, pitch, gain, attack=0.006, fade=4.0):
+    """一团低音：噪声里只留 pitch 附近那一段，一直在乱动，没有准调子，听着才不像鼓。几个数都照十二米高的东西写，小的自己变高变短"""
+    small = (big * HAND / 12) ** -0.25
+    length, pitch, fade = length / small, pitch * small, fade * small
+    first, (wet, send) = int(start * RATE), room(start, 0.3)
+    f, low, band, soft, soft2 = 2 * math.sin(math.pi * pitch / RATE), 0.0, 0.0, 0.0, 0.0
+    gain *= 0.8 / math.sqrt(math.pi * pitch / 2.7 / RATE)  # 频带越窄剩下的越少，补回来
+    for k in range(max(0, -first), min(int(length * RATE), N - first)):
+        t = k / RATE
+        low += f * band
+        band += f * (rng.random() * 2 - 1 - low - 0.9 * band)
+        soft += f * 2 * (band - soft)  # 再滤两遍，嘶嘶的那点也去掉
+        soft2 += f * 2 * (soft - soft2)
+        v = soft2 * gain * min(1, t / attack, (length - t) / 0.1) * math.exp(-fade * t) * 0.707
+        for side in (0, 1):
+            dry[side][first + k] += v
+            wet[side][first + k] += v * send * DRY
+
+
+def crumbs(name, t, g, grain):
+    """落下来的一小撮：从碎石、沙砾的录音里随手抓一段，长短快慢都不一样。渣子本来就小，不跟着大东西放慢"""
+    length = rng.uniform(0.4, 1.6) * grain
+    tape(name, t, g, rng.uniform(0.45, 1.1), rng.uniform(0.15, 0.85), skip=rng.uniform(0, 0.45), length=length, edge=0.01, born=big * HAND, fade=1.8 / length)
+
+
+def tile(t, g):
+    """骨牌、木牌、麻将：脆而短的一下，桌面跟着轻轻嗡一声，落稳时又磕一下"""
+    g, pan = g * rng.uniform(0.83, 1.26), rng.uniform(0.42, 0.58)
+    tape(one_of('tile'), t, g, rng.uniform(0.9, 1.12), pan, born=0.06)
+    tape('desk-1', t, 0.12 * g, rng.uniform(0.88, 1.06), 1 - pan, born=0.12, fade=12)
+    tape(one_of('tile'), t + rng.uniform(0.04, 0.09), rng.uniform(0.08, 0.26) * g, rng.uniform(1, 1.25), pan, born=0.06)
+
+
+def book(t, g):
+    """一本书拍下去：闷闷的一拍，书页跟着扑一下"""
+    g, pan = g * rng.uniform(0.78, 1.1), rng.uniform(0.42, 0.58)
+    tape(one_of('book'), t, g, rng.uniform(0.9, 1.1), pan, born=0.25)
+    tape(f'fold-{rng.randint(1, 3)}', t, rng.uniform(0.12, 0.24) * g, rng.uniform(1, 1.3), 1 - pan, length=0.24, edge=0.02, born=0.25)
+
+
+def door(t, g):
+    """木门、木板拍上去：空腔里咚的一声，边角再磕一下，板子贴着地颤几下，门框吱地扭一声"""
+    g, pan, slow = g * rng.uniform(1.18, 1.26), rng.uniform(0.42, 0.58), (big * HAND / 2) ** 0.25
+    tape(one_of('door'), t, g, rng.uniform(0.9, 1.08), pan, born=2)
+    k, gap, left = rng.uniform(0.06, 0.09), rng.uniform(0.045, 0.06), 0.55
+    while left > 0.08:  # 一下比一下轻，一下比一下密，左一下右一下
+        tape(one_of('door'), t + k * slow, left * g * rng.uniform(0.7, 1), rng.uniform(1, 1.25), rng.uniform(0.15, 0.85), length=0.2, edge=0.002, born=2, fade=14)
+        k, gap, left = k + gap, gap * 0.82, left * 0.62
+    tape(one_of('creak'), t + rng.uniform(0.07, 0.16), rng.uniform(0.12, 0.34) * g, rng.uniform(0.6, 0.86), 1 - pan, born=2)
+
+
+def stone(t, g):
+    """石头、水泥硬碰硬：沉沉的一磕，跟着裂开，碎渣蹦出去再落回来"""
+    g, pan = g * rng.uniform(0.76, 0.8), rng.uniform(0.42, 0.58)
+    tape(one_of('crack'), t, g, rng.uniform(0.85, 1.15), pan, born=0.1)
+    for side in (0.12, 0.88):  # 左右各压一层，前后差一点点，听着才有那么宽
+        tape(one_of('slab'), t + rng.uniform(0, 0.03), 0.5 * g, rng.uniform(0.8, 1.05), side, born=0.45)
+        tape(one_of('crack'), t + rng.uniform(0.03, 0.09), 0.7 * g, rng.uniform(0.6, 0.8), side, born=0.1)
+    tape('rubble-1', t + rng.uniform(0.02, 0.08), 0.4 * g, rng.uniform(0.85, 1.15), 1 - pan, born=0.1, fade=2.5)
+    heave(t, 1.1, 54, 0.16 * g, fade=4)
+    for _ in range(rng.randint(4, 9)):
+        crumbs('rubble-1', t + 0.12 + rng.expovariate(3), rng.uniform(0.03, 0.18) * g, 0.16)
+
+
+def slump(t, g):
+    """很重的东西陷进沙土里：闷的一下就过去，接着往下压，沙往两边挤，低音拖着慢慢散掉，细沙落上好一阵"""
+    tape('sink-2', t, 0.9 * g, 1, 0.46, born=0.5)
+    tape('slab-1', t, 0.6 * g, 0.8, 0.54, born=0.5)
+    tape('sink-1', t, 0.9 * g, 0.8, born=0.1)
+    heave(t, 4.2, 44, 0.6 * g, attack=0.012, fade=1.1)
+    heave(t, 3.2, 88, 0.4 * g, attack=0.02, fade=1.6)  # 手机喇叭放不出最低的，靠这两层听出分量
+    heave(t, 0.9, 190, 0.4 * g, attack=0.008, fade=7)
+    for side in (0.12, 0.88):
+        tape('sand-1', t + 0.05, 0.45 * g, rng.uniform(0.36, 0.44), side, skip=rng.uniform(0, 0.5), edge=0.3, born=big * HAND, fade=0.8)
+        tape('rubble-1', t + 0.05, 0.3 * g, rng.uniform(0.26, 0.34), side, edge=0.4, born=big * HAND, fade=0.5)
+    k = 0.15
+    while k < 4.5:
+        crumbs('sand-1', t + k, rng.uniform(0.2, 0.8) ** 2 * g * math.exp(-0.7 * k), 0.4)
+        if k < 1.2:  # 石子只在头一秒里落，后面全是细沙
+            crumbs('rubble-1', t + k + rng.uniform(0, 0.2), rng.uniform(0.1, 0.5) ** 2 * g, 0.1)
+        k += rng.expovariate(14 * math.exp(-0.9 * k) + 3)
+
+
 def boom(t, g):
     """砸下来：一声闷响，地面跟着滚一阵，碎屑最后才落完"""
     slow = big ** 0.22
@@ -313,14 +409,11 @@ def boom(t, g):
 
 
 def creak(t, g):
-    """要倒没倒的一声吱呀：一下一下地蹭，越蹭越密，调子往上爬。t 是开始吃劲的那一刻，约响 1.2 秒"""
-    k, length = 0.0, 1.2 * big ** 0.15
-    while k < length:
-        u = k / length
-        loud = g * math.sin(math.pi * min(1, 0.1 + 0.86 * u)) * rng.uniform(0.6, 1)
-        tone(t + k, 0.05, (300 + 210 * u) * rng.uniform(0.98, 1.02), 0.17 * loud, attack=0.0015, pan=0.44, send=0.25, shape=6, overtone=0.45)
-        tone(t + k, 0.03, (1240 + 420 * u) * rng.uniform(0.97, 1.03), 0.05 * loud, attack=0.001, pan=0.56, send=0.25, shape=6)
-        k += rng.uniform(0.7, 1.3) / (15 + 38 * u * u)
+    """要倒没倒：木头吃住了劲，吱地扭一声，歇一下又扭一声。t 是开始吃劲的那一刻，越大的东西拖得越长，十二米的约响两秒"""
+    tape('creak-4', t, 0.9 * g, 0.9, 0.45, born=0.06)
+    tape('creak-2', t + rng.uniform(0.5, 0.8), 0.54 * g, 1, 0.6, born=0.06)
+    if big * HAND > 3:  # 大到这个份上，底下跟着磨地
+        tape('rubble-1', t + 0.1, 0.4 * g, edge=0.3, born=0.03)
 
 
 def riser(t, g):
@@ -328,8 +421,8 @@ def riser(t, g):
     steps = 26
     for k in range(steps):
         u = k / steps
-        burst(t - 1.3 * (1 - u), 0.12, 0.5 * g * u ** 2.2, 0.05 + 0.5 * u * u, attack=0.05, decay=2, send=0.3)
-        tone(t - 1.3 * (1 - u), 0.1, 90 * 5 ** u, 0.12 * g * u ** 2, attack=0.03, pan=0.5, send=0.35, shape=2)
+        left = 1.3 * (1 - u)  # 到 t 就断，漏过去一点，撞上那一下就脆了
+        burst(t - left, min(0.12, left), 0.5 * g * u ** 2.2, 0.05 + 0.5 * u * u, attack=0.05, decay=2, send=0.3)
 
 
 HITS = {
@@ -348,12 +441,18 @@ HITS = {
     'pluck': lambda t, g, note=220.0: (tone(t, 1.5, note, 0.26 * g, attack=0.003, send=0.22, shape=6.5), tone(t, 0.3, note * 3.93, 0.07 * g, attack=0.001, send=0.2, shape=7), burst(t, 0.03, 0.1 * g, 0.5, attack=0.0005, decay=120, send=0.1)),
     'tine': lambda t, g, note=880.0: (tone(t, 2.4, note, 0.22 * g, attack=0.002, send=0.35, shape=5.5), tone(t, 0.45, note * 6.27, 0.05 * g, attack=0.001, send=0.3, shape=6), burst(t, 0.012, 0.05 * g, 0.6, attack=0.0005, decay=260, send=0.05)),  # 一头固定的钢片：八音盒、拇指琴
     'whoosh': lambda t, g: burst(t - 0.35, 1.3, 0.5 * g, 0.16, attack=0.4, decay=2.6),
+    'tile': tile,
+    'book': book,
+    'door': door,
+    'stone': stone,
+    'slump': slump,
     'boom': boom,
     'creak': creak,
     'riser': riser,
 }
+USUAL = {'door': 2, 'stone': 1, 'slump': 3}  # 这几样没写 size，照平常见到的大小来
 for hit in SOUND['hits']:
-    here, big = hit.get('space'), hit.get('size', HAND) / HAND
+    here, big = hit.get('space'), hit.get('size', USUAL.get(hit['kind'], HAND)) / HAND
     HITS[hit['kind']](at(hit['at']), hit['gain'], *([hit['note']] if 'note' in hit else []))
 here, big = None, 1
 

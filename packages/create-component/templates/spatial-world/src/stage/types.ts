@@ -99,7 +99,7 @@ export type Sound = {
   /** 持续的底噪。gain 写两个数，就从前一个慢慢变到后一个；follow 大于 0 时，镜头越快声音越大 */
   layers: {kind: 'wind' | 'stream' | 'waves' | 'rumble' | 'hum' | 'rain' | 'air'; from: Moment; to: Moment; gain: number | [from: number, to: number]; follow?: number}[];
   /** 落在某个动作上的短声 */
-  hits: {kind: 'splash' | 'drop' | 'thud' | 'chime' | 'click' | 'whoosh' | 'knock' | 'slide' | 'drum' | 'paper' | 'rip' | 'fold' | 'crease' | 'pluck' | 'tine' | /** 砸下来，带滚动和碎屑 */ 'boom' | /** 要倒没倒的吱呀 */ 'creak' | /** 往上拔，到 at 那一刻收住 */ 'riser'; at: Moment; gain: number; /** 多高的东西在响，米。不写当它是手边的小东西；门 2，石碑 12，楼 30，越大越低、越闷、拖得越长 */ size?: number; /** 只有 pluck（弦）、tine（钢片）用：音高，Hz */ note?: number; /** 这一声响在别处，例如人在走廊，门在楼梯井那头关上 */ space?: Space}[];
+  hits: {kind: 'splash' | 'drop' | 'thud' | 'chime' | 'click' | 'whoosh' | 'knock' | 'slide' | 'drum' | 'paper' | 'rip' | 'fold' | 'crease' | 'pluck' | 'tine' | /** 骨牌、木牌，脆而短 */ 'tile' | /** 一本书拍下去，闷 */ 'book' | /** 木门、木板，空腔里咚一声，门框再吱一下 */ 'door' | /** 石头、水泥硬碰硬，带碎渣 */ 'stone' | /** 很重的东西陷进沙土，低音慢慢散掉，沙石落一阵 */ 'slump' | /** 砸下来，带滚动和碎屑 */ 'boom' | /** 要倒没倒的吱呀 */ 'creak' | /** 往上拔，到 at 那一刻收住 */ 'riser'; at: Moment; gain: number; /** 多高的东西在响，米。不写当它是手边的小东西，door、stone、slump 照平常见到的大小来；门 2，石碑 12，楼 30，越大越低、越闷、拖得越长 */ size?: number; /** 只有 pluck（弦）、tine（钢片）用：音高，Hz */ note?: number; /** 这一声响在别处，例如人在走廊，门在楼梯井那头关上 */ space?: Space}[];
   /** 一段时间里细碎的声音 */
   sprinkles: {kind: 'sparkle' | 'bubbles' | 'ticks' | /** 撕纸的一粒一粒，要自己定快慢时用，perSecond 二三十到七十；只要一声撕，hits 里排一个 rip */ 'rip'; from: Moment; to: Moment; perSecond: number; gain: number}[];
   /** 很淡的长音，把各段连成一口气。notes 是音高，单位 Hz */
