@@ -156,6 +156,8 @@ function scaffoldComponent(componentDir: string, replacements: Record<string, st
       packageJson.dependencies = {...packageJson.dependencies as object, three: threeVersion};
       packageJson.devDependencies = {...packageJson.devDependencies as object, '@types/three': '0.184.1'};
       manifest.dependencies = {three: threeVersion};
+      // The starter's own tools keep the timetable, the soundtrack and the spec in dist/, so a build only replaces what it makes itself.
+      if (spatialEntry === 'world') (packageJson.scripts as Record<string, string>).build += ' --emptyOutDir=false';
       writeFileSync(packageJsonPath, `${JSON.stringify(packageJson, null, 2)}\n`, 'utf8');
     }
     writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');

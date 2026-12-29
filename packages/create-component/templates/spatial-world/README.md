@@ -218,7 +218,7 @@ focus: (path, t) => {
 ## 跑和看图
 
 ```bash
-npm install && npm run build  # 查类型并打包；会清空 dist/，之后要重跑下面两条
+npm install && npm run build  # 查类型并打包
 node --import ./tools/ts.mjs tools/plan.mjs  # Node 22.18 以上不用装依赖，旧一些的先 npm install
 python3 sound/make_sound.py dist/cues.json dist/sound.wav
 npx promptframe validate . && npx promptframe check .  # 实时看用 npx promptframe dev .
