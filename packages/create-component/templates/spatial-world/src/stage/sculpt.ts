@@ -5,7 +5,7 @@ import {clamp01, type V3} from './maths';
 export const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 export const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 export const along = (p: V3, d: V3, s: number): V3 => [p[0] + d[0] * s, p[1] + d[1] * s, p[2] + d[2] * s];
-export const unit = (a: V3): V3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+export const unit = (a: V3): V3 => { const l = Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 
 /** 离表面多远，里面是负数 */
 export type Lump = (x: number, y: number, z: number) => number;
@@ -42,8 +42,8 @@ export type Skin = {position: number[]; normal: number[]; faces: number[]};
  * 每个格点离表面多远。隔四格先探一遍，八个角都离得远的整块只记里外，表面附近才逐点算。
  * 函数给的远近不准也不怕漏：算到表面挨着没算的块，就把那块也补上。
  */
-function probe(field: Lump, low: V3, count: V3, step: number) {
-  const [nx, ny, nz] = count, near = step * 5.2;           // 块里的点离最近的角不超过 3.5 格，再留一半余量
+function probe(field: Lump, low: V3, count: V3, step: number, slack = 5.2) {
+  const [nx, ny, nz] = count, near = step * slack;         // 块里的点离最近的角不超过 3.5 格，再留一半余量
   const [bx, by, bz] = count.map(n => Math.ceil(n / 4)) as V3;
   const value = new Float32Array(nx * ny * nz), corner = new Float32Array((bx + 1) * (by + 1) * (bz + 1));
   for (let z = 0, i = 0; z <= bz; z += 1) for (let y = 0; y <= by; y += 1) for (let x = 0; x <= bx; x += 1, i += 1) {
@@ -78,11 +78,11 @@ function probe(field: Lump, low: V3, count: V3, step: number) {
   side.forEach((one, block) => { if (one) fill(block, one); });
   return value;
 }
-/** 把空间切成小格，表面穿过的格子各放一个点，相邻的连成面，再推到真正的表面上 */
-export function sculpt(field: Lump, low: V3, high: V3, step: number): Skin {
+/** 把空间切成小格，表面穿过的格子各放一个点，相邻的连成面，再推到真正的表面上。swift 是坡度只问四个角，快一倍，很薄的边会略糙 */
+export function sculpt(field: Lump, low: V3, high: V3, step: number, swift = false): Skin {
   const count = [0, 1, 2].map(k => Math.ceil((high[k]! - low[k]!) / step) + 1) as V3;
   const stride: V3 = [1, count[0], count[0] * count[1]];
-  const value = probe(field, low, count, step);
+  const value = probe(field, low, count, step, swift ? 3.6 : 5.2);
   const index = new Int32Array(value.length).fill(-1);
   const [position, normal, faces]: number[][] = [[], [], []];
   const e = step * 0.2;
@@ -104,7 +104,12 @@ export function sculpt(field: Lump, low: V3, high: V3, step: number): Skin {
     index[here] = position.length / 3;
     let [px, py, pz] = [low[0] + (x + sum[0] / hits) * step, low[1] + (y + sum[1] / hits) * step, low[2] + (z + sum[2] / hits) * step];
     let slope: V3 = [0, 0, 1];
-    for (let turn = 0; turn < 3; turn += 1) {
+    if (swift) for (let turn = 0; turn < 2; turn += 1) {
+      const a = field(px + e, py - e, pz - e), b = field(px - e, py - e, pz + e), c = field(px - e, py + e, pz - e), d = field(px + e, py + e, pz + e);
+      slope = unit([a - b - c + d, -a - b + c + d, -a + b - c + d]);
+      const off = Math.max(-step, Math.min(step, turn ? field(px, py, pz) : (a + b + c + d) / 4));
+      [px, py, pz] = [px - slope[0] * off, py - slope[1] * off, pz - slope[2] * off];
+    } else for (let turn = 0; turn < 3; turn += 1) {
       slope = unit([field(px + e, py, pz) - field(px - e, py, pz), field(px, py + e, pz) - field(px, py - e, pz), field(px, py, pz + e) - field(px, py, pz - e)]);
       if (turn === 2) break;
       const off = Math.max(-step, Math.min(step, field(px, py, pz)));
@@ -126,23 +131,32 @@ export function sculpt(field: Lump, low: V3, high: V3, step: number): Skin {
 }
 
 /** 给每个点分配骨头，最多四根。weigh 把每根骨头的分量加进 w；mark 给两个数，着色时读 vUvs.xy */
-export function skinned(three: typeof THREE, skin: Skin, bones: number, weigh: (p: V3, w: number[]) => void, mark?: (p: V3) => [number, number]) {
-  const [index, weight, uv]: number[][] = [[], [], []];
-  for (let i = 0; i < skin.position.length; i += 3) {
-    const p: V3 = [skin.position[i]!, skin.position[i + 1]!, skin.position[i + 2]!];
-    const w = new Array<number>(bones).fill(0);
+export function skinned(three: typeof THREE, skin: Record<keyof Skin, ArrayLike<number>>, bones: number, weigh: (p: V3, w: number[]) => void, mark?: (p: V3) => [number, number]) {
+  const many = skin.position.length / 3, w = new Array<number>(bones).fill(0);
+  const [index, weight, uv] = [new Uint16Array(many * 4), new Float32Array(many * 4), new Float32Array(mark ? many * 2 : 0)];
+  for (let i = 0; i < many; i += 1) {
+    const p: V3 = [skin.position[i * 3]!, skin.position[i * 3 + 1]!, skin.position[i * 3 + 2]!];
+    w.fill(0);
     weigh(p, w);
-    const top = w.map((v, k) => [v, k] as const).sort((a, b) => b[0] - a[0]).slice(0, 4);
-    const sum = top.reduce((all, [v]) => all + v, 0) || 1;
-    for (const [v, k] of top) { index.push(k); weight.push(v / sum); }
-    if (mark) uv.push(...mark(p));
+    let sum = 0;
+    for (let n = 0; n < 4; n += 1) { // 挑最大的四根
+      let best = 0;
+      for (let k = 1; k < bones; k += 1) if (w[k]! > w[best]!) best = k;
+      if (w[best]! <= 0) break;
+      index[i * 4 + n] = best;
+      weight[i * 4 + n] = w[best]!;
+      sum += w[best]!;
+      w[best] = 0;
+    }
+    for (let n = 0; n < 4; n += 1) weight[i * 4 + n]! /= sum || 1;
+    if (mark) uv.set(mark(p), i * 2);
   }
   const geometry = new three.BufferGeometry();
-  geometry.setAttribute('position', new three.Float32BufferAttribute(skin.position, 3));
-  geometry.setAttribute('normal', new three.Float32BufferAttribute(skin.normal, 3));
-  geometry.setAttribute('skinIndex', new three.Uint16BufferAttribute(index, 4));
-  geometry.setAttribute('skinWeight', new three.Float32BufferAttribute(weight, 4));
-  if (mark) geometry.setAttribute('uv', new three.Float32BufferAttribute(uv, 2));
-  geometry.setIndex(skin.faces);
+  geometry.setAttribute('position', new three.BufferAttribute(new Float32Array(skin.position), 3));
+  geometry.setAttribute('normal', new three.BufferAttribute(new Float32Array(skin.normal), 3));
+  geometry.setAttribute('skinIndex', new three.BufferAttribute(index, 4));
+  geometry.setAttribute('skinWeight', new three.BufferAttribute(weight, 4));
+  if (mark) geometry.setAttribute('uv', new three.BufferAttribute(uv, 2));
+  geometry.setIndex(new three.BufferAttribute(new Uint32Array(skin.faces), 1));
   return geometry;
 }

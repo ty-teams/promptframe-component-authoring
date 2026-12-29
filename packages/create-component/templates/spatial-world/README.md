@@ -170,6 +170,8 @@ createSolids(stage, {geometry: new three.BoxGeometry(1, 1, 1), color: hex('#ffff
 
 片里有人物要走动、做事、变表情，可以直接用现成的黏土小人。`createActing` 写一张动作表：看哪、手伸哪、拿什么、站坐、走到哪、什么心情，`createActor` 照着演；高矮、头身、发型、衣服（毛衣长裤、长裙、交领长袍）都能改。写法在 `../stage/actor.ts` 开头，照 `samples/waiting.ts` 的两张表改最快。凑近拍手仍用上面的 `createHand`。
 
+不想要黏土味，动作表不动，人换成 `../stage/figure.ts` 里的：`person('uncle')` 是写实微缩，`person('uncle', {style: 'toy'})` 是三头身，青年男女、中年男、老人、小孩都有，衣服颜色可改，士兵、文员、医生、工人、农民写 `as`。满街的人用 `createCrowd`。
+
 ## 竖屏
 
 `story` 里写 `frame: 'portrait'`（方形是 `'square'`），跑一次 `plan.mjs`，重新构建。版面坐标随之变成 720×1280。机位要按竖画面重排：左右放不下的东西改成上下分层，主角放中间。
@@ -185,6 +187,7 @@ createSolids(stage, {geometry: new three.BoxGeometry(1, 1, 1), color: hex('#ffff
 - `toycar` 10 秒，一辆现成的模型车：灯管从车头扫到车尾。用模型、拍漆面和金属时看它。
 - `handover` 10 秒，一只手拿起杯子，递到另一只小手里。画面里有人在做事时看它。
 - `waiting` 12 秒，男孩等妈妈回家，起身递上热饮。片里有人物、要演戏时看它。
+- `downpour` 24 秒横屏，街上突然下雨，一群人反应各不相同，最后落到一张脸上。画面里有一群人、要让人群有戏时看它。
 - `hallway` 13 秒，第一视角追着一只皮球跑过走廊。要让观众身在其中时看它。
 - `harbor` 9.7 秒横屏，雾里的小渔船，镜头从浪尖一路升到云上。要大海、高空、远景时看它。
 - `freighter` 10 秒横屏，一艘旧货轮，近、中、远三个机位。要漆和锈、船头浪花、远处的水汽时看它。

@@ -5,8 +5,8 @@ import type {Face} from './actorface';
 import {add, ease, mix, mix3, type V3} from './maths';
 import {along, cross, dot, unit} from './sculpt';
 
-/** 一只手：掌心在哪、手指和掌心朝哪、四指弯多少度。firm 是 0 时手只顺着小臂，1 时完全按写的方向 */
-export type Palm = {to: V3; fingers: V3; palm: V3; firm: number; curl: number};
+/** 一只手：掌心在哪、手指和掌心朝哪、四指弯多少度。firm 是 0 时手只顺着小臂，1 时完全按写的方向；poke 是 1 时食指单独伸直 */
+export type Palm = {to: V3; fingers: V3; palm: V3; firm: number; curl: number; poke?: number};
 /** 某一刻的样子。at、turn 是在世界里站哪、朝哪；其余都在小人自己的坐标里，身高算 1，角度是 [往前弯, 往左转, 往右歪] */
 export type Stance = {
   at: V3; turn: number;
@@ -78,7 +78,7 @@ export function createSkeleton(three: typeof THREE, m: Measure, cloth: boolean) 
 
     const hands = [0, 1].map(side => {
       const a = BONE.arm[side]!;
-      const {to, fingers, palm, firm, curl} = stance.hands[side]!;
+      const {to, fingers, palm, firm, curl, poke = 0} = stance.hands[side]!;
       const [arm, inward] = [mirror(m.arm, side), mirror(grips.z, side)];
       const [restShoulder, restElbow, restWrist] = [mirror(m.shoulder, side), mirror(m.elbow, side), mirror(m.wrist, side)];
       const base = onChest(restShoulder);
@@ -105,8 +105,9 @@ export function createSkeleton(three: typeof THREE, m: Measure, cloth: boolean) 
       const onHand = (p: V3) => add(reach.end, turn(sub(p, restWrist), qHand));
       const close = (degrees: number) => qHand.clone().multiply(new three.Quaternion().setFromAxisAngle(axle.set(...cross(arm, inward)), (degrees * Math.PI) / 180));
       const [four, thumb] = [mirror(grips.four, side), mirror(grips.thumb, side)];
-      bone(a + 5, four, onHand(four), close(curl));
-      bone(a + 6, thumb, onHand(thumb), close(curl * 0.3));
+      bone(a + 5, four, onHand(four), close(m.poise ? curl : curl * (1 - poke)));
+      if (m.poise) { const index = mirror(grips.index, side); bone(BONE.index[side]!, index, onHand(index), close(curl * (1 - poke))); }
+      bone(a + 6, thumb, onHand(thumb), close(curl * (0.3 + 0.45 * poke)));
       const [y, z] = [turn(arm, qHand), turn(inward, qHand)];
       return {to: along(along(reach.end, y, middle), z, thick), fingers: y, palm: z};
     });

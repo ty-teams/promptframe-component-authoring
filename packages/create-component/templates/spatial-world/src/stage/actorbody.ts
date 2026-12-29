@@ -5,19 +5,27 @@
 import type * as THREE from 'three';
 import {ease, type V3} from './maths';
 import {along, carve, cone, cross, dot, egg, merge, ring, sculpt, skinned, unit, type Lump, type Skin} from './sculpt';
+import type {Build, Frame, Outfit} from './figurebody';
+import type {Hat} from './figurehat';
 
 /** bald 是秃顶留一圈，none 是光头 */
-export type Hair = 'short' | 'bob' | 'bun' | 'curly' | 'bald' | 'none';
+export type Hair = 'short' | 'bob' | 'bun' | 'curly' | 'bald' | 'none' | /** 往后梳、两鬓退上去；刘海。这两种写实和三头身才有 */ 'swept' | 'fringe';
 /** 衣服的样子：毛衣加裤子、毛衣加长裙、交领长袍。裙子和长袍都到脚踝 */
 export type Wear = 'pants' | 'skirt' | 'robe';
-export type Shape = {heads: number; stout: number; hair: Hair; wear: Wear};
+export type Shape = {heads: number; stout: number; hair: Hair; wear: Wear; build?: Build; frame?: Frame; outfit?: Outfit; hat?: Hat; glasses?: boolean};
 
-export const shapeOf = ({heads = 3.4, stout = 1, hair = 'short', wear = 'pants'}: Partial<Shape>): Shape => ({heads, stout, hair, wear});
+export const shapeOf = ({build, heads = build === 'real' ? 7.5 : build === 'toy' ? 3 : 3.4, stout = 1, hair = 'short', wear = 'pants', frame, outfit, hat, glasses}: Partial<Shape>): Shape => ({heads, stout, hair: !build && (hair === 'swept' || hair === 'fringe') ? 'short' : hair, wear, build, frame, outfit, hat, glasses});
 
 /** 骨头编号。每个大关节中间多放一根转一半的，弯起来才不会瘪 */
-export const BONE = {hips: 0, waist: 1, chest: 2, head: 3, arm: [4, 11], leg: [18, 23], total: 28} as const;
+export const BONE = {hips: 0, waist: 1, chest: 2, head: 3, arm: [4, 11], leg: [18, 23], total: 28, /** 写实和三头身的食指单独一根 */ index: [32, 33]} as const;
 /** 从 arm 起：肩、上臂、肘、小臂、手、四指、拇指。从 leg 起：胯、大腿、膝、小腿、脚 */
 
+export type Poise = {
+  /** 站着歇在一条腿上：重心挪多少、胯歪几度、另一只脚往外往前多少、两条小臂伸多直、手往前多少 */
+  shift: number; tip: number; step: V3; bent: [number, number]; ahead: [number, number];
+  /** 走：一步迈多远、用几秒；脚掌往前往后多长；驼背几度 */
+  gait: [number, number]; sole: [number, number]; stoop: number;
+};
 /** 各个关节在哪、各段多长 */
 export function measure({heads, stout}: Pick<Shape, 'heads' | 'stout'>) {
   const R = 0.5 / heads;
@@ -33,6 +41,18 @@ export function measure({heads, stout}: Pick<Shape, 'heads' | 'stout'>) {
     hip: [0.092 * G, 0.455 * B, 0] as V3, knee: [0.092 * G, 0.255 * B, 0] as V3, ankle: [0.092 * G, 0.07 * B, 0] as V3,
     /** 手腕到指尖 */
     hand: 0.165 * B,
+    /** 胳膊垂下来时往哪边 */
+    hang: [0.2, -1, 0.1] as V3,
+    /** 垂下来时小臂伸多直 */
+    slack: 0.95,
+    /** 站着时腿伸多直 */
+    straight: 0.99,
+    /** 站着时胯往下坐多少 */
+    sink: 0.004,
+    /** 站着时脚离正中多远 */
+    apart: 0.092 * G + 0.006,
+    /** 站和走的讲究，写实和三头身才有。黏土小人站得正 */
+    poise: undefined as Poise | undefined,
   };
 }
 export type Measure = ReturnType<typeof measure>;
@@ -270,7 +290,7 @@ const place = (skin: Skin, m: Measure): Skin => {
 export const knuckles = (m: Measure) => {
   const {x, y, z} = handAxes(m);
   const spot = (a: number, b: number, d: number): V3 => [0, 1, 2].map(k => m.wrist[k]! + (x[k]! * a + y[k]! * b + z[k]! * d) * m.hand) as V3;
-  return {x, y, z, four: spot(0, 0.48, 0.02), thumb: spot(0.13, 0.16, 0.05)};
+  return {x, y, z, four: spot(0, 0.48, 0.02), index: spot(0.12, 0.5, 0.03), thumb: spot(0.13, 0.16, 0.05)};
 };
 
 // ---------------------------------------------------- 头发。坐标：头的中心在原点，半个头高是 1
