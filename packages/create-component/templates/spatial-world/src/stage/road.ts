@@ -42,7 +42,7 @@ export type Door = {
   /** 它在另一个地方里是哪一块 */ to: Side;
   round?: boolean;
   /** 露出什么形状由材质画：createSolids 写 door: true，surface 里给 door 赋值，1 是看得见另一边，0 是它自己，中间两样都有。update 里 uniforms.uDoor.value = road.open(门, t) */ drawn?: boolean;
-  /** 没有形状的门：云、雾、烟、一片黑。两边同一处，在看不清的那一刻按 grown 整幅化过去 */ mist?: boolean | 'light'; /** 圆门的边有多软，0 到 0.9，占半径几成 */ soft?: number;
+  /** 没有形状的门：云、雾、烟、一片黑。两边同一处，在看不清的那一刻按 grown 整幅化过去。split 是画面上一条竖线右边的整块，scenes.ts 用 */ mist?: boolean | 'light' | 'split'; /** 圆门的边有多软，0 到 0.9，占半径几成 */ soft?: number;
   /** 不写是贴到门跟前、中间八成铺满画面就进去了，图和纸用它。写 0 是真的穿过去，窗格子、门洞、水面用它 */ clear?: number;
   /** 门是慢慢张开的：张开几成，1 是整个地方都换过来了 */ grown?: (t: number) => number;
   /** 走近几成时，这块面自己的画面化进另一边，[开始, 完全]。不写是一直通透 */ melt?: [number, number];

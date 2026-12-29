@@ -20,7 +20,7 @@ type Input = Parameters<Awaited<ReturnType<ReturnType<Look<Path>>>>['render']>[0
 type Render = (input: Input & {area?: Area; bare?: boolean}) => void;
 
 const GLSL = /* glsl */ `varying vec2 vUv; uniform sampler2D uNow; uniform sampler2D uRaw; uniform sampler2D uDepth; uniform sampler2D uPage; uniform vec2 uClip; uniform vec2 uPixel; uniform float uDeep; uniform float uPaged;
-uniform sampler2D uFar0; uniform sampler2D uFar1; uniform int uCount; uniform vec3 uAt[2]; uniform vec3 uX[2]; uniform vec3 uY[2]; uniform float uShow[2]; uniform vec4 uKind[2];   // 圆的（小数是边有多软）、自己画的、没有形状的（2 是亮处先换）、门多高
+uniform sampler2D uFar0; uniform sampler2D uFar1; uniform int uCount; uniform vec3 uAt[2]; uniform vec3 uX[2]; uniform vec3 uY[2]; uniform float uShow[2]; uniform vec4 uKind[2];   // 圆的（小数是边有多软）、自己画的、没有形状的（2 是亮处先换，3 是一条线的右边，uShow 是线在横向几成处）、门多高
 uniform vec3 uAhead; uniform vec3 uAcross; uniform vec3 uAbove; uniform mat4 uBefore;
 vec3 rayOf(vec2 uv){ return uAhead + uAcross*(uv.x*2. - 1.) + uAbove*(uv.y*2. - 1.); }
 float farAt(vec2 uv){ float z = texture2D(uDepth, uv).x; return uClip.x*uClip.y/mix(uClip.y, uClip.x, z); }
@@ -49,14 +49,23 @@ float seen(int i){
 }
 /** 整幅化过去时，亮的地方先换过来，暗的跟上：两边的光接着光，不是两张画叠在一起 */
 float show(int i, vec3 a, vec3 b){
+  if (uKind[i].z > 2.5) return clamp((vUv.x - uShow[i])/uPixel.x + .5, 0., 1.);
   if (uKind[i].z < 1.5) return seen(i)*uShow[i];
   float light = clamp(dot(max(a, b), vec3(.3, .55, .15))*1.25, 0., 1.);
   return smoothstep(0., 1., (uShow[i]*1.7 - (1. - light))/.7);
+}
+/** 能推的那条线：一根白线，正中一个圆把手，左右各一个小箭头。长短都按 1080 高算 */
+vec3 handled(vec3 c, float x){
+  vec2 p = vec2((vUv.x - x)*uPixel.y/uPixel.x, vUv.y - .5)*1080.; float one = 900.*uPixel.y, line = min(abs(p.x) - 1.5, length(p) - 20.);
+  c = mix(c*(1. - .4*exp(-max(line, 0.)/8.)), vec3(1.), clamp(.5 - line/one, 0., 1.));
+  vec2 a = vec2(abs(p.x) - 6.5, abs(p.y)); float along = clamp(dot(a - vec2(0., 6.), vec2(.64, -.77))/7.8, 0., 1.);   // 从 (6.5, 6) 斜着收到 (11.5, 0)
+  return mix(c, vec3(.16), clamp(.5 - (length(a - mix(vec2(0., 6.), vec2(5., 0.), along)) - 1.1)/one, 0., 1.));
 }
 void main(){
   vec3 now = texture2D(uNow, vUv).rgb, c = now, far;
   if (uCount > 1) { far = texture2D(uFar1, vUv).rgb; c = mix(c, far, show(1, c, far)); }
   far = texture2D(uFar0, vUv).rgb; c = mix(c, far, show(0, c, far));
+  if (uKind[0].z > 2.5) c = handled(c, uShow[0]);
   if (uPaged > .5) c = mix(c, now, texture2D(uPage, vUv).a);   // 贴在画面上的字一直在最前面
   gl_FragColor = vec4(c, 1.);
 }`;
@@ -96,7 +105,7 @@ export function createDoors(three: typeof THREE, root: THREE.Object3D, render: R
           u.uX.value[i]!.set(...x);
           u.uY.value[i]!.set(...y);
           u.uShow.value[i] = show;
-          u.uKind.value[i]!.set(door.round ? 1 + Math.min(0.99, door.soft ?? 0) : 0, Number(Boolean(door.drawn)), door.mist ? (door.mist === 'light' ? 2 : 1) : 0, door.high);
+          u.uKind.value[i]!.set(door.round ? 1 + Math.min(0.99, door.soft ?? 0) : 0, Number(Boolean(door.drawn)), door.mist ? {light: 2, split: 3}[String(door.mist)] ?? 1 : 0, door.high);
         });
         u.uCount.value = list.length;
         u.uFar0.value = beyond[0]!;
@@ -131,7 +140,7 @@ export function createDoors(three: typeof THREE, root: THREE.Object3D, render: R
         renderer.autoClear = clear;
       };
       /** 站到门里那一边，照同一个镜头画一张 */
-      const beyond = ({leg, area: asked, flip, slam: hit, print: pressed, wash: wave}: Opening, name: string): THREE.Texture => road.stand(leg, () => {
+      const beyond = ({door, leg, area: asked, flip, slam: hit, print: pressed, wash: wave}: Opening, name: string): THREE.Texture => road.stand(leg, () => {
         const area = hit && t < hit.hit ? fallingAt(hit, t, path.cameraAt(t), width / height, clock.fps) : asked;
         const deeper = name.length < 3 ? road.openings(t, area).slice(0, 2) : [], farther = deeper.map((one, i) => beyond(one, name + i));
         const raw = canvas('raw', width, height, () => new three.WebGLRenderTarget(2, 2, {type: three.HalfFloatType, samples: 4, depthTexture: new three.DepthTexture(2, 2)}));
@@ -140,7 +149,7 @@ export function createDoors(three: typeof THREE, root: THREE.Object3D, render: R
         renderer.setRenderTarget(raw);
         renderer.clear();
         cropTo(raw, area);
-        const shot = painter.paint(path, t, renderer, raw, !flip && !hit && !pressed && !wave), color = raw.texture, depth = raw.depthTexture ?? undefined;
+        const shot = painter.paint(path, t, renderer, raw, !flip && !hit && !pressed && !wave && door.mist !== 'split'), color = raw.texture, depth = raw.depthTexture ?? undefined;
         // 正在掉下来的东西先画清楚，拖影在 slam.ts 里顺着它自己加
         const sharp = hit && t < hit.hit ? {clock: {...clock, fps: clock.fps * 100, worldFrame: t * clock.fps * 100}} : {};
         render({...input, ...sharp, color, depth, target: first, camera: shot.camera, area});
@@ -153,6 +162,7 @@ export function createDoors(three: typeof THREE, root: THREE.Object3D, render: R
       // 翻牌、砸入、印上去、浪拍过来：两边各画一整张，连贴在画面上的字一起，再交给它们合成
       const asked = openings.find(({flip, slam: hit, print: pressed, wash: wave}) => flip ?? hit ?? pressed ?? wave), early = asked?.slam && t < asked.slam.hit && !road.stand(asked.leg, () => fallingAt(asked.slam!, t, path.cameraAt(t), width / height, clock.fps));
       const whole = early ? undefined : asked, list = openings.filter(one => one !== asked).slice(0, 2), far = list.map((one, i) => beyond(one, String(i)));
+      const split = list.some(({door}) => door.mist === 'split');   // 能推的线：两边的字各归各，线推到哪就露到哪
       const flipping = whole?.flip && boardsAt(whole.flip, t, width / height, clock.fps);   // 翻牌只画两面各自露出来的那一块
       const inked = whole?.print, wave = whole?.wash, landed = Boolean(inked ? t >= inked.hit : wave && t >= wave.hit + SWAP), coming = inked ? !landed : wave && t < wave.hit - SWAP;   // 印上去的，碰上之前只画前一幕，之后只画后一幕；浪只有水盖满的那几帧两边都画
       const back = !whole || coming ? undefined : !flipping ? beyond(whole, wave ? 'w' : 'b') : flipping.back ? beyond({...whole, area: flipping.back}, 'b') : canvas('b', width, height, flatOne).texture;
@@ -161,10 +171,10 @@ export function createDoors(three: typeof THREE, root: THREE.Object3D, render: R
       painter.follow(input.camera);
       const here = list.length ? canvas('here', width, height, flatOne) : target;
       const flying = whole?.slam && t >= whole.slam.hit;   // 前一幕正在碎开，墙脚那点暗看不出来，省下来
-      if (!landed && (!flipping || flipping.front)) render({...input, target: here, bare: list.length > 0, ...(flipping ? {area: flipping.front} : {}), ...(flying ? {depth: undefined} : {})});
+      if (!landed && (!flipping || flipping.front)) render({...input, target: here, bare: list.length > 0 && !split, ...(flipping ? {area: flipping.front} : {}), ...(flying ? {depth: undefined} : {})});
       if (list.length) {
         const pages: THREE.Object3D[] = [];
-        root.traverseVisible(object => { if (object.userData.page && object.children.some(one => one.layers.isEnabled(FRONT_LAYER))) pages.push(object); });   // 会发光的字已经调在画面里了，记下它盖住哪儿
+        if (!split) root.traverseVisible(object => { if (object.userData.page && object.children.some(one => one.layers.isEnabled(FRONT_LAYER))) pages.push(object); });   // 会发光的字已经调在画面里了，记下它盖住哪儿
         const page = pages.length ? canvas('page', width, height, flatOne) : undefined;
         if (page) {
           const clear = renderer.autoClear, {layers} = input.camera, mask = layers.mask;
@@ -177,7 +187,7 @@ export function createDoors(three: typeof THREE, root: THREE.Object3D, render: R
           renderer.autoClear = clear;
         }
         compose(here.texture, input.color, input.depth, input.camera as THREE.PerspectiveCamera, list, far, target, undefined, page?.texture);
-        layPages(renderer, root, input.camera, target);
+        if (!split) layPages(renderer, root, input.camera, target);
       }
       if (whole?.slam) (slam ??= createSlam(three)).render(renderer, target.texture, back!, canvases.get('raw')!.depthTexture, camera!, whole.slam, t, width, height, input.target, clock.fps);
       if (inked) (print ??= createPrint(three)).render(renderer, back ?? target.texture, inked, path.cameraAt(t), t, width, height, input.target);

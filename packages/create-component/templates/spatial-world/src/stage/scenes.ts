@@ -33,6 +33,8 @@
  *                    那一面写法和门一样。这一幕头一眼要是一张占满画面的纸或者墙，停半秒再往后退，见 print.ts。声音自己带，quiet: true 是不要
  *   {wash: 'left'}    浪拍过镜头：浪头从左下角扑上来盖满玻璃，水退下去，露出这一幕，玻璃上挂着水珠，一共四秒。船上、海边、雨里，熬过去了、过了很久。
  *                    前一幕最后一秒镜头要往浪里沉，这一幕头三秒别放字，见 wash.ts。声音自己带，quiet: true 是不要
+ *   {split: t => 几成}   同一个地方、同一个机位，画面中间一条能推的线：左边是前一幕，右边是这一幕，两边都活着。返回线在画面横向几成处，写 1 是还没露出来，
+ *                    推到 0 正好是这一幕开头。先左右晃两下，压向一边停一停，再一把推到头。两幕坐标当成同一处，机位照前一幕的，这一幕接着用同一个机位函数就不跳。只差一样东西最有力
  *   'cut'            特意硬切
  *   ({from, to, at}) => 机位   自己写，from、to 是前后两幕的机位，at 是换的那一秒。joins.ts 里的三个都能直接传
  * takes 是连走带换一共几秒。前三种两边都在动、都是活的；换的时候镜头在走才好看，所以前一幕最后别停死，留一点往前的势头，后一幕第一站也别站着不动。
@@ -72,6 +74,7 @@ export type Change = 'cut' | Exclude<Enter, {by: 'match'}> | {takes?: number}
   | (Slam & {takes?: number; /** 镜头震多狠，不写 1 */ shake?: number; quiet?: boolean})
   | (Print & {takes?: number; quiet?: boolean})
   | (Wash & {takes?: number; quiet?: boolean})
+  | {split: number | ((t: number) => number)}
   | ((sides: {from: Camera; to: Camera; at: number}) => Camera | Crash);
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Row = {scene: Scene<any>; /** 怎么换进来，第一幕不用写 */ enter?: Change};
@@ -206,6 +209,14 @@ function washes(at: number, room: [number, number], {takes = COMES + DRIES, wash
   const pace = Math.min(takes / (COMES + DRIES), room[0] / COMES, room[1] / 0.48 / DRIES), hit = Math.round(at * FPS) / FPS, from = hit - COMES * pace;
   return {...apart('wash', Math.ceil((hit + DRIES * pace) * FPS) / FPS), opening: (_, t, area) => t <= from ? undefined : {door: MELT, show: 1, area, wash: {wash, ...(water ? {water} : {}), hit, takes: pace * (COMES + DRIES)}}};
 }
+/** 能推的线：线右边露出后一幕，两边同一个机位 */
+function splits(at: number, split: number | ((t: number) => number)): Joint {
+  const lineAt = typeof split === 'function' ? split : () => split;
+  return {...apart('split', Math.round(at * FPS) / FPS), to: () => SAME, opening(_, t, area) {
+    const show = lineAt(t), x = Math.max(area.x, show), w = area.x + area.w - x;
+    return w <= 0 ? undefined : {door: {...MELT, mist: 'split'}, show, area: {...area, x, w}};
+  }};
+}
 /** 印上去自己带的声音：一阵风压过来，拍上那一声又闷又脆，纸抖几下 */
 const printSound = (beat: string): NonNullable<Sound['hits']> => {
   const hit = (kind: 'whoosh' | 'boom' | 'book' | 'thud' | 'paper' | 'crease', s: number, gain: number, size?: number) => ({kind, at: moment(beat, s), gain, ...(size ? {size} : {})});
@@ -268,6 +279,7 @@ export function createFilm({scenes: rows, title, description, frame, voice, word
       if (typeof enter === 'object' && 'slam' in enter) return slams(at, room, enter);
       if (typeof enter === 'object' && 'print' in enter) return prints(at, room, enter);
       if (typeof enter === 'object' && 'wash' in enter) return washes(at, room, enter);
+      if (typeof enter === 'object' && 'split' in enter) return splits(at, enter.split);
       if (typeof enter === 'object' && !('by' in enter)) return pass(at, room, own, SAME, 'melt', enter.takes);
       return apart(typeof enter === 'string' ? enter : enter.by, cut, sidesOf(enter, cut, full(own[0](cut)), full(own[1](cut)), room));
     };

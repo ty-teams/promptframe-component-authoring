@@ -30,7 +30,7 @@ export const world = createFilm({title: '片名', description: '一句话', voic
 ]});
 ```
 
-`enter` 不写也接着走：镜头一路走过去，最快时化过去，前一幕收尾别停死。还能写 `'whip'` 甩、`'crash'` 撞、`{flip: 'left'}` 翻牌、`{slam: …}` 砸入、`{wash: 'left'}` 浪拍镜头、`'into'` `'out'` 进出照片，`'cut'` 硬切。见 `scenes.ts`。
+`enter` 不写也接着走：镜头一路走过去，最快时化过去，前一幕收尾别停死。还能写 `'whip'` 甩、`'crash'` 撞、`{flip: 'left'}` 翻牌、`{slam: …}` 砸入、`{wash: 'left'}` 浪拍镜头、`{split: …}` 中间一条线推过去、`'into'` `'out'` 进出照片，`'cut'` 硬切。见 `scenes.ts`。
 
 `room.ts`，一幕。时刻都写成「哪一段、走到几分之几」，改了秒数会一起顺延。没标“必填”的都可以不写：
 
