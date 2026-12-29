@@ -25,6 +25,9 @@ export const FIELD = 1.2;
 /** 骑兵绕圈时每一步在 press 的几成迈出 */
 export const RIDE = [0.03, 0.14, 0.25, 0.35, 0.46, 0.58, 0.74, 0.86];
 
+/** 四面合上，余尾散完、全静的那一刻 */
+const SHUT = ['closed', 0.844] as const;
+
 export const story: Story = {
   title: '坎尼',
   description: '公元前 216 年，一条弯下去的线怎样围住了比它多一倍的人。',
@@ -59,24 +62,43 @@ export const story: Story = {
     {beat: 'closed', offset: 0.7, seconds: 1.3, text: '四面都合上了。'},
     {beat: 'empty', offset: 1.0, seconds: 4.1, text: '一天之内，约七万人。另一位史家写的是四万八千。'},
   ],
+  // 全是真录音打底：一条不断的马蹄声从冲锋铺到合围，远近左右照镜头离骑兵多远写；步兵是脚步加铠甲，走一步涌一下
   sound: {
-    layers: [{kind: 'hum', from: ['lamp', 0.12], to: ['empty', 0.95], gain: 0.5}],
+    layers: [
+      {kind: 'hum', from: ['lamp', 0.12], to: ['order', 0.15], gain: 0.5},
+      {kind: 'breeze', from: ['order', 0], to: ['closed', 0.82], gain: 0.1},
+      {kind: 'gallop', from: ['river', 0.28], to: SHUT, gain: 1, fade: 0.7, along: [
+        {at: ['river', 0.36], far: 0.05, pan: 0.1},
+        {at: ['press', 0], far: 0.3, pan: 0},                                    // 他们跑在前头，镜头追
+        {at: ['press', 0.25], far: 0.12, pan: 0},
+        {at: ['press', 0.5], far: 0.5, pan: -0.35}, {at: ['press', 0.8], far: 0.62, pan: -0.7},   // 绕到罗马人背后，隔着人，又远又闷
+        {at: ['turn', 0.35], far: 0.95, pan: -0.3}, {at: ['turn', 0.85], far: 0.75, pan: 0.4},
+        {at: ['rear', 0.12], far: 0.5, pan: 0.2}, {at: ['rear', 0.34], far: 0, pan: 0, gain: 1.3},  // 从背后压上来
+        {at: ['closed', 0.1], far: 0.1, gain: 1.1}, {at: ['closed', 0.6], far: 0, gain: 1.4}, {at: ['closed', 0.84], far: 0.7, gain: 1.2},   // 蹄声往远处散开，七成秒才没
+      ]},
+      {kind: 'march', from: ['order', 0.05], to: SHUT, gain: 1, fade: 0.6, along: [
+        {at: ['order', 0.22], gain: 0.5}, {at: ['order', 0.8], gain: 0.5}, {at: ['facing', 0], gain: 0.2}, {at: ['river', 0.3], gain: 0.16},
+        {at: ['press', 0], gain: 0.2}, {at: ['press', 0.15], gain: 0.5}, {at: ['press', 0.9], gain: 0.7},
+        {at: ['turn', 0.2], gain: 0.45}, {at: ['rear', 0.3], gain: 0.4}, {at: ['closed', 0.1], gain: 0.5}, {at: ['closed', 0.62], gain: 1.2},
+      ]},
+      // 两翼的步兵，一左一右合过来
+      ...[-0.8, 0.8].map(pan => ({kind: 'march' as const, from: ['turn', 0.2] as const, to: SHUT, gain: [0.25, 0.7] as [number, number], fade: 0.6, along: [{at: ['turn', 0.2] as const, pan}, {at: ['closed', 0.8] as const, pan: pan / 2}]})),
+      {kind: 'armour', from: ['order', 0.05], to: SHUT, gain: 1, fade: 0.15, along: [
+        {at: ['order', 0.25], gain: 0.45}, {at: ['facing', 0.2], gain: 0.35}, {at: ['river', 0.4], gain: 0.15},
+        {at: ['press', 0.15], gain: 0.4}, {at: ['turn', 0.2], gain: 0.4}, {at: ['closed', 0], gain: 0.7}, {at: ['closed', 0.62], gain: 1.4}, {at: ['closed', 0.72], far: 0.45, gain: 0.7},
+      ]},
+      // 合上以后蹄声散开，铠甲还轻轻响一两下，再全静半秒，红木块才被拿走。镜头落到空格前再静半秒
+      {kind: 'hum', from: ['empty', 0], to: ['empty', 0.765], gain: 0.5}, {kind: 'hum', from: ['empty', 0.81], to: ['empty', 0.95], gain: 0.3},
+    ],
     hits: [
       {kind: 'click', at: ['lamp', 0.12], gain: 1},
-      ...[0.2, 0.27, 0.34, 0.41, 0.48].map(at => ({kind: 'knock' as const, at: ['order', at + 0.02] as const, gain: 1})),
-      ...[0.6, 0.68, 0.76].map(at => ({kind: 'knock' as const, at: ['order', at + 0.02] as const, gain: 0.6})),
-      {kind: 'drum', at: ['facing', 0.3], gain: 0.7},
-      {kind: 'slide', at: ['river', 0.36], gain: 0.8},
-      {kind: 'knock', at: ['river', 0.48], gain: 1.2},
-      ...RIDE.map(at => ({kind: 'knock' as const, at: ['press', at + 0.045] as const, gain: 0.4})),
-      {kind: 'slide', at: ['press', 0.1], gain: 1}, {kind: 'drum', at: ['press', 0.15], gain: 0.7},
-      {kind: 'slide', at: ['press', 0.38], gain: 1}, {kind: 'drum', at: ['press', 0.43], gain: 0.8},
-      {kind: 'slide', at: ['press', 0.68], gain: 1}, {kind: 'drum', at: ['press', 0.73], gain: 0.9},
-      {kind: 'slide', at: ['press', 0.9], gain: 0.7},
-      {kind: 'slide', at: ['turn', 0.3], gain: 0.9}, {kind: 'knock', at: ['turn', 0.38], gain: 1},
-      {kind: 'slide', at: ['turn', 0.64], gain: 0.9}, {kind: 'knock', at: ['turn', 0.72], gain: 1},
-      {kind: 'slide', at: ['rear', 0.3], gain: 1}, {kind: 'drum', at: ['rear', 0.46], gain: 0.95},
-      {kind: 'paper', at: ['empty', 0], gain: 0.8},
+      ...[0.2, 0.27, 0.34, 0.41, 0.48].map(at => ({kind: 'tramp' as const, at: ['order', at + 0.02] as const, gain: 0.7})),
+      ...[0.6, 0.68, 0.76].map(at => ({kind: 'tramp' as const, at: ['order', at + 0.02] as const, gain: 0.5})),
+      {kind: 'snort', at: ['facing', 0.4], gain: 0.4}, {kind: 'snort', at: ['river', 0.07], gain: 0.5},
+      {kind: 'neigh', at: ['river', 0.49], gain: 0.45},
+      ...[0.1, 0.38, 0.68, 0.9].map(at => ({kind: 'tramp' as const, at: ['press', at + 0.02] as const, gain: 1.1})),
+      ...[0.3, 0.64].map(at => ({kind: 'tramp' as const, at: ['turn', at + 0.02] as const, gain: 1})),
+      {kind: 'paper', at: ['empty', 0], gain: 1.3},
       {kind: 'click', at: ['empty', 0.95], gain: 0.9},
     ],
     sprinkles: [],

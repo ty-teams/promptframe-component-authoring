@@ -1,0 +1,26 @@
+马群、队伍、铠甲、喷鼻、马嘶的录音，都切自 Freesound 用户以 CC0 1.0（公有领域）发布的原件，可以随片子和工程自由分发。原件取自公开数据集 FSD50K（https://zenodo.org/record/4060432，数据集整体 CC BY 4.0）。去掉太低太高的部分和杂音，有的放慢了，首尾接上，存成单声道，12 到 20 kHz。
+
+gallop-1（没有人声的几段接起来，再叠一层放慢的）
+  Horse Galopp Race Pferderennen 02 .mp3          taddeo67          https://freesound.org/s/392237/
+  Horse Galopp horse-racing Pferderennen 03 .mp3  taddeo67          https://freesound.org/s/392236/
+  Horse Galopp Race Pferderennen 01 .mp3          taddeo67          https://freesound.org/s/392235/
+gallop-2
+  Cabalgando.wav                                  nmarciniegasm     https://freesound.org/s/237309/
+march-1（五条叠起来）
+  soil_17c_boots_run.wav                          sturmankin        https://freesound.org/s/278930/
+  soil_18c_trekkingboots_run.wav                  sturmankin        https://freesound.org/s/278931/
+  Walk on a gravel.wav                            14FPanskaSilovsky_Petr  https://freesound.org/s/419931/
+  Boots gravel wind                               Vortichez         https://freesound.org/s/432686/
+  Running with leather bag filled with rocks      Ephisus           https://freesound.org/s/391882/
+armour-1（三条叠起来，项链和螺母演铠甲，皮鞋演皮带）
+  Rattling_chain_necklace_01.wav                  _Stregone_        https://freesound.org/s/431156/
+  Rattling drawer box                             draftcraft        https://freesound.org/s/434333/
+  Leather.wav                                     romulofs          https://freesound.org/s/127555/
+snort-1
+  Horse Snort.wav                                 black_trillium    https://freesound.org/s/397236/
+snort-2
+  HORSE BLOWS FARM AMBIANCE.wav                   ohmypro           https://freesound.org/s/400702/
+neigh-1
+  Horse_Whinny.wav                                foxen10           https://freesound.org/s/149024/
+
+CC0 1.0：https://creativecommons.org/publicdomain/zero/1.0/

@@ -94,14 +94,22 @@ export type Moment = readonly [beat: string | number, at: number | string, later
  *   hall   大屋子，一秒半。不写就是它
  */
 export type Space = 'ear' | 'cabin' | 'tube' | 'field' | 'hall';
+/** 一群东西一直在动，都是真录音：gallop 马群奔跑，march 一队人的脚步，armour 铠甲和皮带的碎响。下面两项只有它们认 */
+type Crowd = {
+  kind: 'gallop' | 'march' | 'armour';
+  /** 沿途几刻离镜头多远、偏哪边，中间自己过渡。far 0 是跟前，1 是远得只剩闷响；pan -1 左 1 右；gain 再乘多少 */
+  along?: {at: Moment; far?: number; pan?: number; gain?: number}[];
+  /** 用几秒收尾，不写是 0.8。写 0.05 就是戛然而止 */
+  fade?: number;
+};
 /** 声音表。sound/make_sound.py 照着它合成一条，只有 recordings 例外：那是现成的声音，tools/plan.mjs 直接排进 spec.json */
 export type Sound = {
   /** 从某一刻起人在哪里，到下一行为止。已经响起的声音在原来的地方拖完；pads 是配乐，不跟着变 */
   spaces?: {from: Moment; kind: Space}[];
   /** 持续的底噪。gain 写两个数，就从前一个慢慢变到后一个；follow 大于 0 时，镜头越快声音越大 */
-  layers: {kind: 'wind' | 'stream' | 'waves' | 'rumble' | 'hum' | 'rain' | 'air' | /** 玻璃珠滚过木头，真录音。越响滚得越快 */ 'roll' | /** 真录的风，比 wind 自然 */ 'breeze'; from: Moment; to: Moment; gain: number | [from: number, to: number]; follow?: number}[];
+  layers: ({kind: 'wind' | 'stream' | 'waves' | 'rumble' | 'hum' | 'rain' | 'air' | /** 玻璃珠滚过木头，真录音。越响滚得越快 */ 'roll' | /** 真录的风，比 wind 自然 */ 'breeze' | Crowd['kind']; from: Moment; to: Moment; gain: number | [from: number, to: number]; follow?: number} & Omit<Crowd, 'kind'>)[];
   /** 落在某个动作上的短声 */
-  hits: {kind: 'splash' | 'drop' | 'thud' | 'chime' | 'click' | 'whoosh' | 'knock' | 'slide' | 'drum' | 'paper' | 'rip' | 'fold' | 'crease' | 'pluck' | 'tine' | /** 轻轻弹一下酒杯，真录音，用 note 写音高 */ 'glass' | /** 骨牌、木牌，脆而短 */ 'tile' | /** 一本书拍下去，闷 */ 'book' | /** 木门、木板，空腔里咚一声，门框再吱一下 */ 'door' | /** 石头、水泥硬碰硬，带碎渣 */ 'stone' | /** 很重的东西陷进沙土，低音慢慢散掉，沙石落一阵 */ 'slump' | /** 砸下来，带滚动和碎屑 */ 'boom' | /** 要倒没倒的吱呀 */ 'creak' | /** 往上拔，到 at 那一刻收住 */ 'riser'; at: Moment; gain: number; /** 多高的东西在响，米。不写当它是手边的小东西，door、stone、slump 照平常见到的大小来；门 2，石碑 12，楼 30，越大越低、越闷、拖得越长 */ size?: number; /** 只有 pluck（弦）、tine（钢片）、glass（酒杯）用：音高，Hz */ note?: number; /** 这一声响在别处，例如人在走廊，门在楼梯井那头关上 */ space?: Space}[];
+  hits: {kind: 'splash' | 'drop' | 'thud' | 'chime' | 'click' | 'whoosh' | 'knock' | 'slide' | 'drum' | 'paper' | 'rip' | 'fold' | 'crease' | 'pluck' | 'tine' | /** 轻轻弹一下酒杯，真录音，用 note 写音高 */ 'glass' | /** 骨牌、木牌，脆而短 */ 'tile' | /** 一本书拍下去，闷 */ 'book' | /** 木门、木板，空腔里咚一声，门框再吱一下 */ 'door' | /** 石头、水泥硬碰硬，带碎渣 */ 'stone' | /** 很重的东西陷进沙土，低音慢慢散掉，沙石落一阵 */ 'slump' | /** 砸下来，带滚动和碎屑 */ 'boom' | /** 要倒没倒的吱呀 */ 'creak' | /** 往上拔，到 at 那一刻收住 */ 'riser' | /** 一整队人踏上一步 */ 'tramp' | /** 马喷鼻 */ 'snort' | /** 马嘶 */ 'neigh'; at: Moment; gain: number; /** 多高的东西在响，米。不写当它是手边的小东西，door、stone、slump 照平常见到的大小来；门 2，石碑 12，楼 30，越大越低、越闷、拖得越长 */ size?: number; /** 只有 pluck（弦）、tine（钢片）、glass（酒杯）用：音高，Hz */ note?: number; /** 这一声响在别处，例如人在走廊，门在楼梯井那头关上 */ space?: Space}[];
   /** 一段时间里细碎的声音 */
   sprinkles: {kind: 'sparkle' | 'bubbles' | 'ticks' | /** 撕纸的一粒一粒，要自己定快慢时用，perSecond 二三十到七十；只要一声撕，hits 里排一个 rip */ 'rip'; from: Moment; to: Moment; perSecond: number; gain: number}[];
   /** 很淡的长音，把各段连成一口气。notes 是音高，单位 Hz */

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""照片子的 sound 表合成一条环境与音效轨：48kHz 立体声，只用 Python 自带的库。大多是现算的，折纸撕纸用 paper/ 里的真录音，骨牌、书、门、石头的碰撞，珠子滚过木头、风和玻璃用 knocks/ 里的。
+"""照片子的 sound 表合成一条环境与音效轨：48kHz 立体声，只用 Python 自带的库。大多是现算的，折纸撕纸用 paper/ 里的真录音，骨牌、书、门、石头的碰撞，珠子滚过木头、风和玻璃用 knocks/ 里的，马群、队伍、铠甲用 battle/ 里的。
 
   node --import ./tools/ts.mjs tools/plan.mjs                                  # 先算出 dist/cues.json
   python3 sound/make_sound.py dist/cues.json dist/sound.wav
@@ -171,15 +171,24 @@ def recorded(name):
     return TAPES[name]
 
 
-def tape_layer(name, begin, end, gain, speed, skips, send):
-    """一条首尾相接的录音一直放下去。gain 和 speed 是时间的函数，skips 是左右声道各从第几秒放起，错开才开阔"""
+def tape_layer(name, begin, end, gain, speed, skips, send, cutoff=None, pan=None):
+    """一条首尾相接的录音一直放下去。gain 和 speed 是时间的函数，skips 是左右声道各从第几秒放起，错开才开阔。cutoff 是高过多少 Hz 就滤掉，pan 是 -1 左到 1 右"""
     rate, data, _ = recorded(name)
     level, quick, size = controls(gain), controls(speed), len(data)
     for side in (0, 1):
         p, out, tail = skips[side] * rate % size, dry[side], bed[side]
+        lean = controls(lambda t: math.sqrt(max(0, 1 + (2 * side - 1) * pan(t)))) if pan else None
+        dull = controls(lambda t: 1 - math.exp(-2 * math.pi * cutoff(t) / RATE)) if cutoff else None
+        soft = soft2 = 0.0
         for i in range(max(0, int(begin * RATE)), min(N, int(end * RATE))):
             k = int(p)
             v = (data[k] + (data[k + 1 if k + 1 < size else 0] - data[k]) * (p - k)) / 32768 * level[i]
+            if lean:
+                v *= lean[i]
+            if dull:
+                soft += dull[i] * (v - soft)
+                soft2 += dull[i] * (soft - soft2)
+                v = soft2
             out[i] += v
             tail[i] += v * send
             p = (p + quick[i] * rate / RATE) % size
@@ -201,10 +210,44 @@ def breeze(a, b, gain, follow):
     tape_layer('breeze-1', a, b, lambda t: 0.4 * loud(t) * (1 - 0.6 * min(1, follow) + push(t)) * window(a, b, t), lambda t: 0.85 + 0.25 * push(t), (a, a + 3.3), 0.05)
 
 
+def ease_along(rows, name, usual):
+    """沿途几刻各是多少，中间平滑过渡"""
+    points = [(at(row['at']), row.get(name, usual)) for row in rows]
+
+    def value(t):
+        k = sum(1 for start, _ in points if start <= t)
+        if k in (0, len(points)):
+            return points[min(k, len(points) - 1)][1]
+        (a, low), (b, high) = points[k - 1], points[k]
+        return low + (high - low) * smooth(a, b, t)
+    return value
+
+
+# 一群东西：同一条录音错开位置、换个快慢叠几层，听着才是一群，也听不出在重复。头一层放得最清楚，左右几乎同时到，后面的垫着。每层：录音、快慢、左右声道各从第几秒放起、多响
+CROWDS = {
+    'gallop': (('gallop-1', 1.0, (0, 0.011), 0.52), ('gallop-2', 1.07, (0.02, 0), 0.42), ('gallop-1', 0.82, (3.1, 5.6), 0.34)),
+    'march': (('march-1', 1.0, (0, 0.013), 0.45), ('march-1', 0.88, (6.2, 2.3), 0.2)),
+    'armour': (('armour-1', 1.0, (0, 2.7), 0.2),),
+}
+
+
+def crowd(kind, a, b, gain, along, fade):
+    """离得远就轻、就闷，偏到哪边就从哪边来。along 一行都不写，就一直在眼前"""
+    loud, rows = growing(gain, a, b), along or [{'at': a}]
+    far, side, swell = ease_along(rows, 'far', 0), ease_along(rows, 'pan', 0), ease_along(rows, 'gain', 1)
+    level = lambda t: loud(t) * swell(t) * 0.1 ** far(t) * smooth(a, a + 0.8, t) * (1 - smooth(b - fade, b, t))
+    for name, quick, skips, share in CROWDS[kind]:
+        # 快慢和轻重各自起伏，像过坡、换脚步：几层轮着领头，同一段再放到时节奏和高低都变了
+        turn = lambda t: math.sin(0.83 * t / quick ** 2 + 17 * quick)
+        tape_layer(name, a, b, lambda t: share * level(t) * (1 + 0.42 * turn(t)), lambda t: quick * (1 + 0.08 * math.sin(0.41 * t / quick + 9 * quick) + 0.05 * turn(t + 1)), skips, 0.02, cutoff=lambda t: 7000 * 0.07 ** far(t), pan=side)
+
+
 REAL = {'roll': roll, 'breeze': breeze}
 for layer in SOUND['layers']:
     if layer['kind'] in REAL:
         REAL[layer['kind']](at(layer['from']), at(layer['to']), layer['gain'], layer.get('follow', 0))
+    if layer['kind'] in CROWDS:
+        crowd(layer['kind'], at(layer['from']), at(layer['to']), layer['gain'], layer.get('along'), layer.get('fade', 0.8))
 for number, (start, kind) in enumerate([(-1.0, 'hall'), *moves] if moves else []):
     if kind != 'ear':  # 换地方那一刻，用 0.06 秒从上一路挪到这一路，听不出接缝
         end = [*moves, (TOTAL + 1, None)][number][0]
@@ -294,7 +337,7 @@ def paper(t, g):
 
 def one_of(family):
     """同一样东西录了好几条，随便挑，只是不连着放同一条"""
-    names = sorted(path.stem for path in Path(__file__).parent.glob(f'knocks/{family}-*.wav'))
+    names = sorted(path.stem for path in Path(__file__).parent.glob(f'*/{family}-*.wav'))
     LAST[family] = rng.choice([name for name in names if name != LAST.get(family)])
     return LAST[family]
 
@@ -435,6 +478,13 @@ def slump(t, g):
         k += rng.expovariate(14 * math.exp(-0.9 * k) + 3)
 
 
+def tramp(t, g):
+    """一整队人踏上一步：脚步涌上来，铠甲跟着响"""
+    for side in (0.2, 0.8):  # 左右各抓一截，涌得快、落得慢
+        tape('march-1', t - 0.12, 0.62 * g, rng.uniform(0.85, 1), side, length=1.1, skip=rng.uniform(0, 7), edge=0.12, fade=2.2)
+        tape('armour-1', t - 0.06, 0.26 * g, rng.uniform(0.85, 1.05), 1 - side, length=0.9, skip=rng.uniform(0, 4.5), edge=0.08, fade=3)
+
+
 def boom(t, g):
     """砸下来：一声闷响，地面跟着滚一阵，碎屑最后才落完"""
     slow = big ** 0.22
@@ -488,6 +538,9 @@ HITS = {
     'stone': stone,
     'slump': slump,
     'boom': boom,
+    'tramp': tramp,
+    'snort': lambda t, g: tape(one_of('snort'), t, 0.4 * g, 1, 0.35),
+    'neigh': lambda t, g: tape('neigh-1', t, 0.4 * g, 1, 0.4, send=0.3),
     'creak': creak,
     'riser': riser,
 }
