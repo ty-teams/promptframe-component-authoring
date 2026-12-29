@@ -7,7 +7,7 @@
  *     {at: [2.5, 1.5, -2], aim: [0, .3, 0], color: [.4, .55, 1], power: 2, size: 1.2},              // 窗外的冷光
  *   ],
  *
- *   at 灯在哪，aim 照向哪一点；color 是线性颜色；power 多亮：1 就是一个单位远处和白色主光一样亮，远一倍暗到四分之一
+ *   at 灯在哪，aim 照向哪一点，不写就是四面都照（马灯、蜡烛、篝火），影子只往下投，四周两三米；color 是线性颜色；power 多亮：1 就是一个单位远处和白色主光一样亮，远一倍暗到四分之一
  *   size 灯面多宽，越大影子越软、倒影越大；beam 光束张角（度），不写是 100
  *
  * 实体、模型、角色、手、地面、纸、水自动吃到灯，影子也自动算，不用 createShadow。云烟（billow）不吃灯。
@@ -15,7 +15,7 @@
  * 亮东西映到旁边的颜色跟着 grade.contact 走，写 0 就没有。自己会发光的灯罩用 surface 里的 glow。
  */
 import type * as THREE from 'three';
-import type {Lamp} from './types';
+import type {Lamp, Path, Volume} from './types';
 
 const SHADOWED = 2;
 const PIXELS = 1024;
@@ -86,8 +86,9 @@ export function createLamps(three: typeof THREE) {
           color[i]!.set(0, 0, 0, 0);
           continue;
         }
+        const round = !lamp.aim; // 四面都照：影子图从灯往正下方看，张到 150 度，够盖住脚边两三米
         from.set(...lamp.at);
-        to.set(...lamp.aim);
+        if (lamp.aim) to.set(...lamp.aim); else to.copy(from).y -= 1;
         way.subVectors(to, from);
         const far = way.length();
         if (far < 1e-4) way.set(0, -1, 0);
@@ -97,18 +98,21 @@ export function createLamps(three: typeof THREE) {
         at[i]!.set(...lamp.at, Math.max(lamp.size, 0.005) / 2);
         aim[i]!.set(way.x, way.y, way.z, Math.cos(half));
         color[i]!.set(lamp.color[0] * lamp.power, lamp.color[1] * lamp.power, lamp.color[2] * lamp.power, Math.cos(half * 0.65));
+        if (round) { aim[i]!.w = -3; color[i]!.w = -2; }
         if (i >= SHADOWED) continue;
         const camera = cameras[i]!;
-        camera.fov = Math.min(140, beam);
-        camera.near = Math.max(0.02, far * 0.08);
-        camera.far = far * 4 + 4;
+        const pixels = round ? PIXELS * 2 : PIXELS;
+        if (targets[i]!.width !== pixels) targets[i]!.setSize(pixels, pixels);
+        camera.fov = round ? 150 : Math.min(140, beam);
+        camera.near = round ? 0.03 : Math.max(0.02, far * 0.08);
+        camera.far = round ? 12 : far * 4 + 4;
         camera.position.copy(from);
         camera.up.set(0, Math.abs(way.y) > 0.99 ? 0 : 1, Math.abs(way.y) > 0.99 ? -1 : 0);
         camera.lookAt(from.x + way.x, from.y + way.y, from.z + way.z);
         camera.updateProjectionMatrix();
         camera.updateMatrixWorld(true);
         matrix[i]!.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(camera.projectionMatrix).multiply(camera.matrixWorldInverse);
-        lens[i]!.set(camera.near, camera.far, 2 * Math.tan((camera.fov * Math.PI) / 360), 1 / PIXELS);
+        lens[i]!.set(camera.near, camera.far, 2 * Math.tan((camera.fov * Math.PI) / 360), 1 / pixels);
       }
     },
     dispose() {
@@ -199,3 +203,30 @@ vec3 studioRoom(vec3 d, float rough){
   return vec3(.08 + .3*smoothstep(-.3, .8, d.y) + strips*up);
 }
 `;
+
+/** 夜里的潮气被灯照亮的那一团光晕，越靠近灯越亮，被东西挡住的那段不算。写在 cinema 的 extras 里：volume: lampHaze(.05) */
+export const lampHaze = <P extends Path>(thick = 0.05): Volume<P> => {
+  const at = new Float32Array(16), color = new Float32Array(12);
+  return {
+    uniforms: {uHazeAt: {value: at}, uHazeColor: {value: color}},
+    update(path, t) {
+      const lamps = path.lampsAt?.(t) ?? [];
+      for (let i = 0; i < 4; i += 1) {
+        const lamp = lamps[i], power = (lamp?.power ?? 0) * thick;
+        at.set(lamp ? [...lamp.at, lamp.size / 2] : [0, 0, 0, 1], i * 4);
+        color.set(lamp ? lamp.color.map(c => c * power) : [0, 0, 0], i * 3);
+      }
+      return lamps.length > 0;
+    },
+    glsl: /* glsl */ `
+      uniform vec4 uHazeAt[4]; uniform vec3 uHazeColor[4];
+      vec4 marchVolume(vec3 eye, vec3 ray, float stop, float jitter){
+        vec3 sum = vec3(0.);
+        for (int i = 0; i < 4; i++) {
+          vec3 to = uHazeAt[i].xyz - eye; float b = dot(to, ray), c = sqrt(max(dot(to, to) - b*b, 0.) + uHazeAt[i].w*uHazeAt[i].w + 1e-4);   // 离灯最近时有多近
+          sum += uHazeColor[i]*(atan((stop - b)/c) + atan(b/c))/c;
+        }
+        return vec4(sum, 1.);
+      }`,
+  };
+};

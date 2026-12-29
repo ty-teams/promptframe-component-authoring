@@ -93,26 +93,27 @@ export const room: Scene = {
 
 换别的做法：
 
-- **一幕里去几个地方**：走一条路，一个镜头到底。穿过一扇门到下一处，门是两边共有的一块面：窗、图、水滴。细处见 `../stage/road.ts` 开头：
+- **一幕里去几个地方**：走一条路，一个镜头到底。穿过一扇门到下一处，门可以是窗、图、水滴。细处见 `../stage/road.ts` 开头：
   `createRoad(timeline, [{in: 'room', stops: [{beat, at, eye, look, fov, hold: 5}]}, {by: 门}, {in: 'sky', stops}])`
   - 走 2 到 6 秒，停下来再说要紧话。停的是镜头，不是画面：主角接着动，字这时候出。
   - 门选画面里本来就有、和下一处有关系的东西，差几千倍也行。云、雾、黑写 `mist`，撕口写 `drawn`。
 - **镜头表**：`cameraAt: createShots(timeline, [{beat, at, from: {eye, look, fov}, to}])`，世界坐标，不写 `to` 就锁死，加 `hold: 2` 是早两秒走到停住。行里能加自己的项，用 `cameraAt.at(t)` 取回。这里不写 `enter` 是硬切，写了就接着换，词和幕表的一样；`{by: 'match', was: 0.4, now: 60}` 前后两样东西接在同一处，写各自的半径。能调的见 `../stage/enter.ts`，整段的照 `samples/transitions/`。
 - **一幕里换布景**：每个布景写成 `stage => ({objects, update, dispose})`，用 `../stage/sets.ts` 的 `createSets` 装起来，`show(名字)` 换景。
 - **拼东西**：`createWorkshop` 有圆角盒、车件、弯管、放样、带洞的板，一把椅子拼好 `build({count: 8})` 摆八把。近看再加铆钉、螺栓、板缝，磨损自带；车件加 `open` 就是剖开。写法在 `../stage/workshop.ts` 开头，样子看 `samples/compressor.ts`。
-- **第一视角**：在找、在跑、在躲时用。`cameraAt: createEyes(timeline, {body, gaze, breath, steps, hits})`，身体走到哪、眼睛看什么分两张表写，身体再颠，眼睛也钉在看着的那样东西上；抖动只来自呼吸、脚步和碰撞，不写就不抖。写法在 `../stage/eyes.ts` 开头，照 `samples/hallway.ts` 改。
+- **第一视角**：`cameraAt: createEyes(timeline, {body, gaze, breath, steps, hits})`，身体走到哪、眼睛看什么分两张表写，身体再颠，眼睛也钉得住；呼吸、脚步、碰撞不写就不抖。写法在 `../stage/eyes.ts` 开头，照 `samples/hallway.ts` 改。
 - **光会变**：`lightAt: createDaylight(timeline, keys, 方位角)`，每行 `{beat, at}` 加 `light` 那些项，`sun` 只写高度角。`lightAt` 的返回值里加 `air: {haze: 1/800}`，雾就能起能散。
-- **灯**（桌面、书房、夜里的戏）：`createPath` 里写 `lampsAt: t => [{at, aim, color, power, size, beam}]`，最多四盏，近亮远暗，影子和金属上的倒影自动有。写法在 `../stage/lamps.ts` 开头，样子看 `samples/desk/`。
+- **灯**（桌面、书房、夜里的戏）：`createPath` 里写 `lampsAt: t => [{at, aim, color, power, size, beam}]`，最多四盏，近亮远暗，影子和倒影自动有。不写 `aim` 就四面都照：马灯、篝火。写法在 `../stage/lamps.ts` 开头，样子看 `samples/desk/`。
 - **逐个亮起**：`createSolids` 加 `pick: i => [i, 0, 0, 0], declare: 'uniform float uLit;', uniforms: {uLit: {value: 0}}`，surface 写 `glow += vec3(1., .6, .2)*clamp(uLit - vPick.x, 0., 1.);`，update 里把 `box.uniforms.uLit.value` 从 0 加到个数。
+- **草地**：`../stage/grass.ts` 的 `createGrass(stage, {center, height, wind})`，灯从草尖透过来，风一阵阵过。照 `samples/meadow` 改。
 - **一个接一个**（骨牌、灯一盏盏亮、产量一年年翻）：`../stage/chain.ts` 里 `createChain` 排好每一下在第几秒，`chainSound` 照它配出整条声音，越大越沉，`createChase` 跟着越来越大的那个拍。样子看 `samples/transitions/relay.ts`。
 - **平面版面**：幕表里写 `look: plain()`（文件 plain），颜色原样显示。底色：`const back = createPage(three, {behind: true})`，`back.block(颜色, 0, 0, 1280, 720)`，也要 `follow`。
 - **成像**：`grade` 还能改 `exposure: 1, vignette: .16, rays: 0, tone: .3`，后几项越大越浓。白东西成了死白就把 `exposure` 降到 .5。
 - **树影、窗影**：光里加 `gobo: {by: 'leaves', size: 0.3}` 或 `{by: 'window', size: 1}`，画外不用真有树和窗。
 - **调色跟着剧情变**：`grade: (t, path) => mixGrade(night, day, ease(4, 6, t))`。`bloomFrom: 1.3` 只让亮处发光（这时 `bloom` 用 .3 到 .7），`contrast: 1.15` 拉开反差，`shadows`、`highlights` 各乘一个颜色。
 - **机身倾斜**：机位表加 `roll: 5`，单位度，往右压。
-- **跨很多倍的镜头**：一口气从桌面拉到星球，用 `zoom.ts` 的 `createLogRig(timeline, camera)`，动手前看 `samples/zoom/README.md`。
+- **跨很多倍的镜头**：从桌面拉到星球，用 `zoom.ts` 的 `createLogRig(timeline, camera)`，动手前看 `samples/zoom/README.md`。
 - **倒影**只有地面和水面有，`wet` 越大越清楚。要桌面有倒影，就拿地面当桌面，用 `discard` 裁边。
-- **水面**：湖、河、要看清倒影的水，用 `createWater` 代替 floor，照 `samples/water` 写。开阔的海用 `createSea`，贴着浪尖到几千米高空是同一片，船坐在浪上，身后自己拖航迹，加 `spray: true` 船头翻白浪、甩水花；云接 `createBillow` 的 `layer`，光只写几点钟 `hourLight(17.5, 60)`。写法在 `../stage/sea.ts` 开头，照 `samples/harbor.ts` 改。
+- **水面**：湖、河、要看清倒影的水，用 `createWater` 代替 floor，照 `samples/water` 写。开阔的海用 `createSea`，从浪尖到高空是同一片，船坐在浪上，身后自己拖航迹，加 `spray: true` 船头翻白浪、甩水花；云接 `createBillow` 的 `layer`，光只写几点钟 `hourLight(17.5, 60)`。写法在 `../stage/sea.ts` 开头，照 `samples/harbor.ts` 改。
 - **云、烟、火**：能钻过去的云层、被风吹弯的烟柱、亮一下再变黑的火球，用 `createBillow`，光跟着 `lightAt` 走。写成这一幕的 `volume: stage => createBillow(…)`，写法和不合适的地方在 `../stage/billow.ts` 开头，样子看 `samples/summit.ts`。落地喷的灰、脚边的淡烟、光里的浮尘用 `createDust`，见 `../stage/dust.ts`。
 - **光点**：`createPoints(stage, {count, color, size, place: (i, random) => ({from, to})})`，`.points` 放进返回值的 `front`，每帧 `.update({travel, alpha, height})`，height 是 update 的第三个参数。
 - **沿着一条路走的东西**：光线、电流、气流、水流。讲“什么从哪儿到哪儿”就用它。`createFlow(stage, {kind: 'beads', paths: [[起点, 中间点, 终点]], color, width: .02})`，`kind` 有三种：`light` 一整条亮线，`beads` 一粒粒往前跑，`wisp` 一束断断续续的细丝。`.mesh` 放进 `objects`，每帧 `.update({reach, height})`，`reach` 从 0 到 1 就是从头长到尾。亮的背景上加 `solid: 1`。样子看 `samples/flow/`。
@@ -125,7 +126,7 @@ export const room: Scene = {
 - **材质和打光**：纸、陶、木、漆、石、绒、冰、织物、砖、金属的现成材质在 `../stage/surfaces`，写法 `createSolids(stage, {geometry, ...clay()})`。旧船壳、油罐、集装箱用 `weathered`；不锈钢盘子、锅用 `brushed({along: 'round'})`；旧金属加 `old`。选哪种、影子软硬、怎么透光，看 `samples/surfaces.md`。
 - 没有 three 的灯，`MeshStandardMaterial` 会全黑；`.glb` 模型用 `createModel` 放进来就正常。颜色是线性值。
 
-声音默认要有，用户要静音才不交：先铺底噪，再给动作配短声。先挑真录音，layers：breeze sea deep gurgle rapids engine pen room（可写 `pitch` 变调）roll gallop march armour；hits：plunge breach skip swish breath coin clink clock glass tile book door stone slump tramp snort neigh。另有 layers：wind stream waves rumble hum rain air；hits：splash drop thud chime click whoosh knock slide drum paper fold crease rip boom creak riser pluck tine（详见 `types.ts`；creak、riser 后接 slump、boom）。短声能写 `size`（多高，米）：门 2，楼 30；sprinkles（加 `perSecond`）：sparkle bubbles ticks rip。`spaces` 写何时在哪里（`under` 是水下），短声也能写。马队看 `cannae`。
+声音默认要有，用户要静音才不交：先铺底噪，再给动作配短声。先挑真录音，layers：breeze sea deep gurgle rapids engine pen room grass（可写 `pitch` 变调）roll gallop march armour；hits：plunge breach skip swish breath coin clink clock hook glass tile book door stone slump tramp snort neigh。另有 layers：wind stream waves rumble hum rain air；hits：splash drop thud chime click whoosh knock slide drum paper fold crease rip boom creak riser pluck tine（详见 `types.ts`；creak、riser 后接 slump、boom）。短声能写 `size`（多高，米）：门 2，楼 30；sprinkles（加 `perSecond`）：sparkle bubbles ticks rip。`spaces` 写何时在哪里（`under` 是水下），短声也能写。马队看 `cannae`。
 
 ## 跟着旁白的字走
 
@@ -157,7 +158,7 @@ createSolids(stage, {geometry: new three.BoxGeometry(1, 1, 1), color: hex('#ffff
 
 观众一眼认得、曲面又复杂的东西，用现成的 `.glb`：车、家具、乐器、动物、雕像。形状简单的（盒子、瓶罐、书、楼、图表），以及要变形、要剖开、要成百上千个的，还是用代码捏，更小也更好改。
 
-`.glb` 放 `public/`，这一幕里写 `models: ['car.glb']`，`build` 里 `createModel(stage, {model: stage.models.car, height: 1.4})`，自动量大小、居中、落地，吃这个世界的光、影子和倒影。去哪找、多大合适、太大怎么瘦身，都写在 `../stage/model.ts` 开头。
+`.glb` 放 `public/`，这一幕里写 `models: ['car.glb']`，`build` 里 `createModel(stage, {model: stage.models.car, height: 1.4})`，自动量大小、居中、落地，吃这个世界的光、影子和倒影。去哪找、太大怎么瘦身，都写在 `../stage/model.ts` 开头。
 
 ## 手
 
@@ -177,23 +178,24 @@ createSolids(stage, {geometry: new three.BoxGeometry(1, 1, 1), color: hex('#ffff
 
 ## 样片
 
-拆做法用，不要照搬。改 `src/world.ts` 的路径就能看；`createPath`、`build` 和一幕里的写法一样，`extras` 那几项搬过来直接写在幕里。整片在 `samples/`：
+拆做法用，不要照搬。改 `src/world.ts` 的路径就能看；`extras` 那几项搬过来直接写在幕里。都在 `samples/`：
 
 - **`dew` 拍竖屏先看它**：57 秒跟着一颗水汽，从冰箱门边到清晨的叶子。`tale` 68 秒钻进三层世界再倒带回来。
 - **`musicbox` 讲东西里面怎么工作先看它**：42 秒竖屏，掀开八音盒钻进去看零件怎么动。齿轮和抛光金属可以直接拿走。
-- 这三部各有一页 `README.md` 讲做法。
-- `flow` 17 秒，风推叶片，电进灯，光成彩虹。讲原理时看它。
-- `toycar` 10 秒，一辆模型车：灯管从车头扫到车尾。用模型、拍漆面和金属时看它。
-- `handover` 10 秒，一只手拿起杯子，递到另一只小手里。有人在做事时看它。
-- `waiting` 12 秒，男孩等妈妈回家，起身递上热饮。有人物要演戏时看它。
-- `downpour` 24 秒横屏，街上突然下雨，一群人反应各不相同，最后落到一张脸上。要让人群有戏时看它。
-- `hallway` 13 秒，第一视角追着一只皮球跑过走廊。要身在其中时看它。
-- `harbor` 9.7 秒横屏，雾里的小渔船，镜头从浪尖一路升到云上。要大海、高空、远景时看它。
-- `freighter` 10 秒横屏，一艘旧货轮。要漆和锈、船头浪花时看它。
-- `summit` 13 秒，热气球从云里升出来，远处山顶炸开。要云、烟、火时看它。
-- `dive` 9.2 秒横屏，水上飞机贴着瀑布扎进峡湾。机位由 `../stage/flight.ts` 从一条路线算出来。
-- `dolphin` 8.6 秒横屏，海豚扎进水里，穿过鱼群。水下的颜色、光柱、水花、气泡在 `../stage/underwater.ts`。
-- `atlas` 10 秒横屏，桌上一张海图，船站起来，等高线长成山。图纸变实景在 `../stage/chart.ts`。
+- 这三部各有 `README.md`。
+- `meadow` 9 秒，夜里一盏马灯。守夜、等人时看它。
+- `flow` 17 秒，风推叶片，电进灯。讲原理时看它。
+- `toycar` 10 秒，灯管扫过一辆模型车。看模型、漆面和金属。
+- `handover` 10 秒，一只手把杯子递到小手里。有人做事时看它。
+- `waiting` 12 秒，男孩等妈妈回家。看人物演戏。
+- `downpour` 24 秒横屏，街上突然下雨，一群人各有反应。要让人群有戏时看它。
+- `hallway` 13 秒，第一视角追着皮球跑过走廊。
+- `harbor` 9.7 秒横屏，小渔船，镜头从浪尖升到云上。看大海、高空、远景。
+- `freighter` 10 秒横屏，旧货轮，看漆、锈和船头浪花。
+- `summit` 13 秒，热气球出云，山顶炸开。看云、烟、火。
+- `dive` 9.2 秒横屏，水上飞机扎进峡湾。机位由 `../stage/flight.ts` 从路线算出来。
+- `dolphin` 8.6 秒横屏，海豚穿过鱼群。水下的颜色、光柱、水花、气泡在 `../stage/underwater.ts`。
+- `atlas` 10 秒横屏，海图上船站起来，等高线长成山。图纸变实景在 `../stage/chart.ts`。
 - `water` 长镜头，云和透镜；`cannae` 一镜到底，跟着骑兵绕战场一圈；`zoom/nest` 穿过六个世界，`zoom/pull` 从一盏灯拉远百万倍。
 
 **对焦**：主角实、前后虚。给这一幕加一项，`distance` 是镜头到主角多远，`blur` 是虚多少（1 约等于微距，0 全清楚）；拉到全景时收小。版面上的字不会跟着虚。换焦点看 `samples/dew/path.ts` 的 `focusAt`。

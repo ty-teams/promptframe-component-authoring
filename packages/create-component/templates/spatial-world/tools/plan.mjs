@@ -179,7 +179,7 @@ const joins = poses.flatMap((pose, f) => {
 const passed = [...(path.road?.crossings ?? []).map(at => ({by: 'door', at})), ...(path.changes ?? [])].map(({by, at}) => ({by, at: Number(at.toFixed(3))})).sort((a, b) => a.at - b.at);
 const cues = {
   fps: FPS, seconds: timeline.total, speed, joins: [...joins, ...passed].sort((a, b) => a.at - b.at),
-  sound: Object.fromEntries(Object.entries(made).map(([kind, rows]) => [kind, rows.map(function timed(row) { return {...row, ...Object.fromEntries(['at', 'from', 'to'].filter(name => typeof row[name]?.[0] === 'number' || row[name]?.[2]).map(name => [name, second(row[name])])), ...(row.along ? {along: row.along.map(timed)} : {})}; })])),
+  sound: Object.fromEntries(Object.entries(made).map(([kind, rows]) => [kind, rows.map(function timed(row) { return {...row, ...Object.fromEntries(['at', 'from', 'to'].filter(name => typeof row[name]?.[0] === 'number' || row[name]?.[2]).map(name => [name, second(row[name])])), ...(row.along ? {along: row.along.map(timed)} : {}), ...(row.pitch ? {pitch: row.pitch.map(([moment, times]) => [timed({at: moment}).at, times])} : {})}; })])),
   beats: story.beats.map(beat => ({id: beat.id, start: timeline.when(beat.id), seconds: timeline.seconds[beat.id]})),
   narration: lines.map(({start, seconds, text, words}) => ({start, seconds, text, words: words && (recorded[story.voice.findIndex(one => one.words === words)]?.words ?? words)})),
 };

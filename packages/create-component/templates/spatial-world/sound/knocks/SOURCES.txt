@@ -48,5 +48,7 @@ pen-1                           WritingPen.wav              vsipereck        htt
 tock-1 tock-2 tock-3            Clock                       derjuli          https://freesound.org/s/426221/
 room-1（两条叠起来）            Clock（两下之间的空当）     derjuli          https://freesound.org/s/426221/
                                 Viento noche.wav            josecruz98       https://freesound.org/s/393004/
+grass-1（风过树叶，听着和高草一样）  RustlingLeaves01.wav   nickyg11p        https://freesound.org/s/390849/
+hook-1                          Chain pulley 750kg - Pulled up 1 short  ldezem  https://freesound.org/s/386172/
 
 CC0 1.0：https://creativecommons.org/publicdomain/zero/1.0/

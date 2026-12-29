@@ -247,7 +247,7 @@ def going(name, much, wide):
     return play
 
 
-REAL = {'roll': roll, 'breeze': going('breeze-1', 0.4, 3.3), 'sea': going('sea-1', 0.5, 2.3), 'deep': going('deep-1', 0.9, 2.5), 'gurgle': going('gurgle-1', 0.6, 1.9), 'engine': going('engine-1', 0.5, 0), 'rapids': going('rapids-1', 0.5, 1.5), 'pen': going('pen-1', 0.5, 0), 'room': going('room-1', 0.5, 1.5)}
+REAL = {'roll': roll, 'breeze': going('breeze-1', 0.4, 3.3), 'sea': going('sea-1', 0.5, 2.3), 'deep': going('deep-1', 0.9, 2.5), 'gurgle': going('gurgle-1', 0.6, 1.9), 'engine': going('engine-1', 0.5, 0), 'rapids': going('rapids-1', 0.5, 1.5), 'pen': going('pen-1', 0.5, 0), 'room': going('room-1', 0.5, 1.5), 'grass': going('grass-1', 0.5, 2.6)}
 for layer in SOUND['layers']:
     if layer['kind'] in REAL:
         REAL[layer['kind']](at(layer['from']), at(layer['to']), layer['gain'], layer.get('follow', 0), layer.get('pitch'))
@@ -535,6 +535,11 @@ def clock(t, g):
     tape(one_of('tock'), t, 0.5 * g * (0.4 + 0.7 * near), rng.uniform(0.96, 1.03), rng.uniform(0.6, 0.74), send=0.6 - 0.45 * near)
 
 
+def hook(t, g):
+    """挂在钩子上的铁提手晃过去磨一下，很轻"""
+    tape('hook-1', t, 0.5 * g, rng.uniform(0.62, 0.74), rng.uniform(0.5, 0.66), send=0.1)
+
+
 def tramp(t, g):
     """一整队人踏上一步：脚步涌上来，铠甲跟着响"""
     for side in (0.2, 0.8):  # 左右各抓一截，涌得快、落得慢
@@ -589,7 +594,7 @@ HITS = {
     'tine': lambda t, g, note=880.0: (tone(t, 2.4, note, 0.22 * g, attack=0.002, send=0.35, shape=5.5), tone(t, 0.45, note * 6.27, 0.05 * g, attack=0.001, send=0.3, shape=6), burst(t, 0.012, 0.05 * g, 0.6, attack=0.0005, decay=260, send=0.05)),  # 一头固定的钢片：八音盒、拇指琴
     'glass': lambda t, g, note=622.0: tape('glass-1', t, 0.5 * g, note / 622, rng.uniform(0.3, 0.7), send=0.9, edge=0.012),  # 指甲轻轻弹一下酒杯
     'plunge': plunge,
-    'breach': breach, 'skip': skip, 'swish': swish, 'coin': coin, 'clink': clink, 'clock': clock,
+    'breach': breach, 'skip': skip, 'swish': swish, 'coin': coin, 'clink': clink, 'clock': clock, 'hook': hook,
     'breath': lambda t, g: tape('breath-1', t, 0.7 * g, rng.uniform(0.7, 0.8), send=0.2, edge=0.01),
     'whoosh': lambda t, g: burst(t - 0.35, 1.3, 0.5 * g, 0.16, attack=0.4, decay=2.6),
     'tile': tile,
