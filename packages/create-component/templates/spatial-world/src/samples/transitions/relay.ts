@@ -7,7 +7,7 @@
  *   三处地方一条路       gate 和 createRoad：相框、大门是两扇门（road.ts），两边地面一样高，队伍在一条线上。只要一处，留一个 create
  *   镜头跟着尺寸走       beside：机位照正在倒的那块的个头写，块越大退得越远、抬得越高，它在画面里总是那么大
  *   落地有分量           createChips（碎块）、jolt 和 sink（镜头一震、一沉）、quake（沙纹一抖）、look 里的 volume 和 DUST（尘土贴着地推开一圈）
- *   声音跟着尺寸变       sound：chainSound 照每块多高、什么做的，自己排出多低、多响、余震多久（stage/chain.ts）
+ *   声音跟着尺寸变       sound：chainSound 照每块多高、什么做的，自己排出多低、多响、尾巴拖多久
  */
 import type * as THREE from 'three';
 import {createActing, createActor, wool, type ActorLook} from '../../stage/actor';
@@ -88,12 +88,10 @@ const base: Grade = {...studio, bloomFrom: 1.4, bloom: 0.28, contrast: 1.1, vign
 const air = {haze: 0.0022, veil: 0.9, disc: 1, stars: 0};
 
 /** 大块落地，镜头跟着地面一震：按尺寸涨，小块几乎没有 */
-const jolt = (t: number) => LANDINGS.reduce((sum, {at, tall}, i) => { const s = t - at; return s < 0 ? sum : sum + SHAKE * (i === LAST ? 1.6 : 0.6) * (tall / 10) ** 1.4 * Math.exp(-s * 6) * Math.sin(s * 34); }, SHAKE * 0.5 * rolling(t, 0.45) * Math.sin(t * 40));
+const jolt = (t: number) => LANDINGS.reduce((sum, {at, tall}, i) => { const s = t - at; return s < 0 ? sum : sum + SHAKE * (i === LAST ? 1.6 : 0.6) * (tall / 10) ** 1.4 * Math.exp(-s * 6) * Math.sin(s * 34); }, SHAKE * 0.26 * rumble(t) * (Math.sin(t * 40) + 0.6 * Math.sin(t * 27)));
 
-/** 余震：落地后第几秒又滚过来一阵，多大（按最后那一下算）。和 chainSound 里的三声对着，声音到，地面、碎石、尘土跟着动 */
-const AFTER: [later: number, much: number][] = [[0.42, 0.5], [0.95, 0.36], [1.7, 0.26]];
-/** 刚过来的那阵还剩多少劲。lasts 是一阵几秒 */
-const rolling = (t: number, lasts: number) => AFTER.reduce((sum, [later, much]) => { const u = (t - LANDINGS[LAST]!.at - later) / lasts; return u > 0 && u < 1 ? sum + much * 4 * u * (1 - u) : sum; }, 0);
+/** 石碑落地以后地还在抖：一口气慢慢小下去，和声音的尾巴一样长。落地那一下是 jolt 管的，这里从零起来，两样才不会撞成一跳 */
+const rumble = (t: number) => { const s = t - LANDINGS[LAST]!.at; return s > 0 ? Math.exp(-1.1 * s) * (1 - Math.exp(-s * 9)) : 0; };
 /** 最后一下，镜头跟着地面往下一沉，再慢慢回来 */
 const sink = (t: number) => { const s = t - LANDINGS[LAST]!.at; return s < 0 ? 0 : SINK * END.tall * (1 - Math.exp(-s * 22)) * Math.exp(-s * 2.2) * Math.cos(s * 5); };
 
@@ -122,7 +120,7 @@ const createPath = (timeline: Timeline): Relay => {
   };
 };
 
-/** 每块是什么做的，声音就是什么：骨牌脆，门是木头，石碑闷。多低、多响、余震多久，chainSound 照每块的高自己算 */
+/** 每块是什么做的，声音就是什么：骨牌脆，门是木头，石碑闷。多低、多响、尾巴拖多久，chainSound 照每块的高自己算 */
 const MADE = {desk: 'tile', snow: 'wood', sand: 'stone'} as const;
 const sound: Sound = {
   ...chainSound(HIT, 'desk', {tall: i => LINE[i]!.tall, made: i => MADE[LINE[i]!.run], land: FALL}),
@@ -160,7 +158,7 @@ export const world: World<Relay> = {
           return {
             wind: [0.4, 0, 0.3], plumes: [0.3, 0.7, 1.02].map((far, k) => puff(LAST, far, down + 0.03 * k)),
             layer: {bottom: -0.15 * high, top: 0.2 * high, puff: 0.5 * high, cover: 0, tint: [0.6, 0.43, 0.33], dense: 0.34 * (1 - ease(0.3 * DUST.lasts, DUST.lasts, s)),
-              ring: {at: [END.foot + END.tall * 0.5, 0, 0], radius: END.tall * (0.42 + DUST.far * (1 - 0.5 * Math.exp(-s * 2.2) - 0.5 * Math.exp(-s * 0.35))), height: high * mix(0.5, 1, ease(0, 0.2, s)) * (1 - 0.5 * ease(0.8, DUST.lasts, s) + 0.3 * rolling(t, 0.9))}},
+              ring: {at: [END.foot + END.tall * 0.5, 0, 0], radius: END.tall * (0.42 + DUST.far * (1 - 0.5 * Math.exp(-s * 2.2) - 0.5 * Math.exp(-s * 0.35))), height: high * mix(0.5, 1, ease(0, 0.2, s)) * (1 - 0.5 * ease(0.8, DUST.lasts, s) + 0.24 * rumble(t))}},
           };
         }
         const now = Math.floor(HIT.step(t));
@@ -287,7 +285,7 @@ function createChips(stage: Stage, here: Place, color: V3) {
   return {part, update(t: number) {
     chips.forEach(({at, start: [x, y, z], speed: [a, b, c], size, spin}, i) => {
       const land = (b + Math.sqrt(b * b + 19.6 * y)) / 9.8, s = Math.min(Math.max(0, t - at), land);
-      part.place(i, [x + a * s, Math.max(0, y + b * s - 4.9 * s * s) + size * 0.3 + (at === LANDINGS[LAST]!.at && s === land ? (0.1 + 0.25 * size) * rolling(t - 0.02 * (i % 5), 0.24) : 0), z + c * s], t < at ? [0, 0, 0] : [size, size * 0.7, size * 0.85], [spin + s * 5, spin * 2, s * 4]);
+      part.place(i, [x + a * s, Math.max(0, y + b * s - 4.9 * s * s) + size * 0.3 + (at === LANDINGS[LAST]!.at && s === land ? (0.05 + 0.14 * size) * rumble(t) * Math.abs(Math.sin(t * (12 + (i % 5)) + i)) : 0), z + c * s], t < at ? [0, 0, 0] : [size, size * 0.7, size * 0.85], [spin + s * 5, spin * 2, s * 4]);
     });
     part.commit();
   }};
