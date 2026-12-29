@@ -2,9 +2,10 @@
  * 一群海鸥，在崖壁前头盘旋，飞机从中间冲过去。真鸟的样子靠翅膀：分两截，里面一截先抬，外面一截慢半拍跟上，扇几下就停住滑翔一阵。
  *
  *   const gulls = createGulls(stage, 26);       objects: [...gulls.meshes]
+ *   createGulls(stage, 9, {around: [0, 0, -40], high: [6, 20], wide: [10, 30]})      在哪一带、多高、圈多大，不写是峡湾里那一群
  *   gulls.update(t);
  *
- * 在哪一带绕圈改 CENTER 和 FLOCK 那两行；换成鹰、信天翁，把 inner、outer 的长和弦长改掉，扇得慢一点。
+ * 换成鹰、信天翁，把 inner、outer 的长和弦长改掉，扇得慢一点。
  */
 import type * as THREE from 'three';
 import {clamp01, curve, ease, hex, mix, seededRandom, type V3} from '../../stage/maths';
@@ -12,11 +13,10 @@ import {createSolids} from '../../stage/solids';
 import type {Stage} from '../../stage/types';
 import {createKit, hullOf} from './plane';
 
-const CENTER: V3 = [22, 0, -168];
-
-export function createGulls(stage: Stage, count: number) {
+type Range = [from: number, to: number];
+export function createGulls(stage: Stage, count: number, {around = [22, 0, -168], high: [low, top] = [88, 218], wide: [near, far] = [16, 46]}: {around?: V3; high?: Range; wide?: Range} = {}) {
   const {three} = stage, random = seededRandom(stage.seed + 5);
-  const FLOCK = Array.from({length: count}, () => ({from: random() * 6.283, reach: 16 + 30 * random(), high: 88 + 130 * random(), speed: 0.26 + 0.16 * random(), beat: random() * 9, big: 0.95 + 0.3 * random()}));
+  const FLOCK = Array.from({length: count}, () => ({from: random() * 6.283, reach: near + (far - near) * random(), high: low + (top - low) * random(), speed: 0.26 + 0.16 * random(), beat: random() * 9, big: 0.95 + 0.3 * random()}));
 
   // ---- 身子：头在 -z，嘴是黄的，尾巴像一把小扇子
   const kit = createKit(three), white = hex('#d9d7d0');
@@ -66,7 +66,7 @@ export function createGulls(stage: Stage, count: number) {
         const way = i % 5 ? 1 : -1, a = from + t * speed * way, phase = t * 11 + beat;
         const flap = clamp01(0.12 + 1.3 * ease(-0.2, 0.7, Math.sin(t * 0.8 + beat)));                                      // 扇几下，滑一阵
         const up = 0.22 + 0.5 * flap * Math.sin(phase), out = -0.3 + 0.55 * flap * Math.sin(phase - 1.1);                   // 外面一截慢半拍
-        spot.set(CENTER[0] + Math.cos(a) * reach, high + 3 * Math.sin(t * 0.6 + beat) - 0.05 * flap * Math.sin(phase), CENTER[2] + Math.sin(a) * reach * 0.8);
+        spot.set(around[0] + Math.cos(a) * reach, high + 3 * Math.sin(t * 0.6 + beat) - 0.05 * flap * Math.sin(phase), around[2] + Math.sin(a) * reach * 0.8);
         bird.compose(spot, spin.setFromEuler(euler.set(0.04, -a + (way > 0 ? Math.PI : 0), 0.42 * way)), size.set(big, big, big));
         set(body, i, bird);
         for (const {side, inner, outer} of pairs) {

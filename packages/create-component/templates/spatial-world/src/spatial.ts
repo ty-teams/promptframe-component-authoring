@@ -64,6 +64,7 @@ export const createSpatial = (async ({three, root, assets, onDemand}, initial) =
     /** 主角的位置，平台上可以拿它来跟随或对齐 */
     anchor: name => name === 'subject' ? new three.Matrix4().makeTranslation(...subject) : undefined,
     dispose() {
+      painter.dispose();
       built.dispose();
       air.lamps?.dispose();
       noise.dispose();

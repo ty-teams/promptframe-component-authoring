@@ -29,6 +29,8 @@
 import {clamp01, curve, ease, mix, type V3} from './maths';
 import {DRIFT, keyTimes, pauses, type Timeline} from './timeline';
 import {frameOf} from './frame';
+import type {Turning} from './boards';
+import type {Slamming} from './slam';
 import type {CameraKey, CameraPose, When} from './types';
 
 /** 门的一面：中心、朝着镜头过来的那边、哪边是上、多高 */
@@ -52,7 +54,7 @@ export type RoadNow<S> = Leg<S> & {leg: number; u: number; age: number; left: nu
 /** 画面里的一块，左下角起，整幅是 0 到 1 */
 export type Area = {x: number; y: number; w: number; h: number};
 /** 这一刻画面里露着的门：另一边是第几段，露出几成，占画面哪一块 */
-export type Opening = {door: Door; leg: number; show: number; area: Area};
+export type Opening = {door: Door; leg: number; show: number; area: Area; /** 不是门，是整幅翻过去，见 boards.ts */ flip?: Turning; /** 后一幕的东西砸进来，见 slam.ts */ slam?: Slamming};
 
 export type Q = [number, number, number, number];
 /** 挪、转、放大：一个地方的坐标换成另一个地方的 */

@@ -5,7 +5,8 @@
  * 照片只由时间决定，从哪一帧开始渲染都一样。没在换的帧直接交给片子自己的成像，画面和耗时都不变。
  */
 import type * as THREE from 'three';
-import {FRONT_NAME} from './cinema';
+import {boardsAt} from './boards';
+import {FRONT_LAYER, FRONT_NAME} from './cinema';
 import {createDoors} from './doors';
 import {sideOf, type Joining} from './enter';
 import {less, dot} from './joins';
@@ -17,7 +18,19 @@ export type Painter = ReturnType<typeof createPainter>;
 /** 把世界摆成某一刻的样子，也能顺手画进一张画布 */
 export function createPainter(three: typeof THREE, {root, air, built}: {root: THREE.Object3D; air: ReturnType<typeof createAir>; built: ReturnType<World['build']>}) {
   const camera = new three.PerspectiveCamera();
+  // 翻牌时，已经翻过去的那块前一幕看不见，拿一层看不见的东西挡在最前面，不用算
+  const keep = {value: new three.Vector4()}, lid = new three.Mesh(new three.PlaneGeometry(2, 2), new three.ShaderMaterial({
+    uniforms: {uKeep: keep}, colorWrite: false, vertexShader: 'varying vec2 vAt; void main(){ vAt = position.xy*.5 + .5; gl_Position = vec4(position.xy, -1., 1.); }',
+    fragmentShader: 'varying vec2 vAt; uniform vec4 uKeep; void main(){ if (all(greaterThan(vAt, uKeep.xy)) && all(lessThan(vAt, uKeep.zw))) discard; gl_FragColor = vec4(0.); }',
+  })), left = new three.Vector4();
+  lid.renderOrder = -1000;
+  lid.frustumCulled = lid.visible = false;
+  lid.onBeforeRender = (_, __, seen) => { if (seen === camera || seen.layers.isEnabled(FRONT_LAYER)) keep.value.set(-1, -1, 2, 2); else keep.value.copy(left); lid.material.uniformsNeedUpdate = true; };   // 倒影和另一边照样整幅画
+  root.add(lid);
   const place = (path: Path, t: number, height: number) => {
+    const flip = path.road?.openings(t).find(one => one.flip)?.flip, area = flip && boardsAt(flip, t, 16 / 9).front;
+    lid.visible = Boolean(flip);
+    left.set(area?.x ?? 2, area?.y ?? 2, area ? area.x + area.w : 2, area ? area.y + area.h : 2);
     const light = path.lightAt?.(t); // 有的片子不写
     if (light) air.update(light, t);
     air.lamps?.set(path.lampsAt?.(t) ?? []);
@@ -25,6 +38,7 @@ export function createPainter(three: typeof THREE, {root, air, built}: {root: TH
   };
   return {
     place,
+    dispose() { root.remove(lid); lid.geometry.dispose(); lid.material.dispose(); },
     follow(seen: THREE.Camera) { air.follow(seen.position); },
     /** 还回这一刻的镜头。bare 是不要贴在画面上的字 */
     paint(path: Path, t: number, renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, bare = false) {

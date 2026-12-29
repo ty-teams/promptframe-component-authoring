@@ -23,6 +23,11 @@
  *   {through: 门}     穿过去。门是前一幕画面里的一块面，写法和 road.ts 的门一样（不写 of）：窗、纸、瞳孔、一滴水。最后一段镜头自己加速冲到门跟前，不用凑机位。
  *                    门在动，写成 t => 门。近了才化开；clear 写 0 的是窗洞，一直看得见外面
  *   'whip' 甩过去、'crash' 撞上去、'into' 钻进照片、'out' 从照片里退出来：写法和各项见 enter.ts
+ *   {flip: 'left'}   翻牌：整幅画面是一块牌，朝左翻过去，背面就是这一幕，两面都是活的，停下来前晃两下。一件事的两面、同一处换了年代。
+ *                    切成许多块写 {flip: {way: 'up', across: [16, 9], from: [.2, .1]}, takes: 2.4}，从哪一点起、一浪一浪翻过去，各项见 boards.ts。
+ *                    两边机位各走各的，同一处同一个角度最好看。声音自己带（起翻一阵风、落定一声），要自己配就写 quiet: true
+ *   {slam: t => ({at, size})}   砸入：这一幕里的一样重东西掉进前一幕的画面，正好在这一幕开头那一刻落地，把前一幕砸成碎块。一锤定音、灾难、大东西登场，一部片一次。
+ *                    at、size 是它的中心和半径。它怎么掉、怎么弹写在这一幕自己的 update 里，用 slam.ts 的 dropped。落地那一下镜头会震，shake 写 0 是不震。声音自己带，quiet: true 是不要
  *   'cut'            特意硬切
  *   ({from, to, at}) => 机位   自己写，from、to 是前后两幕的机位，at 是换的那一秒。joins.ts 里的三个都能直接传
  * takes 是连走带换一共几秒。前三种两边都在动、都是活的；换的时候镜头在走才好看，所以前一幕最后别停死，留一点往前的势头，后一幕第一站也别站着不动。
@@ -30,6 +35,7 @@
  * 只画正在演的那一幕，换的那几秒才画两幕。加一幕：新建一个文件，表里加一行。
  */
 import type * as THREE from 'three';
+import {paceOf, startOf, type Flip, type Turning, type Way} from './boards';
 import {cinema, PLAIN_LIGHT, studio, type Focus, type Follow} from './cinema';
 import {sidesOf, type Enter} from './enter';
 import {frameOf, type Frame} from './frame';
@@ -37,6 +43,7 @@ import type {Camera, Crash, Spot} from './joins';
 import {clamp01, ease, mix, mix3, softEase} from './maths';
 import {areaOf, coverOf, frameOfSide, move, quat, spin, through, twice, undo, type Area, type Door, type Opening, type Q, type Turn} from './road';
 import {createSets} from './sets';
+import {FALL, type Slam, type Slamming} from './slam';
 import type {Timeline} from './timeline';
 import type {AirSettings, Beat, CameraPose, Grade, Lens, Light, Look, Path, Sound, Stage, Story, V3, Volume, World} from './types';
 
@@ -54,6 +61,8 @@ export type Scene<P extends Omit<Path, 'timeline'> = Omit<Path, 'timeline'>> = {
 export type Gate = Omit<Door, 'of' | 'grown'>;
 export type Change = 'cut' | Exclude<Enter, {by: 'match'}> | {takes?: number}
   | {through: Gate | ((t: number) => Gate); takes?: number} | {same: readonly [was: Spot, now: Spot]; takes?: number}
+  | {flip: Way | Flip; takes?: number; quiet?: boolean}
+  | (Slam & {takes?: number; /** 镜头震多狠，不写 1 */ shake?: number; quiet?: boolean})
   | ((sides: {from: Camera; to: Camera; at: number}) => Camera | Crash);
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Row = {scene: Scene<any>; /** 怎么换进来，第一幕不用写 */ enter?: Change};
@@ -93,7 +102,7 @@ type Joint = {
   by: string; at: number; turn: number; to?: (t: number) => Turn;
   /** 换之前（写在前一幕的坐标里）、换之后（写在后一幕的坐标里）机位怎么改 */
   before(own: (t: number) => CameraPose, t: number): Pose | CameraPose; after(own: (t: number) => CameraPose, t: number): Pose | CameraPose;
-  /** 露出后一幕 */ opening?(pose: () => Pose, t: number, within: Area): {door: Gate; show: number; area: Area} | undefined;
+  /** 露出后一幕 */ opening?(pose: () => Pose, t: number, within: Area): {door: Gate; show: number; area: Area; flip?: Turning; slam?: Slamming} | undefined;
 };
 
 /** 接着走：两幕的机位在同一套坐标里，中间走得最快的时候化过去 */
@@ -145,6 +154,43 @@ const solid = ({eye, q, far, fov}: Pose, base: CameraPose): CameraPose => ({...b
 function apart(by: string, at: number, sides?: {before(pose: CameraPose, s: number): CameraPose; after(pose: CameraPose, s: number): CameraPose}): Joint {
   return {by, at, turn: at, before: (pose, t) => sides ? sides.before(pose(t), t - at) : pose(t), after: (pose, t) => sides ? sides.after(pose(t), t - at) : pose(t)};
 }
+/** 翻牌几秒，中间那一下在后一幕开头前后。两幕太短放不下时自己缩短 */
+const FLIP = 2, EARLY = 0.42;
+function flips(at: number, room: [number, number], flip: Flip, asked = FLIP): Joint {
+  const takes = Math.min(asked, room[0] / EARLY, room[1] / (1 - EARLY)), start = at - takes * EARLY, turn = Math.ceil((start + takes) * FPS) / FPS;
+  return {...apart('flip', turn), opening: (_, t, area) => t <= start ? undefined : {door: MELT, show: 1, area, flip: {...flip, start, takes}}};
+}
+const moment = (beat: string, s: number): [string, number] | [string, number, number] => Math.abs(s) < 0.0005 ? [beat, 0] : [beat, 0, Number(s.toFixed(3))];
+/** 翻牌自己带的声音：起翻一阵风，落定一声；切成许多块就顺着浪一片片响 */
+function flipSound(beat: string, flip: Flip, takes = FLIP): NonNullable<Sound['hits']> {
+  const {swing, settle, spread} = paceOf(flip), [columns, rows] = flip.across ?? [1, 1], from = -takes * EARLY, hit = (kind: Sound['hits'][number]['kind'], s: number, gain: number, more: {size?: number; pan?: number} = {}) => ({kind, at: moment(beat, from + takes * s), gain, ...more});
+  if (columns * rows <= 1) return [hit('whoosh', swing * 0.8, 0.8), hit('book', swing, 0.85, {size: 0.8}), hit('tile', swing, 0.5, {size: 0.35}), hit('paper', swing, 0.5), hit('thud', swing, 0.35), hit('tile', swing + settle * 0.34, 0.25, {size: 0.3})];
+  // 一浪：哪块先翻哪块先响，响在它在画面里的那一边。翻得密的时候响，两头轻，再一阵强一阵弱
+  const [x, y] = startOf(flip), far = (c: number, r: number) => Math.hypot(((c + 0.5) / columns - x) * 1.78, (r + 0.5) / rows - y), most = Math.hypot(Math.max(x, 1 - x) * 1.78, Math.max(y, 1 - y));
+  const order = Array.from({length: columns * rows}, (_, i) => ({pan: (((i % columns) + 0.5) / columns) * 1.8 - 0.9, d: far(i % columns, Math.floor(i / columns)) / most})).sort((a, b) => a.d - b.d), count = Math.min(72, order.length);
+  return [hit('whoosh', swing + spread * 0.45, 0.42), ...Array.from({length: count}, (_, i) => {
+    const {pan, d} = order[Math.floor(((i + 0.5) / count) * order.length)]!, busy = Math.sin(Math.PI * Math.min(1, Math.max(0, (i + 1) / (count + 1))));
+    return hit('flick', swing * 0.8 + spread * (0.88 * d + 0.12 * Math.abs(Math.sin(i * 7.7))), Number(((0.22 + 0.6 * busy ** 0.7) * (0.72 + 0.28 * Math.sin(i * 0.55) + 0.2 * Math.sin(i * 2.9))).toFixed(3)), {pan: Number(pan.toFixed(2))});
+  })];
+}
+/** 砸入：碎块飞完一共几秒 */
+const SLAM = 1.7;
+function slams(at: number, room: [number, number], {slam, shake = 1, takes: asked = SLAM, ...rest}: Slam & {takes?: number; shake?: number}): Joint {
+  const hit = Math.round(at * FPS) / FPS, takes = Math.min(asked, room[1] / 0.48 * 0.9), turn = Math.ceil((hit + takes) * FPS) / FPS, from = hit - Math.min(FALL, room[0]), fall = typeof slam === 'function' ? slam : () => slam;
+  /** 落地一震：先往下一沉，再晃两三下，越晃越小 */
+  const jolt = (own: (t: number) => CameraPose, t: number) => {
+    const pose = own(t), s = t - hit, k = s < 0 || !shake ? 0 : shake * Math.exp(-s * 5.2);
+    if (k < 0.004) return pose;
+    const {eye, q, far} = poseOf(pose), size = far * Math.tan((pose.fov * Math.PI) / 360), move = spin(q, [0.022 * k * size * Math.sin(s * 37 + 0.8), -0.075 * k * size * Math.cos(s * 31), 0]);
+    return {...pose, eye: plus(eye, move, 0.45), look: plus(pose.look, move, 1.25), up: plus(pose.up, spin(q, [1, 0, 0]), 0.016 * k * Math.sin(s * 29))};
+  };
+  return {...apart('slam', turn), after: jolt, opening: (_, t, area) => t <= from ? undefined : {door: MELT, show: 1, area, slam: {...rest, slam: fall, hit, takes: turn - hit}}};
+}
+/** 砸入自己带的声音：带着风掉下来，落地一声闷的、一声硬的，碎块稀稀拉拉落完 */
+const slamSound = (beat: string, size = 3): NonNullable<Sound['hits']> => {
+  const hit = (kind: 'whoosh' | 'stone' | 'boom' | 'thud' | 'tile', s: number, gain: number, size?: number) => ({kind, at: moment(beat, s), gain, ...(size ? {size} : {})});
+  return [hit('whoosh', -0.12, 0.8), hit('boom', 0, 0.9), hit('stone', 0, 1, size), hit('thud', 0.02, 0.6), ...[0.32, 0.45, 0.52, 0.66, 0.74, 0.93, 1.08, 1.3].map((s, i) => hit('tile', s, 0.42 - i * 0.04))];
+};
 const full = (pose: ReturnType<Camera>): CameraPose => ({...pose, up: pose.up ?? [0, 1, 0]});
 
 export function createFilm({scenes: rows, title, description, frame, voice, words, narration = [], sound, grade = studio, air, look}: {
@@ -154,7 +200,9 @@ export function createFilm({scenes: rows, title, description, frame, voice, word
   /** 整片换一种成像，例如平面的 plain()。写了它，各幕的调色、对焦、主角、透镜、云烟就不起作用 */ look?: Look<FilmPath>;
 }): World<FilmPath> {
   const scenes = rows.map(row => row.scene), gather = <T>(pick: (scene: Row['scene']) => T[] | undefined) => scenes.flatMap(scene => pick(scene) ?? []);
-  const sounds = [...scenes.map(scene => scene.sound), sound], every = <K extends keyof Sound>(kind: K) => sounds.flatMap(one => (one?.[kind] ?? []) as unknown[]) as unknown as NonNullable<Sound[K]>;
+  const flipped = rows.flatMap(({scene, enter}) => typeof enter === 'object' && 'flip' in enter && !enter.quiet ? flipSound(scene.beats[0]!.id, typeof enter.flip === 'string' ? {way: enter.flip} : enter.flip, enter.takes) : []);
+  const slammed = rows.flatMap(({scene, enter}) => typeof enter === 'object' && 'slam' in enter && !enter.quiet ? slamSound(scene.beats[0]!.id) : []);
+  const sounds: (Partial<Sound> | undefined)[] = [...scenes.map(scene => scene.sound), {hits: [...flipped, ...slammed]}, sound], every = <K extends keyof Sound>(kind: K) => sounds.flatMap(one => (one?.[kind] ?? []) as unknown[]) as unknown as NonNullable<Sound[K]>;
   const spaces = every('spaces'), recordings = every('recordings'), quiet: AirSettings = air ?? {haze: 0, veil: 0, disc: 0, stars: 0};
   const order = gather(scene => scene.beats).map(beat => beat.id);
   const story: Story = {
@@ -179,6 +227,8 @@ export function createFilm({scenes: rows, title, description, frame, voice, word
       }
       if (typeof enter === 'object' && 'through' in enter) return gate(at, room, own, enter.through, aspect, enter.takes);
       if (typeof enter === 'object' && 'same' in enter) { const [was, now] = enter.same, s = now.size / was.size; return pass(at, room, own, {s, q: SAME.q, p: plus(now.at, was.at, -s)}, 'same', enter.takes); }
+      if (typeof enter === 'object' && 'flip' in enter) return flips(at, room, typeof enter.flip === 'string' ? {way: enter.flip} : enter.flip, enter.takes);
+      if (typeof enter === 'object' && 'slam' in enter) return slams(at, room, enter);
       if (typeof enter === 'object' && !('by' in enter)) return pass(at, room, own, SAME, 'melt', enter.takes);
       return apart(typeof enter === 'string' ? enter : enter.by, cut, sidesOf(enter, cut, full(own[0](cut)), full(own[1](cut)), room));
     };

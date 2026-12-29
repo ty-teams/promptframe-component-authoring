@@ -153,7 +153,7 @@ export function compare<P extends Path>(film: World<P>, versions: Record<string,
       return {
         objects: [group],
         update() {},
-        dispose() { for (const {air, built} of new Set(rooms.values())) { built.dispose(); air.lamps?.dispose(); } },
+        dispose() { for (const {air, built, painter} of new Set(rooms.values())) { painter.dispose(); built.dispose(); air.lamps?.dispose(); } },
       };
     },
   };

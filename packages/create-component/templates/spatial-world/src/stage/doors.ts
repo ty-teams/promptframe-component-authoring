@@ -5,10 +5,12 @@
  * 只画门占住的那一块。门里还看得见门，就再往里画，最多三层。没露着门的帧不经过这里，画面和耗时都不变。
  */
 import type * as THREE from 'three';
+import {boardsAt, createBoards} from './boards';
 import type {Painter} from './changes';
 import {cropTo} from './cinema';
 import {less} from './joins';
 import type {Area, Opening} from './road';
+import {createSlam, fallingAt} from './slam';
 import type {Look, Path} from './types';
 
 type Input = Parameters<Awaited<ReturnType<ReturnType<Look<Path>>>>['render']>[0];
@@ -77,6 +79,8 @@ export function createDoors(three: typeof THREE, root: THREE.Object3D, render: R
     return one;
   };
   const flatOne = () => new three.WebGLRenderTarget(2, 2, {depthBuffer: false});
+  const layered = () => new three.WebGLRenderTarget(2, 2, {depthBuffer: false, generateMipmaps: true, minFilter: three.LinearMipmapLinearFilter});
+  let boards: ReturnType<typeof createBoards> | undefined, slam: ReturnType<typeof createSlam> | undefined, camera: THREE.PerspectiveCamera | undefined;
 
   return {
     render(input: Input, path: Path, openings: Opening[], painter: Painter) {
@@ -124,7 +128,8 @@ export function createDoors(three: typeof THREE, root: THREE.Object3D, render: R
         renderer.autoClear = clear;
       };
       /** 站到门里那一边，照同一个镜头画一张 */
-      const beyond = ({leg, area}: Opening, name: string): THREE.Texture => road.stand(leg, () => {
+      const beyond = ({leg, area: asked, flip, slam: hit}: Opening, name: string): THREE.Texture => road.stand(leg, () => {
+        const area = hit && t < hit.hit ? fallingAt(hit, t, path.cameraAt(t), width / height, clock.fps) : asked;
         const deeper = name.length < 3 ? road.openings(t, area).slice(0, 2) : [], farther = deeper.map((one, i) => beyond(one, name + i));
         const raw = canvas('raw', width, height, () => new three.WebGLRenderTarget(2, 2, {type: three.HalfFloatType, samples: 4, depthTexture: new three.DepthTexture(2, 2)}));
         const out = canvas(name, width, height, flatOne), first = deeper.length ? canvas('first', width, height, flatOne) : out;
@@ -132,35 +137,50 @@ export function createDoors(three: typeof THREE, root: THREE.Object3D, render: R
         renderer.setRenderTarget(raw);
         renderer.clear();
         cropTo(raw, area);
-        const shot = painter.paint(path, t, renderer, raw, true), color = raw.texture, depth = raw.depthTexture ?? undefined;
-        render({...input, color, depth, target: first, camera: shot.camera, area});
+        const shot = painter.paint(path, t, renderer, raw, !flip && !hit), color = raw.texture, depth = raw.depthTexture ?? undefined;
+        // 正在掉下来的东西先画清楚，拖影在 slam.ts 里顺着它自己加
+        const sharp = hit && t < hit.hit ? {clock: {...clock, fps: clock.fps * 100, worldFrame: t * clock.fps * 100}} : {};
+        render({...input, ...sharp, color, depth, target: first, camera: shot.camera, area});
+        if (hit) camera = shot.camera;
         if (deeper.length) compose(first.texture, color, depth, shot.camera, deeper, farther, out, area);
         shot.done();
         return out.texture;
       });
 
-      const list = openings.slice(0, 2), far = list.map((one, i) => beyond(one, String(i)));
+      // 翻牌、砸入：两边各画一整张，连贴在画面上的字一起，再交给它们合成
+      const asked = openings.find(({flip, slam: hit}) => flip ?? hit), early = asked?.slam && t < asked.slam.hit && !road.stand(asked.leg, () => fallingAt(asked.slam!, t, path.cameraAt(t), width / height, clock.fps));
+      const whole = early ? undefined : asked, list = openings.filter(one => one !== asked).slice(0, 2), far = list.map((one, i) => beyond(one, String(i)));
+      const flipping = whole?.flip && boardsAt(whole.flip, t, width / height, clock.fps);   // 翻牌只画两面各自露出来的那一块
+      const back = !whole ? undefined : !flipping ? beyond(whole, 'b') : flipping.back ? beyond({...whole, area: flipping.back}, 'b') : canvas('b', width, height, flatOne).texture;
+      const target = whole ? canvas(flipping ? 'front' : 'face', width, height, flipping ? flatOne : layered) : input.target;
       painter.place(path, t, height);
       painter.follow(input.camera);
-      const here = canvas('here', width, height, flatOne);
-      render({...input, target: here});
-      const pages: THREE.Object3D[] = [];
-      root.traverseVisible(object => { if (object.userData.page) pages.push(object); });
-      const page = pages.length ? canvas('page', width, height, flatOne) : undefined;
-      if (page) {
-        const clear = renderer.autoClear, {layers} = input.camera, mask = layers.mask;
-        renderer.setRenderTarget(page);
-        renderer.clear();
-        renderer.autoClear = false;
-        layers.enableAll();
-        for (const one of pages) renderer.render(one as THREE.Group, input.camera);
-        layers.mask = mask;
-        renderer.autoClear = clear;
+      const here = list.length ? canvas('here', width, height, flatOne) : target;
+      const flying = whole?.slam && t >= whole.slam.hit;   // 前一幕正在碎开，墙脚那点暗看不出来，省下来
+      if (!flipping || flipping.front) render({...input, target: here, ...(flipping ? {area: flipping.front} : {}), ...(flying ? {depth: undefined} : {})});
+      if (list.length) {
+        const pages: THREE.Object3D[] = [];
+        root.traverseVisible(object => { if (object.userData.page) pages.push(object); });
+        const page = pages.length ? canvas('page', width, height, flatOne) : undefined;
+        if (page) {
+          const clear = renderer.autoClear, {layers} = input.camera, mask = layers.mask;
+          renderer.setRenderTarget(page);
+          renderer.clear();
+          renderer.autoClear = false;
+          layers.enableAll();
+          for (const one of pages) renderer.render(one as THREE.Group, input.camera);
+          layers.mask = mask;
+          renderer.autoClear = clear;
+        }
+        compose(here.texture, input.color, input.depth, input.camera as THREE.PerspectiveCamera, list, far, target, undefined, page?.texture);
       }
-      compose(here.texture, input.color, input.depth, input.camera as THREE.PerspectiveCamera, list, far, input.target, undefined, page?.texture);
+      if (whole?.slam) (slam ??= createSlam(three)).render(renderer, target.texture, back!, canvases.get('raw')!.depthTexture, camera!, whole.slam, t, width, height, input.target, clock.fps);
+      if (whole?.flip) (boards ??= createBoards(three)).render(renderer, target.texture, back!, whole.flip, flipping!, width, height, input.target);
     },
     dispose() {
       for (const one of canvases.values()) one.dispose();
+      boards?.dispose();
+      slam?.dispose();
       material.dispose();
       quad.geometry.dispose();
     },

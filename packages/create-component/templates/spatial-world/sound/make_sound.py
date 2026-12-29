@@ -89,6 +89,7 @@ rooms['hall'] = wet
 DRY = 0.35  # knocks/ 里的录音自带一点屋子的回声，再照样送一遍就重影，听着像鼓，只送这么多
 bed = [silence(), silence()] if moves else wet  # 底噪一直在响，先放在一起，再按时间分给各个空间
 here = None  # 正在排的这个短声自己写了 space
+lean = 0  # 正在排的这个短声偏哪边，-1 左到 1 右
 
 
 def place(t):
@@ -432,6 +433,13 @@ def tile(t, g):
     tape(one_of('tile'), t + rng.uniform(0.04, 0.09), rng.uniform(0.08, 0.26) * g, rng.uniform(1, 1.25), pan, born=0.06)
 
 
+def flick(t, g):
+    """一块小牌翻过去：带起一点点风，落下来轻轻一叩。单听很小，几十声接起来才是一浪"""
+    pan = min(0.95, max(0.05, 0.5 + 0.42 * lean + rng.uniform(-0.06, 0.06)))
+    tape(f'fold-{rng.randint(1, 3)}', t - 0.07, rng.uniform(0.3, 0.55) * g, rng.uniform(1.5, 2.1), pan, length=0.2, edge=0.05)
+    tape(one_of('tile'), t, rng.uniform(0.3, 0.62) * g, rng.uniform(1.45, 2.0), pan, born=0.03, length=0.09, edge=0.002)
+
+
 def book(t, g):
     """一本书拍下去：闷闷的一拍，书页跟着扑一下"""
     g, pan = g * rng.uniform(0.78, 1.1), rng.uniform(0.42, 0.58)
@@ -595,10 +603,11 @@ HITS = {
     'neigh': lambda t, g: tape('neigh-1', t, 0.4 * g, 1, 0.4, send=0.3),
     'creak': creak,
     'riser': riser,
+    'flick': flick,
 }
 USUAL = {'door': 2, 'stone': 1, 'slump': 3}  # 这几样没写 size，照平常见到的大小来
 for hit in SOUND['hits']:
-    here, big = hit.get('space'), hit.get('size', USUAL.get(hit['kind'], HAND)) / HAND
+    lean, here, big = hit.get('pan', 0), hit.get('space'), hit.get('size', USUAL.get(hit['kind'], HAND)) / HAND
     HITS[hit['kind']](at(hit['at']), hit['gain'], *([hit['note']] if 'note' in hit else []))
 here, big = None, 1
 
@@ -617,7 +626,11 @@ def ticks(t, u, g):
     tone(t, 0.05, rng.uniform(1500, 3200), 0.09 * g * rng.uniform(0.4, 1), attack=0.001, pan=rng.random(), send=0.45, shape=7)
 
 
-SPRINKLES = {'sparkle': sparkle, 'bubbles': bubbles, 'ticks': ticks, 'rip': shred}
+def sand(t, u, g):
+    crumbs('sand-1', t, rng.uniform(0.25, 1) ** 2 * g, 0.9)
+
+
+SPRINKLES = {'sand': sand, 'sparkle': sparkle, 'bubbles': bubbles, 'ticks': ticks, 'rip': shred}
 for one in SOUND['sprinkles']:
     a, b = at(one['from']), at(one['to'])
     t = a
