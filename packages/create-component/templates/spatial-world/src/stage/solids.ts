@@ -351,6 +351,7 @@ export function createMatter({three, air, noise, slope}: Stage, input: Matter & 
         return sum/6./length(vec3(uShadowMatrix[0].z, uShadowMatrix[1].z, uShadowMatrix[2].z));
       }
       void main(){
+        gl_FragColor = vec4(0.);   // 先写一笔。surface 里整件 discard 掉时，后面那句会被编译器剪掉，一点颜色都不写的东西 WebGL 不肯画，每帧报错
         ${start}
         { // 单独一层作用域，surface 里的变量名可以随便起
         #ifndef USE_MODEL
@@ -401,7 +402,7 @@ export function createMatter({three, air, noise, slope}: Stage, input: Matter & 
   const depth = new three.ShaderMaterial({
     uniforms: Object.fromEntries(Object.entries(uniforms).filter(([name]) => name !== 'uShadowMap')),
     defines, side, vertexShader,
-    fragmentShader: `${shared}${grooves ? ' vec3 keyWay(){ return uSun; }' : ''} void main(){ ${cut} gl_FragColor = vec4(1.); }`,
+    fragmentShader: `${shared}${grooves ? ' vec3 keyWay(){ return uSun; }' : ''} void main(){ gl_FragColor = vec4(1.); ${cut} }`,
   });
   return {material, depth, uniforms};
 }
