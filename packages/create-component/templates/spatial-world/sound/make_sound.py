@@ -252,7 +252,7 @@ def going(name, much, wide):
 
 
 REAL = {'roll': roll, 'breeze': going('breeze-1', 0.4, 3.3), 'sea': going('sea-1', 0.5, 2.3), 'deep': going('deep-1', 0.9, 2.5), 'gurgle': going('gurgle-1', 0.6, 1.9), 'engine': going('engine-1', 0.5, 0), 'rapids': going('rapids-1', 0.5, 1.5), 'pen': going('pen-1', 0.5, 0), 'room': going('room-1', 0.5, 1.5), 'grass': going('grass-1', 0.5, 2.6), 'valley': going('valley-1', 0.5, 2.7), 'leaves': going('leaves-1', 0.5, 2.2),
-        'birds': going('birds-1', 0.5, 0.012), 'flutter': going('flutter-1', 0.6, 0.02), 'taut': going('taut-1', 0.6, 0.012)}
+        'wings': going('wings-1', 0.6, 1.7), 'starlings': going('starlings-1', 0.5, 2.9), 'birds': going('birds-1', 0.5, 0.012), 'flutter': going('flutter-1', 0.6, 0.02), 'taut': going('taut-1', 0.6, 0.012)}
 for layer in SOUND['layers']:
     if layer['kind'] in REAL:
         REAL[layer['kind']](at(layer['from']), at(layer['to']), layer['gain'], layer.get('follow', 0), layer.get('pitch'), *([layer['along']] if 'along' in layer else []))
@@ -343,6 +343,11 @@ def slide(t, g):
 def paper(t, g):
     """薄纸窸窣一声：手里一页纸蹭过去、抖一下"""
     tape(one_of('sheet'), t, 0.8 * g, rng.uniform(0.92, 1.08), rng.uniform(0.38, 0.62), send=0.1, edge=0.02)
+
+
+def flit(t, g):
+    """一只鸟从脸边上飞过去：扑扑扑几下，t 是最近的那一刻"""
+    tape(one_of('flit'), t - 0.3, 0.8 * g, rng.uniform(1.15, 1.5), rng.choice([0.12, 0.88]), send=0.04, edge=0.22)
 
 
 def peg(t, g):
@@ -616,7 +621,7 @@ HITS = {
     'knock': knock,
     'slide': slide,
     'drum': lambda t, g: tape('mallet-1', t, 0.92 * g, send=1.0, edge=0.001),
-    'paper': paper, 'peg': peg,
+    'paper': paper, 'peg': peg, 'flit': flit,
     'rip': rip,
     'fold': fold,
     'crease': crease,
