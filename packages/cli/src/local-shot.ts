@@ -10,7 +10,7 @@ import type { Browser, Page } from 'playwright-core';
 import { createServer, normalizePath, type ModuleNode, type ViteDevServer } from 'vite';
 import { chatPicture, type ChatPicture } from './chat-picture.js';
 import { PromptFrameCliError } from './cli-error.js';
-import { LOCAL_SHOT_HTML, LOCAL_SHOT_MODULE, LOCAL_SHOT_PAGE, type LocalShotPage } from './local-shot-page.js';
+import { LOCAL_SHOT_HTML, LOCAL_SHOT_MODULE, LOCAL_SHOT_PAGE, type LocalShotPage, type Refused } from './local-shot-page.js';
 import { openLocalBrowser } from './shot.js';
 
 declare const window: { promptframeLocalShot?: LocalShotPage };
@@ -29,6 +29,14 @@ const IDLE_MINUTES = 5;
 const VIRTUAL = '\0promptframe-shot';
 
 export const drawsItself = (root: string) => existsSync(join(root, 'src/localHost.ts')) && existsSync(join(root, 'src/world.ts'));
+
+/** One line for every part, with the frames it is missing from. */
+function tellRefused(refused: Refused[], reasons: string[]): string[] {
+  const parts = new Map<string, string[]>();
+  for (const { label, error, part } of refused) parts.set(`${error} from ${part}`, [...(parts.get(`${error} from ${part}`) ?? []), label]);
+  const told = [...parts].map(([what, where]) => `Not drawn, the graphics card refused it: ${what}. In ${where.slice(0, 4).join('; ')}${where.length > 4 ? ` and ${where.length - 4} more` : ''}. The platform stops at such a frame.`);
+  return told.length && reasons.length ? [...told.slice(0, 6), `The browser says: ${[...new Set(reasons)].slice(0, 3).join(' | ')}`] : told;
+}
 
 /** Changes whenever a file the picture is made from does. */
 function fingerprint(root: string): string {
@@ -58,7 +66,7 @@ function servesLaterFiles(root: string) {
 
 /** What stays open between two looks: the project's modules, a browser, and the drawn world itself. */
 export async function openLocalStudio(root: string) {
-  const problems: string[] = [], notes: string[] = [];
+  const problems: string[] = [], notes: string[] = [], reasons: string[] = [];
   const say = (message: string) => { problems.push(message.replace(/\u001b\[[\d;]*m|\0/gu, '')); };
   let server: ViteDevServer | undefined, browser: Browser | undefined, page: Page | undefined;
   let drawn = '', software = '', name = '', loads = 0;
@@ -94,7 +102,9 @@ export async function openLocalStudio(root: string) {
       page = await browser.newPage();
       page.on('pageerror', error => say(error.stack ?? error.message));
       page.on('console', message => {
-        if (message.type() === 'error') say(message.text());
+        const refusal = /GL_?INVALID_\w+.*|INVALID_(?:OPERATION|ENUM|VALUE|FRAMEBUFFER)\w*:.*/u.exec(message.text());
+        if (refusal) reasons.push(refusal[0].slice(0, 200));
+        else if (message.type() === 'error') say(message.text());
         else if (message.type() === 'warning' && !/GL Driver Message|WebGL: /u.test(message.text())) notes.push(message.text().slice(0, 300));
       });
     }
@@ -118,7 +128,7 @@ export async function openLocalStudio(root: string) {
   const look = async ({ items, out, width, columns }: LocalShotRequest): Promise<LocalShotResult> => {
     const from = performance.now();
     let loading = 0;
-    problems.length = notes.length = 0;
+    problems.length = notes.length = reasons.length = 0;
     const now = fingerprint(root);
     if (now !== drawn || !browser?.isConnected()) {
       drawn = '';
@@ -135,16 +145,16 @@ export async function openLocalStudio(root: string) {
     while (!columns && rows(across) * fits(across) * tall > SHEET_HEIGHT) across += 1;
     const cell = Math.round(Math.min(fits(across), SHEET_HEIGHT / rows(across) / tall));
     drawn = '';
-    const { sheet, pictures, renderer, seconds } = await page!.evaluate(([frames, w, h, count]) => window.promptframeLocalShot!.draw(frames, w, h, count),
+    const { sheet, pictures, renderer, refused, seconds } = await page!.evaluate(([frames, w, h, count]) => window.promptframeLocalShot!.draw(frames, w, h, count),
       [picked, cell, Math.round(cell * tall), across] as const);
     drawn = now;
     mkdirSync(out, { recursive: true });
     const path = join(out, 'sheet.jpg');
     writeFileSync(path, Buffer.from(sheet, 'base64'));
     pictures.forEach((picture, index) => writeFileSync(join(out, `frame-${picked[index]!.frame}.png`), Buffer.from(picture, 'base64')));
-    const frames = picked.map(one => one.frame);
+    const frames = picked.map(one => one.frame), told = [...tellRefused(refused, reasons), ...new Set(notes)];
     const chat = await chatPicture(page!, { frames, columns: across, tile: { width: cell, height: Math.round(cell * tall) }, sheet: `data:image/jpeg;base64,${sheet}` });
-    return { sheet: path, folder: out, frames, ...(chat && { chat }), seconds: { load: loading, ...seconds }, ...(notes.length ? { notes: [...new Set(notes)].slice(0, 8) } : {}),
+    return { sheet: path, folder: out, frames, ...(chat && { chat }), seconds: { load: loading, ...seconds }, ...(told.length ? { notes: told.slice(0, 8) } : {}),
       drawing: software ? `Drawn in software: ${software}.` : `Drawn by the graphics card: ${renderer || name}.` };
   };
 
