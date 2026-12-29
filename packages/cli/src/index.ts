@@ -294,7 +294,7 @@ async function run(name: string, argv: string[]): Promise<void> {
   ]);
   const flagOptions = new Set([
     '--apply', '--check-latest', '--connection-json', '--dry-run', '--fail-on-build-failed', '--force', '--watch', '--resources-only',
-    '--help', '-h', '--json', '--replace', '--show', '--strict', '--upgrade',
+    '--help', '-h', '--json', '--no-chat', '--replace', '--show', '--strict', '--upgrade',
     '--wait', '--with-assets', '--workspace', '--write-local-report',
   ]);
   for (let index = 0; index < ownArgs.length; index++) {
@@ -959,7 +959,7 @@ async function shot(argv: string[]): Promise<void> {
     const {chat, ...taken} = await takeLocalShots(root, {items: items.length ? items : ['all'], width: size('--width'), columns: size('--cols'),
       out: resolve(valueAfter(argv, '--out') ?? join(root, '.promptframe/shots'))});
     printJson({command: 'shot', ...taken});
-    if (chat) await showLocalShot(argv, root, chat);
+    if (chat && !hasFlag(argv, '--no-chat')) await showLocalShot(argv, root, chat);
     return;
   }
   const frames = (valueAfter(argv, '--frames') ?? '').split(',').map(value => /^\d+$/.test(value.trim()) ? Number(value) : NaN);
@@ -972,9 +972,11 @@ async function shot(argv: string[]): Promise<void> {
   const result = await takeShots({url: address, frames, targets,
     out: resolve(valueAfter(argv, '--out') ?? join(directories[0] ?? '.', '.promptframe/shots'))});
   printJson({command: 'shot', ...result});
-  const {sendToChat} = await import('./chat-picture.js');
-  sendToChat({url: new URL('/api/creation/work-preview/local-shot', address).href,
-    headers: {'x-promptframe-work-preview': new URL(address).hash.slice(1)}, files: result.shots});
+  if (!hasFlag(argv, '--no-chat')) {
+    const {sendToChat} = await import('./chat-picture.js');
+    sendToChat({url: new URL('/api/creation/work-preview/local-shot', address).href,
+      headers: {'x-promptframe-work-preview': new URL(address).hash.slice(1)}, files: result.shots});
+  }
   if (result.failedFrames) {
     console.error(`shot.frame_not_drawn: ${result.shots.length} of ${frames.length} frames saved. Not captured: ${
       result.failedFrames.map(item => item.frame).join(', ')}. The reasons are in failedFrames.`);
@@ -5809,6 +5811,9 @@ Commands:
     --width <pixels> --cols <n>     Size of one frame and frames per row (default: as large as fits)
   shot [dir...] --url <address> --frames 0,60,120   Save frames of a work as PNG files, drawing the components in dir from their current source
     --out <dir>                     Where to save (default <dir>/.promptframe/shots); the address comes from studio_preview, action shot_link
+    Both put a small copy of the pictures into the chat of the work, so the user can see how it is coming along.
+    --session-id <id>               Which work that is, when the platform cannot tell
+    --no-chat                       Send nothing
   package <dir> --out <zip>        Validate and package a component source zip
   upload <dir|zip>                 Upload component source package to PromptFrame
     --workspace-source-receipt <file>  Preserve workspace identity from the matching package JSON when uploading a ZIP
