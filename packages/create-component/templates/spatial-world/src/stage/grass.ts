@@ -6,7 +6,8 @@
  *
  * 光用 lampsAt（灯不写 aim 就是四面都照）和 lightAt；灯周围两三米每根草都投影子，灯一晃影子跟着晃；再远按灯多高、草多深估。太阳底下要树影，把它传进 createShadow 的 cover。
  * 风写在 wind 里：gusts 是第几秒有一阵风吹到 center。windAt(t) 是这一刻有多大，挂着的灯、衣角、风声都照它走。
- * 地不平就传 ground，树桩、石头、路用 clear 空出来。
+ * 地不平就传 ground，树桩、石头、路用 clear 空出来。地已经自己铺了就写 soil: null，只要草；不然两张地叠在同一个高度，会抢出一圈圈黑纹。
+ * 白天的短草、一丛丛的疏草把 shade 写小：默认是照密草写的，草根里几乎是黑的，草一疏就成了一地墨点。
  */
 import type * as THREE from 'three';
 import {AIR_GLSL, DETAIL_GLSL} from './air';
@@ -83,12 +84,12 @@ const LIGHT = (lamps: boolean) => /* glsl */ `
     return mix(seen, sum*.25, rim);
   }` : ''}`;
 
-export function createGrass(stage: Stage, {center = [0, 0, 0], reach = 26, near = 3, height = 0.34, blades = 34000, thick = 1, color = hex('#5f7434'), dry = hex('#a08a4e'), much = 0.4, soil: under = [0.045, 0.032, 0.02], frost = 0.4, wind = {way: [1, 0.2]}, ground = () => 0, clear = []}: {
+export function createGrass(stage: Stage, {center = [0, 0, 0], reach = 26, near = 3, height = 0.34, blades = 34000, thick = 1, shade = 1, color = hex('#5f7434'), dry = hex('#a08a4e'), much = 0.4, soil: under = [0.045, 0.032, 0.02], frost = 0.4, wind = {way: [1, 0.2]}, ground = () => 0, clear = []}: {
   /** 看得最清楚的那一处，最密，往外越来越疏、一丛一丛越来越大 */ center?: V3;
   /** 长到多远 */ reach?: number; /** 多近的草一根根长 */ near?: number;
   /** 草多高，米。割过的草坪 .06，野地 .35 */ height?: number;
-  /** 近处多少根 */ blades?: number; /** 挡光多厉害 */ thick?: number;
-  /** 青的、枯的各什么颜色，枯的占几成 */ color?: V3; dry?: V3; much?: number; /** 草缝里露出来的地，白天要浅些 */ soil?: V3; /** 尖上的霜或露，0 到 1 */ frost?: number;
+  /** 近处多少根 */ blades?: number; /** 挡光多厉害 */ thick?: number; /** 草根底下多暗：1 是密草，根上几乎是黑的；白天的草坡 .3 到 .5，沙地上稀稀拉拉几丛 .15 */ shade?: number;
+  /** 青的、枯的各什么颜色，枯的占几成 */ color?: V3; dry?: V3; much?: number; /** 草缝里露出来的地，白天要浅些。地自己另外铺了就写 null */ soil?: V3 | null; /** 尖上的霜或露，0 到 1 */ frost?: number;
   wind?: Wind; ground?: (x: number, z: number) => number;
   /** 不长草的地方 */ clear?: {at: V3; radius: number}[];
 } = {}) {
@@ -96,7 +97,7 @@ export function createGrass(stage: Stage, {center = [0, 0, 0], reach = 26, near 
   const random = seededRandom(stage.seed + 71);
   const uniforms: Record<string, {value: unknown}> = {
     ...air.uniforms, ...windUniforms(three, noise, wind, new three.Vector4(center[0], center[2], height, 5.2 * thick)), ...shadeUniforms(three), uTall: {value: 720},
-    uGreen: {value: new three.Vector3(...color)}, uDry: {value: new three.Vector3(...dry)}, uMuch: {value: much}, uFrost: {value: frost}, uSoil: {value: new three.Vector3(...under)},
+    uGreen: {value: new three.Vector3(...color)}, uDry: {value: new three.Vector3(...dry)}, uMuch: {value: much}, uFrost: {value: frost}, uDeep: {value: shade}, uSoil: {value: new three.Vector3(...(under ?? [0, 0, 0]))},
   };
   const lit = LIGHT(Boolean(air.lamps));
 
@@ -156,7 +157,7 @@ export function createGrass(stage: Stage, {center = [0, 0, 0], reach = 26, near 
       ${AIR_GLSL}
       ${air.lamps ? LAMP_GLSL : ''}
       ${lit}
-      uniform vec3 uGreen; uniform vec3 uDry; uniform float uMuch; uniform float uFrost;
+      uniform vec3 uGreen; uniform vec3 uDry; uniform float uMuch; uniform float uFrost; uniform float uDeep;
       varying vec3 vWorld; varying vec3 vOut; varying vec3 vSide; varying vec3 vLeaf; varying vec3 vLit; varying vec3 vToward; varying float vSeen; varying float vSun;
       /** 光从哪边来：照在看得见的这一面，还是从背后透过来 */
       vec3 onLeaf(vec3 n, vec3 view, vec3 l, vec3 skin, vec3 through, float gloss){
@@ -170,11 +171,11 @@ export function createGrass(stage: Stage, {center = [0, 0, 0], reach = 26, near 
         vec3 n = normalize(vOut + vSide*vLeaf.x*.55), view = normalize(cameraPosition - vWorld);
         float old = smoothstep(1. - uMuch - .15, 1. - uMuch + .15, vLeaf.z + (v - .5)*.5);          // 从尖上开始枯
         vec3 skin = mix(uGreen, uDry, old);
-        skin *= (.16 + 1.04*v*sqrt(v))*(.7 + .6*fract(vLeaf.z*7.3)); skin *= 1. - .3*exp(-vLeaf.x*vLeaf.x*30.);   // 中间一道筋
+        skin *= mix(.85, .16 + 1.04*v*sqrt(v), uDeep)*(.7 + .6*fract(vLeaf.z*7.3)); skin *= 1. - .3*exp(-vLeaf.x*vLeaf.x*30.);   // 中间一道筋
         float cold = smoothstep(.45, 1., v + .4*(fract(vLeaf.z*3.7) - .5))*uFrost; skin = mix(skin, vec3(.62, .63, .64), cold*.5);           // 尖上带一点霜，灯一照一根根跳出来
         vec3 through = skin*mix(vec3(1.15, 1.05, .45), vec3(1.2, .95, .6), old)*(.35 + .9*v);
         vec3 lamp = vLit*${air.lamps ? 'lampShade(vWorld, vSeen, .014)' : '1.'};
-        float shut = v*v*.85 + .15;                                                                    // 越往根越暗
+        float shut = mix(1., v*v*.85 + .15, uDeep);                                                    // 越往根越暗
         vec3 color = lamp*onLeaf(n, view, normalize(vToward), skin, through, .06 + .16*cold)
           + uSunColor*vSun*shut*shut*onLeaf(n, view, uSun, skin, through, .05)
           + skin*skyOn(vec3(n.x*.3, .8, n.z*.3))*shut;
@@ -252,21 +253,21 @@ export function createGrass(stage: Stage, {center = [0, 0, 0], reach = 26, near 
       ${air.lamps ? LAMP_GLSL : ''}
       ${lit}
       ${SHADE_GLSL}
-      uniform vec3 uGreen; uniform vec3 uDry; uniform vec3 uSoil; varying vec3 vWorld; varying vec3 vUp;
+      uniform vec3 uGreen; uniform vec3 uDry; uniform vec3 uSoil; uniform float uDeep; varying vec3 vWorld; varying vec3 vUp;
       void main(){
         vec2 p = vWorld.xz; vec4 big = texture2D(uNoise, p*.11), mid = texture2D(uNoise, p*1.3), fine = texture2D(uNoise, p*vec2(9., 5.));
-        vec3 skin = mix(uSoil, mix(uGreen, uDry, big.g)*.35, smoothstep(.35, .7, mid.g*.6 + fine.b*.4))*(.5 + fine.b), toward; float seen;
+        vec3 skin = mix(uSoil, mix(uGreen, uDry, big.g)*mix(.8, .35, uDeep), smoothstep(.35, .7, mid.g*.6 + fine.b*.4))*(.5 + fine.b), toward; float seen;
         float gone = smoothstep(${(reach * 0.55).toFixed(2)}, ${reach.toFixed(2)}, distance(p, uField.xy));            // 草长到头了，地自己接上草的颜色
         skin = mix(skin, mix(uGreen, uDry, big.g)*(.35 + .6*mid.g), gone);
         vec3 n = normalize(vUp + vec3(mid.g - .5, 0., fine.g - .5)*.8), light = lampIn(vWorld, 0., toward, seen)*${air.lamps ? 'lampShade(vWorld, seen, .012)' : '1.'};
-        vec3 color = skin*(light*(max(dot(n, toward), 0.) + .15) + mix(.12, .8, gone)*(uSunColor*sunAt(vWorld, .03)*max(dot(n, uSun), 0.)*1.5 + skyOn(n)));
+        vec3 color = skin*(light*(max(dot(n, toward), 0.) + .15) + mix(mix(.8, .12, uDeep), .8, gone)*(uSunColor*sunAt(vWorld, .03)*max(dot(n, uSun), 0.)*1.5 + skyOn(n)));
         gl_FragColor = vec4(throughAir(color, cameraPosition, vWorld), 1.);
       }`,
   });
   const floor = new three.Mesh(earth, soil);
   floor.frustumCulled = false;
   floor.renderOrder = 1;
-  meshes.push(floor);
+  if (under) meshes.push(floor);
 
   return {
     meshes, uniforms,
