@@ -381,7 +381,7 @@ function createSnow(stage: Stage) {
   }
   const hills = createSolids(stage, {geometry: new three.SphereGeometry(1, 64, 32), count: 5, color: [0.6, 0.68, 0.82], roughness: 0.95, surface: 'vec4 g = noiseOn(vWorld*.012, n); albedo = mix(albedo, vec3(.05, .09, .1), smoothstep(.5, .62, g.g)*.75);'});
   for (let i = 0; i < 5; i += 1) { const a = (i / 4 - 0.5) * 2.2; hills.place(i, [near + Math.cos(a) * 260, -30, Math.sin(a) * 260], [100, 62 + 20 * Math.sin(i * 3), 120], [0, i, 0]); }
-  const FLAKES = 460, /* 镜头走的那条道上不飘，贴脸的雪花像白球 */ drift = Array.from({length: FLAKES}, (_, i) => [random() * 16, random() * 4, -1 - 7 * random(), 0.5 + 0.6 * random(), random() * 9] as const);
+  const FLAKES = 460, /* 只在队伍后面飘，贴脸的雪花像白球 */ drift = Array.from({length: FLAKES}, () => [random() * 16, random() * 4, -1 - 7 * random(), 0.5 + 0.6 * random(), random() * 9] as const);
   const flakes = createSolids(stage, {geometry: new three.IcosahedronGeometry(0.009, 1), count: FLAKES, color: [0.85, 0.9, 1], roughness: 1, surface: 'glow = vec3(.1, .12, .17);'});
   const casters = [portal, pines, chair, ...row.parts], all = [...casters, chips.part, flame, drifts, hills, flakes], shadow = createShadow(stage, casters, {center: [0, 0.5, 0], reach: 9, size: 2048, soft: 0.02});
   for (const one of [portal, drifts, pines, hills, chair]) one.commit();
