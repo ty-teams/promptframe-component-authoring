@@ -165,7 +165,6 @@ export const moonfold = (frame: 'landscape' | 'portrait'): World<FoldPath> => ({
     sound: {
       spaces: [{from: ['sheet', 0], kind: 'ear'}, {from: ['roof', 0, 0.8], kind: 'field'}],
       layers: [
-        {kind: 'birds', from: ['sheet', 0], to: ['roof', 1], gain: [0.1, 0.16]},
         // 冲：风从低往高拔，纸在风里扑扇，到站就断
         ...RUSHES.flatMap(({beat, for: takes}, i) => {
           const from: Moment = [beat, 0], to: Moment = [beat, 0, takes + 0.4], loud = [0.85, 0.95, 0.8, 0.7][i]!;
@@ -174,8 +173,9 @@ export const moonfold = (frame: 'landscape' | 'portrait'): World<FoldPath> => ({
         {kind: 'breeze', from: ['cloud', 0, 1.6], to: ['cloud', 1], gain: 0.1},
       ],
       hits: [
-        // 折：纸翻过去沙的一声，手指顺着折痕捋一下。厚了就捋不动，只剩闷闷一压
-        ...TURNS.slice(0, 7).flatMap(({at, takes}, k) => [{kind: 'paper' as const, at: ['fold', 0, at + takes * 0.12] as const, gain: [0.75, 0.7, 0.65, 0.55, 0.5, 0.5, 0.55][k]!}, k < 3 ? {kind: 'smooth' as const, at: ['fold', 0, at + takes * 0.78] as const, gain: 0.95 - k * 0.08} : {kind: 'fold' as const, at: ['fold', 0, at + takes * 0.6] as const, gain: 0.4 + (k - 3) * 0.06}]),
+        // 折：头三折纸还薄，一折一声完整的折纸，原速放。厚了就是翻过去沙的一声，再闷闷一压
+        ...TURNS.slice(0, 3).map(({at, takes}) => ({kind: 'smooth' as const, at: ['fold', 0, at + takes * 0.15] as const, gain: 0.6})),
+        ...TURNS.slice(3, 7).flatMap(({at, takes}, k) => [{kind: 'paper' as const, at: ['fold', 0, at + takes * 0.12] as const, gain: [0.55, 0.5, 0.5, 0.55][k]!}, {kind: 'fold' as const, at: ['fold', 0, at + takes * 0.6] as const, gain: 0.4 + k * 0.06}]),
         // 第八次：使劲压，压不动，弹回来
         {kind: 'squeeze', at: ['fold', 0, TURNS[7]!.at + 0.06], gain: 0.6},
         // 假装折的每一下，纸哗地合上，越远越小
