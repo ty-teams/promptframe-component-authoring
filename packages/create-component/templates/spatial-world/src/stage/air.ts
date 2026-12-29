@@ -7,7 +7,7 @@
 import type * as THREE from 'three';
 import type {AirSettings, Light, V3} from './types';
 import {createLamps} from './lamps';
-import {seededRandom} from './maths';
+import {mix3, seededRandom} from './maths';
 
 type Three = typeof THREE;
 
@@ -25,6 +25,7 @@ export function createAir(three: Three, settings: AirSettings = {haze: 0, veil: 
     uHorizon: {value: new three.Vector3()},
     uGlow: {value: new three.Vector3()},
     uBounce: {value: new three.Vector3()},   // 地面什么颜色。第一个数是负的，就用影子范围里那块地面自己的，见 solids.ts 的 fromGround
+    uSkyShade: {value: new three.Vector3(-1)}, uSkyMid: {value: new three.Vector3(-1)},   // 影子里的颜色、天边往上那条浅带。第一个数是负的就是没写
     /** 哪一种（1 树叶，2 窗格）、多大、挡几成、边多软；往右、往上挪多少，转多少 */
     uGobo: {value: new three.Vector4()}, uGoboAt: {value: new three.Vector3()},
     uFog: {value: 0},
@@ -32,7 +33,7 @@ export function createAir(three: Three, settings: AirSettings = {haze: 0, veil: 
     /** x：正在画倒影；y：镜面高度 */
     uMirror: {value: new three.Vector2()},
     uAir: {value: new three.Vector4(settings.haze, settings.veil, settings.disc, settings.stars)},
-    uAirThick: {value: settings.thick ?? 0},
+    uAirThick: {value: settings.thick ?? 0}, uSkyClouds: {value: settings.clouds ?? 0},
   };
   const backdrops: THREE.Object3D[] = [];
   return {
@@ -51,23 +52,26 @@ export function createAir(three: Three, settings: AirSettings = {haze: 0, veil: 
       uniforms.uZenith.value.set(...light.zenith);
       uniforms.uHorizon.value.set(...light.horizon);
       uniforms.uGlow.value.set(...light.glow);
-      const {bounce, gobo} = light;
-      uniforms.uBounce.value.set(...(bounce ?? [-1, 0, 0] as V3));
+      const {bounce, shade, mid, gobo} = light, none: V3 = [-1, 0, 0];
+      uniforms.uBounce.value.set(...(bounce ?? none));
+      uniforms.uSkyShade.value.set(...(shade ?? (mid ? mix3(light.zenith, mid, 0.5) : none)));
+      uniforms.uSkyMid.value.set(...(mid ?? none));
       if (gobo) {
         uniforms.uGobo.value.set(gobo.by === 'window' ? 2 : 1, gobo.size, gobo.much ?? 0.7, gobo.soft ?? (gobo.by === 'window' ? 0.05 : 0.35));
         uniforms.uGoboAt.value.set(gobo.at?.[0] ?? 0, gobo.at?.[1] ?? 0, ((gobo.turn ?? 0) * Math.PI) / 180);
       } else uniforms.uGobo.value.x = 0;
       uniforms.uFog.value = light.fog;
       uniforms.uTime.value = time;
-      const {haze, veil, disc, stars, thick = 0} = {...settings, ...light.air};
+      const {haze, veil, disc, stars, thick = 0, clouds = 0} = {...settings, ...light.air};
       uniforms.uAir.value.set(haze, veil, disc, stars);
       uniforms.uAirThick.value = thick;
+      uniforms.uSkyClouds.value = clouds;
     },
   };
 }
 
 export const AIR_GLSL = /* glsl */ `
-uniform vec3 uSun; uniform vec3 uSunColor; uniform vec3 uZenith; uniform vec3 uHorizon; uniform vec3 uGlow; uniform vec3 uBounce;
+uniform vec3 uSun; uniform vec3 uSunColor; uniform vec3 uZenith; uniform vec3 uHorizon; uniform vec3 uGlow; uniform vec3 uBounce; uniform vec3 uSkyShade; uniform vec3 uSkyMid;
 uniform float uFog; uniform float uTime; uniform vec2 uMirror; uniform vec4 uAir; uniform float uAirThick; // uAir：能见度、薄云、日轮、星星
 /** 朝某个方向看到的天空底色（不含日轮和云） */
 vec3 skyColor(vec3 d){
@@ -78,11 +82,17 @@ vec3 skyColor(vec3 d){
   // 太阳周围暖，背向太阳的天边偏冷
   float around = .5 + .5*dot(normalize(d.xz + 1e-5), normalize(uSun.xz + 1e-5));
   c = mix(c*vec3(.72,.86,1.12), c, around);
+  if (uSkyMid.x >= 0.) c = mix(mix(uHorizon, uSkyMid, smoothstep(0., .17, up)), uZenith, smoothstep(.08, .75, up));   // 写了 mid：天边、浅带、头顶三段
   c += uGlow*(.34*pow(toSun, 5.)*exp(-up*3.) + .42*pow(toSun, 40.) + .6*pow(toSun, 420.));
   return c;
 }
+/** 平放着、朝天的面接到多少天光 */
+vec3 skyDown(){ return uSkyShade.x >= 0. ? uSkyShade : uZenith*4.2 + uHorizon*.9; }
+/** 写了 shade 时，一个面看得见几成天，剩下几成看见的是地。立着的墙大半映着天，影子才是冷的 */
+float skyShare(float y){ return smoothstep(-1.2, .6, y); }
 /** 朝着 n 的面接到的环境光：头顶的天光，从侧面擦过来的天边 */
 vec3 skyOn(vec3 n){
+  if (uSkyShade.x >= 0.) return uSkyShade*skyShare(n.y) + uHorizon*.07*max(-dot(n.xz, normalize(uSun.xz + 1e-5)), 0.);   // 背着太阳的面，对面亮着的天边给它一点暖光
   return (uZenith*4.2 + uHorizon*.9)*max(.42 + .58*n.y, .03)
     + (uHorizon*.55 + uGlow*.3)*max(dot(n, normalize(vec3(uSun.x, .12, uSun.z)))*.7 + .3, 0.);
 }

@@ -335,7 +335,7 @@ export function createMatter({three, air, noise, slope}: Stage, input: Matter & 
           vec2 at = (uShadowMatrix*vec4(p.x + n.x*high*.7, uGround.a, p.z + n.z*high*.7, 1.)).xy;
           seen = textureLod(uSunlit, at, log2(1. + high*64.*length(vec3(uShadowMatrix[0].x, uShadowMatrix[1].x, uShadowMatrix[2].x)))).r*(uGobo.x > .5 ? 1. - .5*uGobo.z : 1.);
         }
-        return (uBounce.x < 0. ? uGround.rgb : uBounce)*(uSunColor*max(uSun.y, 0.)*1.7*seen + uZenith*4.2 + uHorizon*.9)*(.5 - .5*n.y);
+        return (uBounce.x < 0. ? uGround.rgb : uBounce)*(uSunColor*max(uSun.y, 0.)*1.7*seen + skyDown())*(uSkyShade.x >= 0. ? 1. - skyShare(n.y) : .5 - .5*n.y);
       }
       /** 主光进来以后，在物体里走了多远才到这里 */
       float buried(vec3 p){

@@ -152,6 +152,8 @@ export type CameraPose = {eye: V3; look: V3; up: V3; fov: number; shot?: number;
   /** 过曝几倍，成像自己乘上去 */ over?: number; /** 正在换画面，怎么合成。镜头表的 enter 会写 */ join?: Joining; /** 这个镜头是怎么进来的，plan.mjs 照它写时间表 */ enter?: string};
 export type Light = {sun: V3; sunColor: V3; zenith: V3; horizon: V3; glow: V3; fog: number;
   /** 太阳照亮的地面、桌面映到旁边东西背光面和底下的颜色。createFloor 写进 shadow.cover 就自动有，用它的 color；地上另画了别的颜色时填平均色，雪地 [.8, .85, .9]，草地 [.12, .2, .05] */ bounce?: V3;
+  /** 影子里、背光的地方是什么颜色、多亮，照一块朝天的白板说。晴天室外偏蓝 [.34, .48, .8]，屋里 [.5, .5, .56]。亮面暖、影子冷就靠它；不写照天的颜色算 */ shade?: V3;
+  /** 天边往上十度那条浅带，晴天是浅蓝 [.52, .7, .9]。写了，天就照 horizon、mid、zenith 三段画，zenith 直接写头顶看到的蓝 [.13, .31, .66]，shade 不写就取头顶和浅带的中间色 */ mid?: V3;
   /** 太阳先穿过一层东西再照进来，画面里不用真摆树和窗 */ gobo?: Gobo;
   /** 空气也能一刻一个样：雾起了、散了，或者这个镜头比别的浑。只写要变的，别的照 world.air */ air?: Partial<AirSettings>};
 
@@ -209,8 +211,10 @@ export type Lens<P extends Path> = (path: P, t: number) => {position: V3; radii:
 /**
  * 空气：haze 是每单位距离变灰多少，能看多远就写几分之一；veil 是薄云，disc 是日轮，stars 是星星，都是 0 到 1。
  * thick 是这层霾有多厚：写了，越高的地方空气越透，远处的海和天化成一片。镜头要升到高处时写，按米算是 1500 左右，贴着水面的薄雾写几十；不写就是处处一样灰。
+ * clouds 是大朵的云有多满，0 到 1 是一朵朵，2 是满天，朝太阳的一面亮，背面灰，会慢慢飘。太阳贴着天边时云压成一层，只有天边那道缝是亮的。
+ * 它只画在天上，镜头要钻进云里用 billow.ts。
  */
-export type AirSettings = {haze: number; veil: number; disc: number; stars: number; thick?: number};
+export type AirSettings = {haze: number; veil: number; disc: number; stars: number; thick?: number; clouds?: number};
 /** 成像：场景画完之后怎么变成最后的画面。现成的有 plain.ts（不加任何东西）和 cinema.ts（电影感），也可以自己写一个 */
 type Pass = CreateHdrPass<ComponentProps>;
 export type Look<P extends Path> = ((world: World<P>) => (...input: Parameters<Pass>) => Awaited<ReturnType<Pass>>) & {/** 贴在镜头上的版面由它最后盖上去，字才清楚、颜色才准。cinema、plain 都是；自己写的成像调一次 layPages（page.ts）再写上，不写，版面就和世界里的东西一起画 */ pages?: boolean};
