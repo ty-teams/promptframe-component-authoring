@@ -1,6 +1,6 @@
 {
   "releaseVersion": "authoring-standard-release.v0.1.0",
-  "releaseId": "authoring-release-2026-12-30.1",
+  "releaseId": "authoring-release-2026-12-30.2",
   "contractsVersion": "promptframe-contracts.v0.1.0",
   "manifestSchemaVersion": "component-manifest.v0.1.0",
   "componentRefVersion": "component-ref.v0.1.0",
@@ -68,7 +68,7 @@
     },
     {
       "name": "spatial-world",
-      "digest": "sha256:0013629b3d98bc09c310472097cddc2d59a86c32dc1b685071c105b5c7b215a8"
+      "digest": "sha256:a145d8a8d51cbe6afbaabdd1afc459e29d572e23150ba4a253ce7f7cf160afe0"
     }
   ],
   "uploadTargets": [
@@ -95,5 +95,5 @@
       "deterministicGateMode": "fail_closed"
     }
   ],
-  "releaseDigest": "sha256:78b59b2d2fd3c5e66e7111236811c3886a6ce51d15caf45fb17819ce1fc1fe68"
+  "releaseDigest": "sha256:c2a6f1c5df337dcee21fe764da265b699452dbdc6baba2411d2b42fad55b15f5"
 }
