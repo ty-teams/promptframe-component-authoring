@@ -128,7 +128,7 @@ export const room: Scene = {
 - **材质和打光**：纸、陶、木、漆、石、绒、冰、织物、砖、金属的现成材质在 `../stage/surfaces`，写法 `createSolids(stage, {geometry, ...clay()})`。旧船壳、集装箱用 `weathered`；不锈钢 `brushed({along: 'round'})`；旧金属加 `old`；鲸、象、鱼、短毛用 `../stage/hide`。选法和打光看 `samples/surfaces.md`。
 - 没有 three 的灯，`MeshStandardMaterial` 会全黑；`.glb` 模型用 `createModel` 放进来就正常。颜色是线性值。
 
-声音默认要有，用户要静音才不交：先铺底噪，再给动作配短声。先挑真录音，layers：breeze sea deep gurgle rapids engine pen room grass valley leaves（可写 `pitch`）roll gallop march armour；hits：plunge breach skip swish breath coin clink clock hook glass tile book door stone slump surge tramp snort neigh。另有 layers：wind stream waves rumble hum rain air；hits：splash drop thud chime click whoosh knock slide drum paper fold crease rip boom creak riser groan pluck tine（见 `types.ts`；creak、riser 后接 slump、boom）。短声能写 `size`（多高，米）：门 2，楼 30；sprinkles（加 `perSecond`）：sparkle bubbles ticks rip。`spaces` 写何时在哪里（`under` 是水下），短声也能写。马队看 `cannae`。
+声音默认要有，用户要静音才不交：先铺底噪，再给动作配短声。先挑真录音，layers：breeze sea deep gurgle rapids engine pen room grass valley leaves（可写 `pitch`）roll gallop march armour；hits：plunge breach skip swish breath coin clink clock hook glass tile book door stone slump surge tramp snort neigh。另有 layers：wind stream waves rumble hum rain air；hits：splash drop thud chime click whoosh knock slide drum paper fold smooth squeeze crease rip boom creak riser groan pluck tine（见 `types.ts`；creak、riser 后接 slump、boom）。短声能写 `size`（多高，米）：门 2，楼 30；sprinkles（加 `perSecond`）：sparkle bubbles ticks rip。`spaces` 写何时在哪里（`under` 是水下），短声也能写。马队看 `cannae`。
 
 ## 跟着旁白的字走
 
@@ -188,16 +188,15 @@ createSolids(stage, {geometry: new three.BoxGeometry(1, 1, 1), color: hex('#ffff
 - `pass` 20 秒，灯退成灯河，天亮见雪山。
 - `flow` 17 秒，风推叶片，电进灯。讲原理看它。
 - `toycar` 10 秒，灯管扫过模型车。看金属。
-- `handover` 10 秒，递一杯水。看手做事。
 - `waiting` 12 秒，男孩等妈妈。看人物演戏。
 - `downpour` 24 秒，突然下雨。看人群。
-- `hallway` 13 秒，第一视角追皮球。
 - `harbor` 9.7 秒，从浪尖升到云上。
 - `freighter` 10 秒，旧货轮，看锈和浪花。
 - `longship` 10 秒，长船遮过落日，帆透亮。看海和逆光。
 - `summit` 13 秒，山顶炸开。看烟火。
 - `dive` 9.2 秒，水上飞机扎进峡湾，靠 `../stage/flight.ts`。
 - `tower` 12 秒，线冲出图表。
+- `moonfold` 23 秒，纸折到月亮。看亮、空、大字。
 - `dolphin` 8.6 秒，穿过鱼群；`caisson` 12 秒，停在水线上。都靠 `../stage/underwater.ts`。
 - `atlas` 10 秒，海图变实景，用 `../stage/chart.ts`。
 - `cables` 14 秒，电报线绕地球一圈，用 `../stage/globe.ts`。

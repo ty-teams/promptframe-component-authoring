@@ -713,6 +713,8 @@ HITS = {
     'snort': lambda t, g: tape(one_of('snort'), t, 0.4 * g, 1, 0.35),
     'neigh': lambda t, g: tape('neigh-1', t, 0.4 * g, 1, 0.4, send=0.3),
     'creak': creak,
+    'smooth': lambda t, g: tape(one_of('smooth'), t, 1.1 * g, rng.uniform(0.92, 1.06), rng.uniform(0.42, 0.58), send=0.06),  # 手指在纸上捋过去
+    'squeeze': lambda t, g: tape('squeeze-1', t, 1.0 * g, rng.uniform(0.95, 1.05), rng.uniform(0.42, 0.58), send=0.06),  # 揉纸，放慢、压闷
     'groan': lambda t, g: tape(one_of('groan'), t, 0.8 * g, rng.uniform(0.94, 1.04), rng.uniform(0.35, 0.65), send=0.15, born=HAND),  # 老地板，放慢一半
     'riser': riser,
     'flick': flick,
