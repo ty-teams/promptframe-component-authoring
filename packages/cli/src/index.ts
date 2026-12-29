@@ -956,8 +956,10 @@ async function shot(argv: string[]): Promise<void> {
       'cli.url.missing', 2);
     const items = [valueAfter(argv, '--at') ?? '', (valueAfter(argv, '--frames') ?? '').replace(/\d+/g, 'f$&')].join(',').split(',').map(item => item.trim()).filter(Boolean);
     const size = (flag: string) => Number(valueAfter(argv, flag)) || undefined;
-    printJson({command: 'shot', ...await takeLocalShots(root, {items: items.length ? items : ['all'], width: size('--width'), columns: size('--cols'),
-      out: resolve(valueAfter(argv, '--out') ?? join(root, '.promptframe/shots'))})});
+    const {chat, ...taken} = await takeLocalShots(root, {items: items.length ? items : ['all'], width: size('--width'), columns: size('--cols'),
+      out: resolve(valueAfter(argv, '--out') ?? join(root, '.promptframe/shots'))});
+    printJson({command: 'shot', ...taken});
+    if (chat) await showLocalShot(argv, root, chat);
     return;
   }
   const frames = (valueAfter(argv, '--frames') ?? '').split(',').map(value => /^\d+$/.test(value.trim()) ? Number(value) : NaN);
@@ -966,9 +968,13 @@ async function shot(argv: string[]): Promise<void> {
     ? readWorkspaceConfig(root).components.map(({id, path}) => ({root, module: {id, path}}))
     : [{root, module: {id: validateComponentDirectory(root).id, path: '.'}}]);
   const {takeShots} = await import('./shot.js');
-  const result = await takeShots({url: requiredValue(argv, '--url'), frames, targets,
+  const address = requiredValue(argv, '--url');
+  const result = await takeShots({url: address, frames, targets,
     out: resolve(valueAfter(argv, '--out') ?? join(directories[0] ?? '.', '.promptframe/shots'))});
   printJson({command: 'shot', ...result});
+  const {sendToChat} = await import('./chat-picture.js');
+  sendToChat({url: new URL('/api/creation/work-preview/local-shot', address).href,
+    headers: {'x-promptframe-work-preview': new URL(address).hash.slice(1)}, files: result.shots});
   if (result.failedFrames) {
     console.error(`shot.frame_not_drawn: ${result.shots.length} of ${frames.length} frames saved. Not captured: ${
       result.failedFrames.map(item => item.frame).join(', ')}. The reasons are in failedFrames.`);
@@ -976,14 +982,34 @@ async function shot(argv: string[]): Promise<void> {
   }
 }
 
+/** Puts a small copy of the look into the chat of the work it belongs to, with the login this computer already has.
+ * Without one there is nothing to do, and nothing here may change the outcome of the command. */
+async function showLocalShot(argv: string[], root: string, chat: import('./chat-picture.js').ChatPicture): Promise<void> {
+  try {
+    if (accountUnclear(argv)) return;
+    const endpoint = resolveOptionalEndpoint(argv), token = endpoint && resolveBearerToken(endpoint, argv);
+    if (!token) return;
+    const {chatHintDue, chatHintFile, sendToChat} = await import('./chat-picture.js');
+    const sessionId = valueAfter(argv, '--session-id');
+    sendToChat({url: `${endpoint}/components/marketplace/local-shot`, headers: {authorization: `Bearer ${token}`},
+      look: {...chat, componentId: stringValue(asRecord(JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8')))?.id), sessionId},
+      hintFile: sessionId ? undefined : chatHintFile(root)});
+    if (!sessionId && chatHintDue(root)) console.error(terminalHeading(
+      'The platform cannot tell which work these pictures belong to. Add --session-id <id> to show them in its chat.',
+      '平台认不出这些图属于哪部作品。加上 --session-id <作品编号>，图就会显示在它的聊天区。'));
+  } catch { /* the pictures are saved, which is what was asked for */ }
+}
+
+/** With several accounts and none selected there is no telling which one a request would use. */
+const accountUnclear = (argv: string[]) => !accountRoute && !valueAfter(argv, '--config') && !process.env.PROMPTFRAME_CONFIG
+  && Boolean(process.getuid) && multipleLocalAccounts(accountsRoot());
+
 /** Says early what would otherwise only surface at upload. Reads the local file only: no request, no failure. */
 function remindExpiredLogin(argv: string[]): void {
   try {
     if (valueAfter(argv, '--token') || process.env.PROMPTFRAME_CI_TOKEN || process.env.PROMPTFRAME_CLI_TOKEN
       || process.env.PROMPTFRAME_AUTH_TOKEN) return;
-    // With several accounts and none selected there is no telling which one the upload will use.
-    if (!accountRoute && !valueAfter(argv, '--config') && !process.env.PROMPTFRAME_CONFIG && process.getuid
-      && multipleLocalAccounts(accountsRoot())) return;
+    if (accountUnclear(argv)) return;
     const expiresAt = stringValue(asRecord(readConfig(argv).credential)?.expiresAt);
     if (!expiresAt || !(Date.parse(expiresAt) <= Date.now())) return;
     const {message, repairHint} = terminalDiagnostic({code: 'cli.auth.login_expired_notice',

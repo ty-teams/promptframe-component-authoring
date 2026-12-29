@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Browser, Page } from 'playwright-core';
 import { createServer, normalizePath, type ModuleNode, type ViteDevServer } from 'vite';
+import { chatPicture, type ChatPicture } from './chat-picture.js';
 import { PromptFrameCliError } from './cli-error.js';
 import { LOCAL_SHOT_HTML, LOCAL_SHOT_MODULE, LOCAL_SHOT_PAGE, type LocalShotPage } from './local-shot-page.js';
 import { openLocalBrowser } from './shot.js';
@@ -15,7 +16,7 @@ import { openLocalBrowser } from './shot.js';
 declare const window: { promptframeLocalShot?: LocalShotPage };
 
 export interface LocalShotRequest { items: string[]; out: string; width?: number; columns?: number }
-export interface LocalShotResult { sheet: string; folder: string; frames: number[]; drawing: string; seconds: Record<string, number>; notes?: string[] }
+export interface LocalShotResult { sheet: string; folder: string; frames: number[]; drawing: string; seconds: Record<string, number>; notes?: string[]; chat?: ChatPicture }
 interface Kept { port: number; token: string; key: string }
 
 /** A sheet is looked at as one picture, and nothing wider than this survives being shown to a model. */
@@ -128,7 +129,9 @@ export async function openLocalStudio(root: string) {
     const path = join(out, 'sheet.jpg');
     writeFileSync(path, Buffer.from(sheet, 'base64'));
     pictures.forEach((picture, index) => writeFileSync(join(out, `frame-${picked[index]!.frame}.png`), Buffer.from(picture, 'base64')));
-    return { sheet: path, folder: out, frames: picked.map(one => one.frame), seconds: { load: loading, ...seconds }, ...(notes.length ? { notes: [...new Set(notes)].slice(0, 8) } : {}),
+    const frames = picked.map(one => one.frame);
+    const chat = await chatPicture(page!, { frames, columns: across, tile: { width: cell, height: Math.round(cell * tall) }, sheet: `data:image/jpeg;base64,${sheet}` });
+    return { sheet: path, folder: out, frames, ...(chat && { chat }), seconds: { load: loading, ...seconds }, ...(notes.length ? { notes: [...new Set(notes)].slice(0, 8) } : {}),
       drawing: software ? `Drawn in software: ${software}.` : `Drawn by the graphics card: ${renderer || name}.` };
   };
 
