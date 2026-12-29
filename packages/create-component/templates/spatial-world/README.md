@@ -30,9 +30,9 @@ export const world = createFilm({title: '片名', description: '一句话', voic
 ]});
 ```
 
-`enter` 不写也接着走：镜头一路走过去，最快时化过去，前一幕收尾别停死。还能写 `'whip'` 甩、`'crash'` 撞、`{flip: 'left'}` 翻牌、`{slam: …}` 砸入、`{wash: 'left'}` 浪拍镜头、`'into'` `'out'` 进出照片，`'cut'` 硬切。见 `../stage/scenes.ts`。
+`enter` 不写也接着走：镜头一路走过去，最快时化过去，前一幕收尾别停死。还能写 `'whip'` 甩、`'crash'` 撞、`{flip: 'left'}` 翻牌、`{slam: …}` 砸入、`{wash: 'left'}` 浪拍镜头、`'into'` `'out'` 进出照片，`'cut'` 硬切。见 `scenes.ts`。
 
-`room.ts`，一幕。时刻都写成「哪一段、走到几分之几」，改了秒数会一起顺延。没标“必填”的都可以不写，写着的数就是默认值：
+`room.ts`，一幕。时刻都写成「哪一段、走到几分之几」，改了秒数会一起顺延。没标“必填”的都可以不写：
 
 ```ts
 const HERO: V3 = [0, 0.5, 0];
@@ -40,8 +40,9 @@ const camera: CameraKey[] = [  // 相对主角写。两行之间平滑走过，�
   {beat: 'in', at: 0, eye: [-3, 1, 8], look: [0, 0, 0], fov: 34},
   {beat: 'stay', at: 0, eye: [0, 0.6, 5], look: [0, 0.2, 0], fov: 34, hold: 5},
 ];
-// sunAt(高度角, 方位角)，方位角 0 在正前方 -z，往右为正。太阳暖、天光（zenith、horizon）冷，亮面和影子才分得开
-const light: Light = {sun: sunAt(30, -60), sunColor: [5, 4, 2.8], zenith: [0.025, 0.033, 0.05], horizon: [0.19, 0.2, 0.23], glow: [0.5, 0.4, 0.3], fog: 0.02};
+// sunAt(高度角, 方位角)，方位角 0 在正前方 -z，往右为正。太阳暖、影子里的光（shade）冷，亮面和影子才分得开
+const light: Light = {sun: sunAt(42, -60), sunColor: [3, 2.7, 2.3], zenith: [1.05, 1.1, 1.15], horizon: [1.45, 1.4, 1.35], glow: [0.1, 0.08, 0.06], fog: 0, shade: [0.5, 0.5, 0.56]};
+// 夜里：sunColor [1.2, 1.4, 2]，zenith [.006, .012, .03]，horizon [.02, .035, .07]，shade [.07, .09, .15]，grade 用 grades.night，字用白的
 
 export const room: Scene = {
   beats: [{id: 'in', seconds: 6, label: '看见主角'}, {id: 'stay', seconds: 8, label: '停下来读'}],
@@ -52,7 +53,7 @@ export const room: Scene = {
     hits: [{kind: 'thud', at: ['stay', 0], gain: 0.6}],
     pads: [{from: ['in', 0], to: ['stay', 1], notes: [110, 165], gain: 0.5}],
   },
-  grade: studio, air: {haze: 0.03, veil: 0, disc: 0, stars: 0},  // 调色见下；远处变灰、薄云、日轮、星星
+  grade: {...grades.day, exposure: 0.8}, air: {haze: 0.005, veil: 0, disc: 0, stars: 0},  // 调色见下；远处变灰、薄云、日轮、星星
   createPath: timeline => ({
     lightAt: () => light, subjectAt: () => HERO,
     cameraAt: follow(timeline, createRig(timeline, camera), () => HERO),
@@ -60,7 +61,7 @@ export const room: Scene = {
   build(stage) {  // 这里拿不到时间线，时刻都在 update 里取
     const {three, noise, air, words} = stage;
     const sky = createSky(three, noise, air);  // 不放它，背景是黑的
-    const floor = createFloor(stage, {color: [0.07, 0.07, 0.07] /* 必填 */, wet: 0.5, rough: 0.4, height: 0});
+    const floor = createFloor(stage, {color: [0.62, 0.59, 0.54] /* 必填 */, wet: 0.12, rough: 0.4, height: 0});  // 夜里 [.07, .07, .07]，wet .5
     const shop = createWorkshop(stage, {size: 1});  // 屋子、墙、桌椅、机器都用它拼，一块一行。size 是整件多大
     shop.box([1, 1, 1], skins.wood(), {at: [0, 0, 0]});  // 料还有 paint iron steel brass copper concrete cloth plain，括号里写颜色
     const box = shop.build();  // 并成一件。不动的全拼在一件里，会动的各拼一件
@@ -68,10 +69,10 @@ export const room: Scene = {
     shadow.cover(floor, box);  // 谁接影子
     const page = createPage(three);  // 版面，调完色才盖上去，颜色写多少是多少。横屏按 1280×720 像素写
     const title = page.add(createText(three, {
-      text: words.title ?? '', size: 88, color: hex('#ffffff'),  // 这三项必填
+      text: words.title ?? '', color: hex('#111111'),  // 必填。字号不写是一行标题；整屏只放一个年份、一个数写 size: 'big'，小注写 'small'，也能写数字
       family: 'title',  // 自带的特粗宋体，换文件就换字。不写是黑体，还有 serif，粗细写 weight
-      align: 'left', spacing: 0, lineHeight: 1.25, sharp: 2,  // fit: 最宽多少
-    }), 84, 620);  // 左端 x、基线 y
+      align: 'left', spacing: 0, lineHeight: 1.25, sharp: 2, fit: page.width - 168,  // fit 是最宽多少，长了自动缩
+    }), 84, page.height * 0.2);  // 左端 x、基线 y
     const parts = [sky, floor, box, shadow, page];
     return {
       objects: [shadow.mesh, sky.mesh, floor.mesh, box.mesh, page.group],
@@ -90,33 +91,33 @@ export const room: Scene = {
 };
 ```
 
-引用在 `../stage/` 下：cinema（`studio grades mixGrade`）、floor、flow（`createFlow trace`）、maths（`ease hex mix mix3 V3`）、page、scenes（`createFilm`，类型 `Scene`）、sky、solids（`createSolids createShadow`）、text、timeline（`createRig follow sunAt createShots createDaylight hourLight`）、types（`Light CameraKey`，用 `import type`）、workshop（`createWorkshop skins`）。
+引用在 `../stage/` 下，后面提到的 `xxx.ts` 也都在那里：cinema（`studio grades mixGrade`）、floor、flow（`createFlow trace`）、maths（`ease hex mix mix3 V3`）、page、scenes（`createFilm`，类型 `Scene`）、sky、solids（`createSolids createShadow`）、text、timeline（`createRig follow sunAt createShots createDaylight hourLight`）、types（`Light CameraKey`，用 `import type`）、workshop（`createWorkshop skins`）。
 
 换别的做法：
 
-- **一幕里去几个地方**：走一条路，一个镜头到底。穿过一扇门到下一处，门可以是窗、图、水滴。细处见 `../stage/road.ts` 开头：
+- **一幕里去几个地方**：走一条路，一个镜头到底。穿过一扇门到下一处，门可以是窗、图、水滴。细处见 `road.ts` 开头：
   `createRoad(timeline, [{in: 'room', stops: [{beat, at, eye, look, fov, hold: 5}]}, {by: 门}, {in: 'sky', stops}])`
   - 走 2 到 6 秒，停下来再说要紧话。停的是镜头，不是画面：主角接着动，字这时候出。
   - 门选画面里本来就有、和下一处有关系的东西，差几千倍也行。云、雾、黑写 `mist`，撕口写 `drawn`。
-- **镜头表**：`cameraAt: createShots(timeline, [{beat, at, from: {eye, look, fov}, to}])`，世界坐标，不写 `to` 就锁死，加 `hold: 2` 是早两秒走到停住。行里能加自己的项，用 `cameraAt.at(t)` 取回。这里不写 `enter` 是硬切，写了就接着换，词和幕表的一样；`{by: 'match', was: 0.4, now: 60}` 前后两样东西接在同一处，写各自的半径。能调的见 `../stage/enter.ts`，整段的照 `samples/transitions/`。
-- **一幕里换布景**：每个布景写成 `stage => ({objects, update, dispose})`，用 `../stage/sets.ts` 的 `createSets` 装起来，`show(名字)` 换景。
-- **拼东西**：`createWorkshop` 有圆角盒、车件、弯管、放样、带洞的板，一把椅子拼好 `build({count: 8})` 摆八把。近看再加铆钉、螺栓、板缝，磨损自带；车件加 `open` 就是剖开。写法在 `../stage/workshop.ts` 开头，样子看 `samples/compressor.ts`。
-- **第一视角**：`cameraAt: createEyes(timeline, {body, gaze, breath, steps, hits})`，身体走到哪、眼睛看什么分两张表写，身体再颠，眼睛也钉得住；呼吸、脚步、碰撞不写就不抖。写法在 `../stage/eyes.ts` 开头，照 `samples/hallway.ts` 改。
+- **镜头表**：`cameraAt: createShots(timeline, [{beat, at, from: {eye, look, fov}, to}])`，世界坐标，不写 `to` 就锁死，加 `hold: 2` 是早两秒走到停住。行里能加自己的项，用 `cameraAt.at(t)` 取回。这里不写 `enter` 是硬切，写了就接着换，词和幕表的一样；`{by: 'match', was: 0.4, now: 60}` 前后两样东西接在同一处，写各自的半径。能调的见 `enter.ts`，整段的照 `samples/transitions/`。
+- **一幕里换布景**：每个布景写成 `stage => ({objects, update, dispose})`，用 `sets.ts` 的 `createSets` 装起来，`show(名字)` 换景。
+- **拼东西**：`createWorkshop` 有圆角盒、车件、弯管、放样、带洞的板，一把椅子拼好 `build({count: 8})` 摆八把。近看再加铆钉、螺栓、板缝，磨损自带；车件加 `open` 就是剖开。写法在 `workshop.ts` 开头，样子看 `samples/compressor.ts`。
+- **第一视角**：`cameraAt: createEyes(timeline, {body, gaze, breath, steps, hits})`，身体走到哪、眼睛看什么分两张表写，身体再颠，眼睛也钉得住；呼吸、脚步、碰撞不写就不抖。写法在 `eyes.ts` 开头，照 `samples/hallway.ts` 改。
 - **光会变**：`lightAt: createDaylight(timeline, keys, 方位角)`，每行 `{beat, at}` 加 `light` 那些项，`sun` 只写高度角。`lightAt` 的返回值里加 `air: {haze: 1/800}`，雾就能起能散。
-- **灯**（桌面、书房、夜里的戏）：`createPath` 里写 `lampsAt: t => [{at, aim, color, power, size, beam}]`，最多四盏，近亮远暗，影子和倒影自动有。不写 `aim` 就四面都照：马灯、篝火。写法在 `../stage/lamps.ts` 开头，样子看 `samples/desk`。
+- **灯**（桌面、书房、夜里的戏）：`createPath` 里写 `lampsAt: t => [{at, aim, color, power, size, beam}]`，最多四盏，近亮远暗，影子和倒影自动有。不写 `aim` 就四面都照：马灯、篝火。写法在 `lamps.ts` 开头，样子看 `samples/desk`。
 - **逐个亮起**：`createSolids` 加 `pick: i => [i, 0, 0, 0], declare: 'uniform float uLit;', uniforms: {uLit: {value: 0}}`，surface 写 `glow += vec3(1., .6, .2)*clamp(uLit - vPick.x, 0., 1.);`，update 里把 `box.uniforms.uLit.value` 从 0 加到个数。
-- **草、树**：`../stage/grass.ts` 的 `createGrass`，`../stage/trees.ts` 的 `createTrees`（`leaf` 0 到 1：枯枝到满叶），同一个 `wind` 一起动，灯下都投影子。照 `samples/meadow`、`samples/thaw` 改。
-- **成片的灯、大山、天亮**：`../stage/lights.ts` 的 `createLights`；`../stage/mountains.ts` 的 `createMountains`，`dawn(几度)` 让明暗线从山尖爬到谷底。照 `samples/pass` 改。
-- **一个接一个**（骨牌、一年年翻的产量）：`../stage/chain.ts` 里 `createChain` 排好每一下在第几秒，`chainSound` 照它配声音，越大越沉，`createChase` 跟着越来越大的那个拍。样子看 `samples/transitions/relay.ts`。
+- **草、树**：`grass.ts` 的 `createGrass`，`trees.ts` 的 `createTrees`（`leaf` 0 到 1：枯枝到满叶），同一个 `wind` 一起动，灯下都投影子。照 `samples/meadow`、`samples/thaw` 改。
+- **成片的灯、大山、天亮**：`lights.ts` 的 `createLights`；`mountains.ts` 的 `createMountains`，`dawn(几度)` 让明暗线从山尖爬到谷底。照 `samples/pass` 改。
+- **一个接一个**（骨牌、一年年翻的产量）：`chain.ts` 里 `createChain` 排好每一下在第几秒，`chainSound` 照它配声音，越大越沉，`createChase` 跟着越来越大的那个拍。样子看 `samples/transitions/relay.ts`。
 - **平面版面**：幕表里写 `look: plain()`（文件 plain），颜色原样显示。底色：`const back = createPage(three, {behind: true})`，`back.block(颜色, 0, 0, 1280, 720)`，也要 `follow`。
-- **调色**照光挑：`studio` 棚拍、`grades.day` 晒着的东西、`open` 开阔天地、`sea` 阴天海雾、`night` 灯火、`room` 屋里。改一项 `{...grades.day, exposure: .8}`，光会变写 `t => mixGrade(grades.night, grades.day, ease(4, 6, t))`。不好看先改光，别急着加 `contrast`。
+- **调色**照光挑：`studio` 棚拍、`grades.day` 晒着的东西、`open` 开阔天地、`sea` 阴天海雾、`night` 灯火、`room` 屋里。光会变写 `t => mixGrade(grades.night, grades.day, ease(4, 6, t))`。不好看先改光，别急着加 `contrast`。
 - **树影、窗影**：光里加 `gobo: {by: 'leaves', size: .3}` 或 `{by: 'window', size: 1}`，画外不用真有。
-- **晴天**：光加 `shade: [.34, .48, .8]` 是影子的冷光，`air` 加 `clouds: .6` 有云。
+- **晴天**：`shade` 换成 `[.34, .48, .8]`，`air` 加 `clouds: .6` 有云。
 - **机身倾斜**：机位加 `roll: 5` 往右压 5 度。
 - **跨很多倍的镜头**：从桌面拉到星球，用 `zoom.ts` 的 `createLogRig(timeline, camera)`，动手前看 `samples/zoom/README.md`。
 - **倒影**只有地面和水面有，`wet` 越大越清楚。要桌面有，拿地面当桌面，`discard` 裁边。
-- **水面**：湖、河、要看清倒影的水，用 `createWater` 代替 floor，照 `samples/water` 写。开阔的海用 `createSea`，从浪尖到高空是同一片，船坐在浪上，身后拖航迹，加 `spray: true` 船头翻白浪、甩水花；云接 `createBillow` 的 `layer`，光只写几点钟 `hourLight(17.5, 60)`。写法见 `../stage/sea.ts`，照 `samples/harbor.ts` 改。
-- **云、烟、火**：能钻过去的云层、被风吹弯的烟柱、亮一下再变黑的火球，用 `createBillow`，光跟着 `lightAt` 走。写成这一幕的 `volume: stage => createBillow(…)`，写法见 `../stage/billow.ts`，看 `samples/summit.ts`。落地喷的灰、脚边的淡烟、光里的浮尘用 `createDust`，见 `../stage/dust.ts`。
+- **水面**：湖、河、要看清倒影的水，用 `createWater` 代替 floor，照 `samples/water` 写。开阔的海用 `createSea`，从浪尖到高空是同一片，船坐在浪上，身后拖航迹，加 `spray: true` 船头翻白浪、甩水花；云接 `createBillow` 的 `layer`，光只写几点钟 `hourLight(17.5, 60)`。写法见 `sea.ts`，照 `samples/harbor.ts` 改。
+- **云、烟、火**：能钻过去的云层、被风吹弯的烟柱、亮一下再变黑的火球，用 `createBillow`，光跟着 `lightAt` 走。写成这一幕的 `volume: stage => createBillow(…)`，写法见 `billow.ts`，看 `samples/summit.ts`。落地喷的灰、脚边的淡烟、光里的浮尘用 `createDust`，见 `dust.ts`。
 - **光点**：`createPoints(stage, {count, color, size, place: (i, random) => ({from, to})})`，`.points` 放进返回值的 `front`，每帧 `.update({travel, alpha, height})`，height 是 update 的第三个参数。
 - **沿着一条路走的东西**：光线、电流、气流、水流。`createFlow(stage, {kind: 'beads', paths: [[起点, 中间点, 终点]], color, width: .02})`，`kind` 有三种：`light` 一整条亮线，`beads` 一粒粒往前跑，`wisp` 一束断断续续的细丝。`.mesh` 放进 `objects`，每帧 `.update({reach, height})`，`reach` 从 0 到 1 就是从头长到尾。亮的背景上加 `solid: 1`。看 `samples/flow`。
 - **字印在东西上**：不进 page，直接摆 `title.mesh`，`title.mesh.scale.setScalar(.01)` 缩小。
@@ -125,7 +126,7 @@ export const room: Scene = {
   - 会缩放的 Group 里，花纹改用 `homeNoise(4.)`、`homeBump(n, 4., .02)` 和 `vHome`，`vSize` 要除以 `vUnit`，否则花纹会在东西表面滑动。
   - 自己画的格子、条纹、灯点，远了会闪：条纹用 `stripe(x, 宽)`，其余用 `mix(平均色, 花纹, fadeDetail(p))`，`p` 一格等于 1、取小数之前的。
   - 地面写在 `createFloor` 的 `surface` 里，能改 `vec3 albedo glow`、`float wet rough`，能读 `vec2 p`（即 `vWorld.xz`）和噪声 `vec4 grain fine`，没有 `noiseOn`。`uTime` 是第几秒。
-- **材质和打光**：纸、陶、木、漆、石、绒、冰、织物、砖、金属的现成材质在 `../stage/surfaces`，写法 `createSolids(stage, {geometry, ...clay()})`。旧船壳、集装箱用 `weathered`；不锈钢 `brushed({along: 'round'})`；旧金属加 `old`；鲸、象、鱼、短毛用 `../stage/hide`。选法和打光看 `samples/surfaces.md`。
+- **材质和打光**：纸、陶、木、漆、石、绒、冰、织物、砖、金属的现成材质在 `surfaces.ts`，写法 `createSolids(stage, {geometry, ...clay()})`。旧船壳、集装箱用 `weathered`；不锈钢 `brushed({along: 'round'})`；旧金属加 `old`；鲸、象、鱼、短毛用 `hide.ts`。选法和打光看 `samples/surfaces.md`。
 - 没有 three 的灯，`MeshStandardMaterial` 会全黑；`.glb` 模型用 `createModel` 放进来就正常。颜色是线性值。
 
 声音默认要有，用户要静音才不交：先铺底噪，再给动作配短声。先挑真录音，layers：breeze sea deep gurgle rapids engine pen room grass valley leaves（可写 `pitch`）roll gallop march armour；hits：plunge breach skip swish breath coin clink clock hook glass tile book door stone slump surge tramp snort neigh。另有 layers：wind stream waves rumble hum rain air；hits：splash drop thud chime click whoosh knock slide drum paper fold smooth squeeze crease rip boom creak riser groan pluck tine（见 `types.ts`；creak、riser 后接 slump、boom）。短声能写 `size`（多高，米）：门 2，楼 30；sprinkles（加 `perSecond`）：sparkle bubbles ticks rip。`spaces` 写何时在哪里（`under` 是水下），短声也能写。马队看 `cannae`。
@@ -142,7 +143,7 @@ export const room: Scene = {
 
 观众得认出“就是它”的东西用实拍：真实的地方、人、物件、手稿。纹理、天气、气氛照旧用代码画。让它变成世界的一部分：印在墙上、地上、器物上，吃同样的光和影子。
 
-文件放进 `public/` 根目录（单个不超过 50MB），文件名去掉扩展名就是它的名字（小写字母开头，只用小写字母、数字、`_`、`-`，大小写要一致）。在这一幕里列出文件名，`build` 里当贴图用：
+文件放进 `public/` 根目录（单个不超过 50MB），文件名去掉扩展名就是它的名字（小写字母开头，只用小写字母、数字、`_`、`-`）。在这一幕里列出文件名，`build` 里当贴图用：
 
 ```ts
 export const room: Scene = {pictures: ['wall.jpg'], /* … */};
@@ -160,19 +161,19 @@ createSolids(stage, {geometry: new three.BoxGeometry(1, 1, 1), color: hex('#ffff
 
 观众一眼认得、曲面又复杂的东西，用现成的 `.glb`：车、家具、乐器、动物、雕像。形状简单的（盒子、瓶罐、书、楼、图表），以及要变形、要剖开、要成百上千个的，还是用代码捏，更小也更好改。
 
-`.glb` 放 `public/`，这一幕里写 `models: ['car.glb']`，`build` 里 `createModel(stage, {model: stage.models.car, height: 1.4})`，自动量大小、居中、落地，吃这个世界的光、影子和倒影。去哪找、太大怎么瘦身，都写在 `../stage/model.ts` 开头。
+`.glb` 放 `public/`，这一幕里写 `models: ['car.glb']`，`build` 里 `createModel(stage, {model: stage.models.car, height: 1.4})`，自动量大小、居中、落地，吃这个世界的光、影子和倒影。去哪找、太大怎么瘦身，都写在 `model.ts` 开头。
 
 ## 手
 
 拿、递、换、修、开、晃、按，这些事是人做的，就让一只手来做，别让盒盖自己掀、杯子自己飞。
 
-`createHand` 是一只黏土捏的手，带一截袖子，从画外伸进来。动作写成一张表，和机位表一个写法。东西握住就跟着走，松开就留下。写法在 `../stage/hand.ts` 开头，照 `samples/handover.ts` 的两张表改最快。
+`createHand` 是一只黏土捏的手，带一截袖子，从画外伸进来。动作写成一张表，和机位表一个写法。东西握住就跟着走，松开就留下。写法在 `hand.ts` 开头，照 `samples/handover.ts` 的两张表改最快。
 
 ## 小人
 
-人物要走动、做事、变表情，直接用现成的黏土小人。`createActing` 写一张动作表：看哪、手伸哪、拿什么、站坐、走到哪、什么心情，`createActor` 照着演；高矮、头身、发型、衣服（毛衣长裤、长裙、交领长袍）都能改。写法在 `../stage/actor.ts` 开头，照 `samples/waiting.ts` 的两张表改最快。凑近拍手用 `createHand`。
+人物要走动、做事、变表情，直接用现成的黏土小人。`createActing` 写一张动作表：看哪、手伸哪、拿什么、站坐、走到哪、什么心情，`createActor` 照着演；高矮、头身、发型、衣服（毛衣长裤、长裙、交领长袍）都能改。写法在 `actor.ts` 开头，照 `samples/waiting.ts` 的两张表改最快。凑近拍手用 `createHand`。
 
-不想要黏土味，动作表不动，人换成 `../stage/figure.ts` 里的：`person('uncle')` 是写实微缩，`person('uncle', {style: 'toy'})` 是三头身，青年男女、中年男、老人、小孩都有，衣服、发型可改，士兵、文员、医生、工人、农民写 `as`。满街的人用 `createCrowd`。
+不想要黏土味，动作表不动，人换成 `figure.ts` 里的：`person('uncle')` 是写实微缩，`person('uncle', {style: 'toy'})` 是三头身，青年男女、中年男、老人、小孩都有，衣服、发型可改，士兵、文员、医生、工人、农民写 `as`。满街的人用 `createCrowd`。
 
 ## 竖屏
 
@@ -184,23 +185,23 @@ createSolids(stage, {geometry: new three.BoxGeometry(1, 1, 1), color: hex('#ffff
 
 - **`dew` 拍竖屏先看它**：57 秒跟着一颗水汽，从冰箱门边到清晨的叶子。`tale` 68 秒钻进三层世界再倒带回来。
 - **`musicbox` 讲东西里面怎么工作先看它**：42 秒竖屏，钻进八音盒看零件。三部各有 `README.md`。
-- `meadow` 9 秒，夜里一盏马灯。
-- `pass` 20 秒，灯退成灯河，天亮见雪山。
-- `flow` 17 秒，风推叶片，电进灯。讲原理看它。
-- `toycar` 10 秒，灯管扫过模型车。看金属。
-- `waiting` 12 秒，男孩等妈妈。看人物演戏。
-- `downpour` 24 秒，突然下雨。看人群。
-- `harbor` 9.7 秒，从浪尖升到云上。
-- `freighter` 10 秒，旧货轮，看锈和浪花。
-- `longship` 10 秒，长船遮过落日，帆透亮。看海和逆光。
-- `summit` 13 秒，山顶炸开。看烟火。
-- `dive` 9.2 秒，水上飞机扎进峡湾，靠 `../stage/flight.ts`。
-- `tower` 12 秒，线冲出图表。
-- `moonfold` 23 秒，纸折到月亮。看亮、空、大字。
-- `dolphin` 8.6 秒，穿过鱼群；`caisson` 12 秒，停在水线上。都靠 `../stage/underwater.ts`。
-- `atlas` 10 秒，海图变实景，用 `../stage/chart.ts`。
-- `cables` 14 秒，电报线绕地球一圈，用 `../stage/globe.ts`。
-- `starlings` 14 秒，几万只鸟一起拐弯。成群的用 `../stage/swarm.ts`。
+- `meadow` 夜里一盏马灯。
+- `pass` 灯退成灯河，天亮见雪山。
+- `flow` 风推叶片，电进灯。讲原理看它。
+- `toycar` 灯管扫过模型车。看金属。
+- `waiting` 男孩等妈妈。看人物演戏。
+- `downpour` 突然下雨。看人群。
+- `harbor` 从浪尖升到云上。
+- `freighter` 旧货轮，看锈和浪花。
+- `longship` 长船遮过落日，帆透亮。看海和逆光。
+- `summit` 山顶炸开。看烟火。
+- `dive` 水上飞机扎进峡湾，靠 `flight.ts`。
+- `tower` 线冲出图表。
+- `moonfold` 纸折到月亮。看亮、空、大字。
+- `dolphin` 穿过鱼群；`caisson` 停在水线上。都靠 `underwater.ts`。
+- `atlas` 海图变实景，用 `chart.ts`。
+- `cables` 电报线绕地球一圈，用 `globe.ts`。
+- `starlings` 几万只鸟一起拐弯。成群的用 `swarm.ts`。
 - `water` 长镜头，云和透镜；`cannae` 跟骑兵绕战场；`zoom/nest` 穿过六个世界，`zoom/pull` 从一盏灯拉远百万倍。
 
 **对焦**：主角实、前后虚。给这一幕加一项，`distance` 是镜头到主角多远，`blur` 是虚多少（1 约等于微距，0 全清楚）；拉到全景时收小。换焦点看 `samples/dew/path.ts` 的 `focusAt`。
@@ -214,7 +215,7 @@ focus: (path, t) => {
 
 **镜头一路跟着主角跑**：主角会糊出重影，再加一项 `follow: (path, t) => ({at: 主角这一刻的位置, radius: 多大一团})`。
 
-**纸**：折、卷、撕用 `../stage/paper.ts`；印在纸上的东西受风鼓成真的，用 `../stage/sheet.ts`，看 `liftoff`。
+**纸**：折、卷、撕用 `paper.ts`；印在纸上的东西受风鼓成真的，用 `sheet.ts`，看 `liftoff`。
 
 ## 跑和看图
 
@@ -239,13 +240,13 @@ npx promptframe shot . --at in:0.1:0.9:4,stay:0.2  # 「in」从一成到九成�
 3. 停下来那一帧：字清楚吗？字后面干净吗？
 4. 整片缩成一张小图：像你写下的样子吗？先改最弱的一格。
 
-机位、光、快慢拿不准，用 `../stage/compare.ts` 把几版并排画进一帧，拍一张就能比；也能隔几拍一行往下排，或叠上字幕。
+机位、光、快慢拿不准，用 `compare.ts` 把几版并排画进一帧，拍一张就能比；也能隔几拍一行往下排，或叠上字幕。
 
 导出草稿以后跑 `node tools/checkup.mjs 草稿.mp4`（要有 ffmpeg），列出错了一两帧的画面、黑帧、忽明忽暗、不动的段落、硬切和无声的地方。有旁白时还会一句一行列出旁白比底声高多少。加 `--pace` 列出每个镜头多长、动多少、声音多大，加 `--phone 3.2,8` 把这几秒缩到手机那么大看字。`plan.mjs` 还会把每帧顺着、倒着、打乱各算一遍，对不上就说出是哪一帧的哪个数；`build` 里的 `update` 它查不到，写的时候每帧从头赋值，别在上一帧的值上加减。
 
 常见的毛病：
 
-- 发灰没层次：`zenith`、`horizon` 压暗，`sunColor` 加亮，`haze` 减小。
+- 发灰没层次：`shade` 压暗（没写它就压 `zenith`、`horizon`），`sunColor` 加亮，`haze` 减小。
 - 像塑料：`surface` 里加深浅和起伏；纸、布、石膏写 `gloss: 0`。像浮着：给它影子，`grade` 加 `crevice: [.2, .15, .13]`，晒着的缝也暗。小东西成百上千时，每个不超过三百个三角面。
 
 ## 放进作品
