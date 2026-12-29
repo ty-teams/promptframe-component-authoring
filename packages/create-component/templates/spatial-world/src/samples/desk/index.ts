@@ -14,7 +14,7 @@ import {add, hex, mix, scale, seededRandom, type V3} from '../../stage/maths';
 import {createSolids, type Matter} from '../../stage/solids';
 import {brick, cast, lacquer, wood, woven} from '../../stage/surfaces';
 import type {Timeline} from '../../stage/timeline';
-import type {Light, Path, World} from '../../stage/types';
+import type {Light, Moment, Path, World} from '../../stage/types';
 import {COIN, mint, ship, wreath} from './coin';
 import {createLetter} from './letter';
 
@@ -66,9 +66,10 @@ export const world: World<Desk> = {
     beats: [{id: 'coin', seconds: 4.4, label: '贴着一枚金币'}, {id: 'letter', seconds: 5.2, label: '绕过去读信'}, {id: 'all', seconds: 6, label: '退开，整张桌子'}],
     words: {}, narration: [],
     sound: {
-      layers: [{kind: 'air', from: ['coin', 0], to: ['all', 1], gain: 0.35}],
-      hits: [{kind: 'tine', at: ['coin', 0.12], gain: 0.16, note: 1320}, {kind: 'paper', at: ['letter', 0.22], gain: 0.22}, ...Array.from({length: 14}, (_, i) => ({kind: 'click' as const, at: ['coin', (1 + i) / 4.4] as [string, number], gain: 0.07}))],
-      sprinkles: [], pads: [{from: ['coin', 0], to: ['all', 1], notes: [110, 165, 262], gain: 0.4}],
+      // 画面里没有东西在动，声音就跟着镜头看到的东西走：看金币时一枚银币刚落稳，信进了画面才有人在写，看见笔搁着就停了，退开以后只剩一间安静的屋子
+      layers: [{kind: 'room', from: ['coin', 0, -0.8], to: ['all', 1, 1], gain: 0.0085, pitch: [[['coin', 0], 1]]}, {kind: 'pen', from: ['letter', 0.14], to: ['letter', 0.76], gain: 0.115, pitch: [[['letter', 0], 1]]}],
+      hits: [{kind: 'coin', at: ['coin', 0, 0.35], gain: 0.3}, {kind: 'clink', at: ['coin', 0.62], gain: 0.22}, ...Array.from({length: 15}, (_, i) => ({kind: 'clock' as const, at: ['coin', 0, 0.9 + i] as Moment, gain: 0.06}))],
+      sprinkles: [], pads: [],
     },
   },
   air,

@@ -28,5 +28,25 @@ roll-1（两条叠起来）            Small_GlassBottle_Roll_WoodFloor.wav  tcr
 breeze-1（两条叠起来）          Calm Wind                   Equality_X12     https://freesound.org/s/350578/
                                 Wind_Arctic_Storm_Breeze-004.wav      erothebest     https://freesound.org/s/407010/
 glass-1                         Wine Glass Hit Eb5          spectral9        https://freesound.org/s/255662/
+gulp-1                          Bathtub Submerge.wav        Glitchedtones    https://freesound.org/s/322391/
+gulp-2                          Head dunk into bathtub_deeper water splash.wav  tlcolbe https://freesound.org/s/406664/
+slap-1                          Water splash                nilbul           https://freesound.org/s/404829/
+breach-1                        splashes on pool            ssierra1202      https://freesound.org/s/391969/
+spill-1                         Splash                      swordofkings128  https://freesound.org/s/398032/
+breath-1                        Blowing Out Candle_more airy.wav      tlcolbe        https://freesound.org/s/406648/
+sea-1（两条叠起来）             Cley_beach_waves_160124_0096S12.wav   norfolksoundman9 https://freesound.org/s/333923/
+                                Sea-waves medium 01-090714.wav        ra_gun         https://freesound.org/s/77467/
+deep-1                          sink_washbasin_faucet_hydrophone05.wav  SwampCommand https://freesound.org/s/190918/
+gurgle-1                        Bubbling                    Infernus2        https://freesound.org/s/423959/
+engine-1（三条叠起来，调到同一个音高）  A small propeller plane.wav     straget        https://freesound.org/s/403316/
+                                Small Aircraft Katana DV20 - outside    Alcappuccino   https://freesound.org/s/369482/
+                                Airplane/Tank Engine Sound  77Pacer          https://freesound.org/s/425268/
+rapids-1                        Water_creek_fast_SilverFalls_May2016.aiff  marcuspun https://freesound.org/s/361309/
+coin-1                          Silver Quarter 3            greenvwbeetle    https://freesound.org/s/423339/
+coin-2                          Coin on coins_01.wav        Adam_N           https://freesound.org/s/349277/
+pen-1                           WritingPen.wav              vsipereck        https://freesound.org/s/392153/
+tock-1 tock-2 tock-3            Clock                       derjuli          https://freesound.org/s/426221/
+room-1（两条叠起来）            Clock（两下之间的空当）     derjuli          https://freesound.org/s/426221/
+                                Viento noche.wav            josecruz98       https://freesound.org/s/393004/
 
 CC0 1.0：https://creativecommons.org/publicdomain/zero/1.0/

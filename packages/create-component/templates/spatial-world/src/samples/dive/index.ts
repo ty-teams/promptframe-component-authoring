@@ -58,11 +58,17 @@ export const world: World<Dive> = {
     title: '扎进峡湾', description: '红色水上飞机在云上翻身，贴着瀑布扎进峡湾，擦着水面飞出去。',
     beats: [{id: 'cruise', seconds: 2.5, label: '云上平飞，慢慢翻过身来'}, {id: 'dive', seconds: 3.1, label: '钻进云缝，贴着瀑布扎下去'}, {id: 'skim', seconds: 3.6, label: '改平，浮筒擦着水掠过帆船'}],
     words: {}, narration: [],
-    sound: {
+    sound: {   // 一台发动机从头响到尾，调子跟着飞机走：往下扎越转越高，擦水时落回来，加油门拉起时再冲上去
       spaces: [{from: ['cruise', 0], kind: 'field'}],
-      layers: [{kind: 'hum', from: ['cruise', 0], to: ['skim', 1], gain: 0.7, follow: 0.5}, {kind: 'wind', from: ['cruise', 0], to: ['skim', 1], gain: 1, follow: 0.9}, {kind: 'stream', from: ['dive', 0.35], to: ['skim', 0.25], gain: 0.7}, {kind: 'waves', from: ['skim', 0], to: ['skim', 1], gain: 0.4}],
-      hits: [{kind: 'whoosh', at: ['dive', 0.05], gain: 0.8}, {kind: 'whoosh', at: ['dive', 0.95], gain: 1}, {kind: 'drum', at: ['skim', 0.06], gain: 0.7}, {kind: 'whoosh', at: ['skim', 0.33], gain: 0.7}, {kind: 'whoosh', at: ['skim', 0.55], gain: 0.7}],
-      sprinkles: [], pads: [{from: ['cruise', 0], to: ['dive', 0.2], notes: [110, 164.8, 220], gain: 0.5}, {from: ['skim', 0.05], to: ['skim', 1], notes: [146.8, 220, 293.7, 440], gain: 0.8}],
+      layers: [
+        {kind: 'engine', from: ['cruise', 0, -0.8], to: ['skim', 0.55], gain: [0.8, 1], pitch: [[['cruise', 0], 1], [['cruise', 0.95], 0.93], [['dive', 0.85], 1.5], [['skim', 0.18], 1.22], [['skim', 0.5], 1.08], [['skim', 0.72], 1.42], [['skim', 1], 1.16]]},
+        {kind: 'engine', from: ['skim', 0.42], to: ['skim', 1, 1], gain: [1.6, 0.7], pitch: [[['skim', 0.5], 1.08], [['skim', 0.72], 1.42], [['skim', 1], 1.16]]},
+        {kind: 'breeze', from: ['cruise', 0, -0.8], to: ['skim', 1, 1], gain: 0.16, follow: 0.9},
+        {kind: 'rapids', from: ['dive', 0.3], to: ['skim', 0.1], gain: 0.2, pitch: [[['dive', 0], 0.6]]},
+        {kind: 'rapids', from: ['skim', 0, 0.45], to: ['skim', 0, 2.6], gain: 0.2, pitch: [[['skim', 0], 1.3]]},
+      ],
+      hits: [{kind: 'breach', at: ['skim', 0, 0.8], gain: 0.8}, {kind: 'skip', at: ['skim', 0, 0.74], gain: 1.5}, {kind: 'skip', at: ['skim', 0, 1.18], gain: 0.8}, {kind: 'skip', at: ['skim', 0, 1.5], gain: 0.5}, {kind: 'skip', at: ['skim', 0, 1.9], gain: 0.9}],
+      sprinkles: [], pads: [],
     },
   },
   air: {haze: 1 / 3200, veil: 0.8, disc: 0, stars: 0}, createPath,

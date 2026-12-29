@@ -21,7 +21,7 @@ import {createSky} from '../../stage/sky';
 import {createShadow, createSolids, type Solids} from '../../stage/solids';
 import {hourLight, type Timeline} from '../../stage/timeline';
 import {createSplash, createUnderwater, crossings, SUNK_GLSL} from '../../stage/underwater';
-import type {Path, World} from '../../stage/types';
+import type {Moment, Path, World} from '../../stage/types';
 import {createDolphin, loft, LONG} from './dolphin';
 
 type Put = (matter: Parameters<typeof createSolids>[1], ...spots: [at: V3, size?: V3, turn?: V3][]) => Solids;
@@ -75,12 +75,21 @@ export const world: World<Swim> = {
     title: '换一口气', description: '三条海豚跳起来又扎进海里，穿过鱼群和珊瑚，冲出水面换一口气。',
     beats: [{id: 'over', seconds: 1.2, label: '跳在半空，扎下去'}, {id: 'under', seconds: 3.7, label: '贴着珊瑚穿过鱼群，抬头看见太阳'}, {id: 'breath', seconds: 1.9, label: '冲出水面'}, {id: 'home', seconds: 1.8, label: '落回海里，游远'}],
     words: {}, narration: [],
-    sound: {
-      spaces: [{from: ['over', 0], kind: 'field'}, {from: ['under', 0], kind: 'cabin'}, {from: ['breath', 0.1], kind: 'field'}, {from: ['home', 0.05], kind: 'cabin'}],
-      layers: [{kind: 'waves', from: ['over', 0], to: ['over', 1], gain: 0.8}, {kind: 'hum', from: ['under', 0], to: ['under', 1], gain: 0.5}, {kind: 'waves', from: ['breath', 0.05], to: ['breath', 1], gain: 0.8}, {kind: 'hum', from: ['home', 0], to: ['home', 1], gain: 0.5}],
-      hits: [{kind: 'splash', at: ['over', 0.88], gain: 0.9}, {kind: 'whoosh', at: ['under', 0.86], gain: 0.5}, {kind: 'splash', at: ['breath', 0.05], gain: 1}, {kind: 'splash', at: ['breath', 0.93], gain: 0.9}],
-      sprinkles: [{kind: 'bubbles', from: ['under', 0], to: ['under', 0.5], perSecond: 9, gain: 0.4}, {kind: 'bubbles', from: ['home', 0.05], to: ['home', 0.8], perSecond: 8, gain: 0.4}],
-      pads: [{from: ['under', 0.05], to: ['breath', 0], notes: [98, 146.8, 220], gain: 0.6}, {from: ['breath', 0], to: ['home', 0.2], notes: [146.8, 220, 293.7, 440], gain: 0.9}, {from: ['home', 0.2], to: ['home', 1], notes: [98, 146.8, 246.9], gain: 0.5}],
+    sound: {   // 三条海豚错开入水、出水；镜头跟在后面，晚半秒才进水，水声正好被闷住
+      spaces: [{from: ['over', 0], kind: 'field'}, {from: ['over', 0, 1.52], kind: 'under'}, {from: ['breath', 0, 0.57], kind: 'field'}, {from: ['home', 0, 0.28], kind: 'under'}],
+      layers: [
+        {kind: 'sea', from: ['over', 0, -0.8], to: ['home', 1], gain: 0.7}, {kind: 'breeze', from: ['over', 0, -0.8], to: ['home', 1], gain: 0.15},
+        {kind: 'deep', from: ['over', 0, 1.1], to: ['breath', 0, 0.8], gain: 0.8, follow: 0.4}, {kind: 'deep', from: ['home', 0, -0.1], to: ['home', 1, 0.6], gain: 0.8, follow: 0.4},
+        {kind: 'gurgle', from: ['over', 0, 0.9], to: ['under', 0.85], gain: [2.2, 0.35]}, {kind: 'gurgle', from: ['breath', 0, 1.7], to: ['home', 1], gain: [2.2, 0.4]},
+      ],
+      hits: [
+        {kind: 'plunge', at: ['over', 0, 0.83], gain: 0.25}, {kind: 'plunge', at: ['over', 0, 1.04], gain: 1.2}, {kind: 'plunge', at: ['over', 0, 1.29], gain: 0.25},
+        {kind: 'breach', at: ['breath', 0, -0.08], gain: 0.4}, {kind: 'breach', at: ['breath', 0, 0.12], gain: 0.9}, {kind: 'breach', at: ['breath', 0, 0.64], gain: 1.05}, {kind: 'breath', at: ['breath', 0, 1.0], gain: 0.6}, {kind: 'breath', at: ['breath', 0, 1.3], gain: 0.25},
+        {kind: 'plunge', at: ['breath', 0, 1.51], gain: 0.3}, {kind: 'plunge', at: ['breath', 0, 1.71], gain: 1}, {kind: 'plunge', at: ['home', 0, 0.06], gain: 0.3},
+        // 尾巴每 0.7 秒摆一个来回（dolphin.ts 里的 t * 9），水跟着软软地涌一下
+        ...[3, 4, 5, 6, 11].map(beat => ({kind: 'swish' as const, at: ['over', 0, (beat + 0.25) * Math.PI * 2 / 9] as Moment, gain: 0.6})),
+      ],
+      sprinkles: [], pads: [],
     },
   },
   air, createPath,

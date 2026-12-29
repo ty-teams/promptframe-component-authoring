@@ -79,7 +79,7 @@ export const inside: Scene = {
   beats: [{id: 'glide', seconds: 2, label: '弹珠里面，绕着丝带飞'}, {id: 'gap', seconds: 2.8, label: '从丝带的缝里挤过去'}],
   sound: {
     layers: [{kind: 'breeze', from: ['glide', 0, -0.4], to: ['gap', 1, 0.8], gain: 0.7, follow: 0.8}],
-    hits: ([[0.1, 587, 0.16], [0.42, 880, 0.1], [0.78, 740, 0.12], [1.2, 1174, 0.07], [1.62, 587, 0.12], [2.1, 988, 0.08]] as const).map(([at, note, gain]) => ({kind: 'glass', at: ['glide', at], note, gain})),   // 气泡擦过去，叮的一点
+    hits: ([[0.1, 587, 0.16], [0.72, 868, 0.1], [0.93, 748, 0.07], [1.68, 1196, 0.06], [2.24, 571, 0.11]] as const).map(([at, note, gain]) => ({kind: 'glass', at: ['glide', at], note, gain})),   // 气泡擦过去，叮的一点。隔得有长有短，音高每次都偏一点，听着才不像排好的
     pads: [{from: ['glide', 0], to: ['gap', 1], notes: [146.8, 220], gain: 0.18}],
   },
   grade: {...studio, bloom: 0.35, bloomFrom: 1.2, contrast: 1.2, saturation: 1.12, vignette: 0.3}, air: {haze: 0.005, veil: 0, disc: 0, stars: 0},

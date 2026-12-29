@@ -194,7 +194,7 @@ def tape_layer(name, begin, end, gain, speed, skips, send, cutoff=None, pan=None
             p = (p + quick[i] * rate / RATE) % size
 
 
-def roll(a, b, gain, follow):
+def roll(a, b, gain, follow, pitch):
     """玻璃珠滚过木头：越响滚得越快，调子跟着高；每转一圈咕噜一下"""
     loud, most, turned = growing(gain, a, b), max(gain) if isinstance(gain, list) else gain, [0.0]
     speed = lambda t: 0.62 + 0.5 * (loud(t) / most) ** 0.5
@@ -202,12 +202,6 @@ def roll(a, b, gain, follow):
         turned.append(turned[-1] + 0.005 * 8 * speed(len(turned) * 0.005))
     spin = lambda t: 1 + 0.45 * math.sin(2 * math.pi * turned[min(len(turned) - 1, int(t * 200))])
     tape_layer('roll-1', a, b, lambda t: 0.3 * loud(t) * spin(t) * window(a, b, t), speed, (0, 0.004), 0.05)
-
-
-def breeze(a, b, gain, follow):
-    """真录的风。follow 大于 0 时，镜头越快越响，调子也往上走一点"""
-    loud, push = growing(gain, a, b), lambda t: pace(t) * follow
-    tape_layer('breeze-1', a, b, lambda t: 0.4 * loud(t) * (1 - 0.6 * min(1, follow) + push(t)) * window(a, b, t), lambda t: 0.85 + 0.25 * push(t), (a, a + 3.3), 0.05)
 
 
 def ease_along(rows, name, usual):
@@ -242,14 +236,24 @@ def crowd(kind, a, b, gain, along, fade):
         tape_layer(name, a, b, lambda t: share * level(t) * (1 + 0.42 * turn(t)), lambda t: quick * (1 + 0.08 * math.sin(0.41 * t / quick + 9 * quick) + 0.05 * turn(t + 1)), skips, 0.02, cutoff=lambda t: 7000 * 0.07 ** far(t), pan=side)
 
 
-REAL = {'roll': roll, 'breeze': breeze}
+def going(name, much, wide):
+    """一直响着的真录音。follow 大于 0 时，镜头越快越响，调子也往上走一点；写了 pitch，调子就照它走，越高也越响。
+    wide 是左右耳错开几秒：水和风错开才开阔；发动机是一样东西，错开就糊，写 0"""
+    def play(a, b, gain, follow, pitch):
+        loud, push = growing(gain, a, b), lambda t: pace(t) * follow
+        turn = ease_along([{'at': moment, 'pitch': times} for moment, times in pitch], 'pitch', 1) if pitch else lambda t: 0.85 + 0.25 * push(t)
+        tape_layer(name, a, b, lambda t: much * loud(t) * (turn(t) if pitch else 1) * (1 - 0.6 * min(1, follow) + push(t)) * window(a, b, t), turn, (a, a + wide), 0.05)
+    return play
+
+
+REAL = {'roll': roll, 'breeze': going('breeze-1', 0.4, 3.3), 'sea': going('sea-1', 0.5, 2.3), 'deep': going('deep-1', 0.9, 2.5), 'gurgle': going('gurgle-1', 0.6, 1.9), 'engine': going('engine-1', 0.5, 0), 'rapids': going('rapids-1', 0.5, 1.5), 'pen': going('pen-1', 0.5, 0), 'room': going('room-1', 0.5, 1.5)}
 for layer in SOUND['layers']:
     if layer['kind'] in REAL:
-        REAL[layer['kind']](at(layer['from']), at(layer['to']), layer['gain'], layer.get('follow', 0))
+        REAL[layer['kind']](at(layer['from']), at(layer['to']), layer['gain'], layer.get('follow', 0), layer.get('pitch'))
     if layer['kind'] in CROWDS:
         crowd(layer['kind'], at(layer['from']), at(layer['to']), layer['gain'], layer.get('along'), layer.get('fade', 0.8))
 for number, (start, kind) in enumerate([(-1.0, 'hall'), *moves] if moves else []):
-    if kind != 'ear':  # 换地方那一刻，用 0.06 秒从上一路挪到这一路，听不出接缝
+    if kind in rooms:  # 换地方那一刻，用 0.06 秒从上一路挪到这一路，听不出接缝
         end = [*moves, (TOTAL + 1, None)][number][0]
         share = controls(lambda t: smooth(start, start + 0.06, t) * (1 - smooth(end, end + 0.06, t)))
         for side in (0, 1):
@@ -478,6 +482,51 @@ def slump(t, g):
         k += rng.expovariate(14 * math.exp(-0.9 * k) + 3)
 
 
+def plunge(t, g):
+    """大家伙扎进水里：拍开水面，咕咚一声往下沉，水再合上"""
+    pan = rng.uniform(0.42, 0.58)
+    tape('slap-1', t, 1.5 * g, rng.uniform(0.62, 0.84), pan, send=0.15)
+    tape(one_of('gulp'), t, 0.8 * g, rng.uniform(0.7, 0.8), 1 - pan, send=0.15, skip=0.07)
+    tape('spill-1', t + 0.2, 0.4 * g, rng.uniform(0.9, 1.1), pan, send=0.15)
+
+
+def breach(t, g):
+    """破水而出：水哗地被顶开、带起来，没有那声咕咚，随后一片水珠落回去"""
+    tape('breach-1', t - 0.05, g, rng.uniform(0.8, 0.95), 0.4, send=0.15)
+    tape('breach-1', t - 0.03, 0.5 * g, rng.uniform(1.05, 1.2), 0.75, send=0.15)
+    for later in (0.4, 0.75, 1.15):
+        tape('spill-1', t + later + rng.uniform(-0.08, 0.08), rng.uniform(0.3, 0.45) * g * (1.3 - later * 0.7), rng.uniform(1.0, 1.4), rng.uniform(0.15, 0.85), send=0.15)
+
+
+def skip(t, g):
+    """平平地拍一下水面，又弹起来：先是闷闷的一拍，水花跟着翻起来，不往下沉"""
+    pan = rng.uniform(0.35, 0.65)
+    tape(one_of('gulp'), t, 0.7 * g, rng.uniform(1.0, 1.2), pan, send=0.15, length=0.35, edge=0.012, fade=7)
+    tape('slap-1', t, 1.2 * g, rng.uniform(0.9, 1.15), 1 - pan, send=0.15, edge=0.03)
+    tape('breach-1', t, 0.7 * g, rng.uniform(1.0, 1.2), pan, send=0.15, length=0.6, edge=0.05, fade=5)
+
+
+def swish(t, g):
+    """在水里划一下、摆一下尾巴：一股水软软地涌过去，t 是最有劲的那一刻"""
+    tape('rapids-1', t - 0.32, 0.5 * g, rng.uniform(0.34, 0.46), rng.uniform(0.3, 0.7), send=0.1, skip=rng.uniform(0, 2), length=0.8, edge=0.32)
+
+
+def coin(t, g):
+    """一枚银币落在木桌上，转着圈越贴越快，停住"""
+    tape('coin-1', t, 0.6 * g, rng.uniform(0.94, 1.04), rng.uniform(0.4, 0.6), send=0.12)
+
+
+def clink(t, g):
+    """一枚币搁到另一枚上：叮，很短"""
+    tape('coin-2', t, 0.6 * g, rng.uniform(0.92, 1.08), rng.uniform(0.35, 0.65), send=0.12)
+
+
+def clock(t, g):
+    """屋子那头的旧钟走一下。每一下轻重、远近都差一点"""
+    near = rng.random()
+    tape(one_of('tock'), t, 0.5 * g * (0.4 + 0.7 * near), rng.uniform(0.96, 1.03), rng.uniform(0.6, 0.74), send=0.6 - 0.45 * near)
+
+
 def tramp(t, g):
     """一整队人踏上一步：脚步涌上来，铠甲跟着响"""
     for side in (0.2, 0.8):  # 左右各抓一截，涌得快、落得慢
@@ -531,6 +580,9 @@ HITS = {
     'pluck': lambda t, g, note=220.0: (tone(t, 1.5, note, 0.26 * g, attack=0.003, send=0.22, shape=6.5), tone(t, 0.3, note * 3.93, 0.07 * g, attack=0.001, send=0.2, shape=7), burst(t, 0.03, 0.1 * g, 0.5, attack=0.0005, decay=120, send=0.1)),
     'tine': lambda t, g, note=880.0: (tone(t, 2.4, note, 0.22 * g, attack=0.002, send=0.35, shape=5.5), tone(t, 0.45, note * 6.27, 0.05 * g, attack=0.001, send=0.3, shape=6), burst(t, 0.012, 0.05 * g, 0.6, attack=0.0005, decay=260, send=0.05)),  # 一头固定的钢片：八音盒、拇指琴
     'glass': lambda t, g, note=622.0: tape('glass-1', t, 0.5 * g, note / 622, rng.uniform(0.3, 0.7), send=0.9, edge=0.012),  # 指甲轻轻弹一下酒杯
+    'plunge': plunge,
+    'breach': breach, 'skip': skip, 'swish': swish, 'coin': coin, 'clink': clink, 'clock': clock,
+    'breath': lambda t, g: tape('breath-1', t, 0.7 * g, rng.uniform(0.7, 0.8), send=0.2, edge=0.01),
     'whoosh': lambda t, g: burst(t - 0.35, 1.3, 0.5 * g, 0.16, attack=0.4, decay=2.6),
     'tile': tile,
     'book': book,
@@ -656,6 +708,26 @@ def speaking(t):
     return max((smooth(a - 0.35, a, t) * (1 - smooth(b, b + 0.6, t)) for a, b in SPEECH), default=0.0)
 
 
+WATER = [(start, [*moves, (TOTAL + 1, None)][number + 1][0]) for number, (start, kind) in enumerate(moves) if kind == 'under']
+sunk = controls(lambda t: max((smooth(a - 0.04, a + 0.1, t) * (1 - smooth(b - 0.05, b + 0.13, t)) for a, b in WATER), default=0.0))  # 没进水是 0，在水下是 1
+
+
+def muffle(source):
+    """进了水，整条声音只剩低的；头一冒出水面，高音一下全回来"""
+    one = two = three = 0.0
+    out = silence()
+    for i in range(N):
+        x, deep = source[i], sunk[i]
+        k = 1 - math.exp(-2 * math.pi * 16000 * (1100 / 16000) ** deep / RATE)
+        one += k * (x - one)
+        two += k * (one - two)
+        three += k * (two - three)
+        out[i] = x + (three - x) * min(1.0, deep * 5)
+    return out
+
+
+if WATER:
+    dry, echo = [muffle(one) for one in dry], [muffle(one) for one in echo]
 talk = controls(speaking)
 master = controls(lambda t: smooth(-0.05, 0.9, t) * (1 - smooth(TOTAL - 1.6, TOTAL - 0.03, t)))
 VOICE = 2 * math.pi * 1850 / RATE  # 人声最要紧的 900 到 3800Hz
