@@ -237,7 +237,11 @@ export function createFilm({scenes: rows, title, description, frame, voice, word
   const washed = rows.flatMap(({scene, enter}) => typeof enter === 'object' && 'wash' in enter && !enter.quiet ? washSound(scene.beats[0]!.id, enter) : []);
   const sounds: (Partial<Sound> | undefined)[] = [...scenes.map(scene => scene.sound), {hits: [...flipped, ...slammed, ...printed, ...washed]}, sound], every = <K extends keyof Sound>(kind: K) => sounds.flatMap(one => (one?.[kind] ?? []) as unknown[]) as unknown as NonNullable<Sound[K]>;
   const spaces = every('spaces'), recordings = every('recordings'), quiet: AirSettings = air ?? {haze: 0, veil: 0, disc: 0, stars: 0};
-  const order = gather(scene => scene.beats).map(beat => beat.id);
+  const order = gather(scene => scene.beats).map(beat => beat.id), twice = order.findIndex((id, i) => order.indexOf(id) < i);
+  if (twice >= 0) {
+    const id = order[twice]!, [a, b] = scenes.flatMap((scene, i) => scene.beats.filter(beat => beat.id === id).map(() => i + 1));
+    throw new Error(`${a === b ? `第 ${a} 幕里有两段` : `第 ${a} 幕和第 ${b} 幕各有一段`}都叫「${id}」。段名全片不能重，给其中一段换个 id，这一幕里写到它的 beat 也跟着换`);
+  }
   const story: Story = {
     title, description, ...(frame ? {frame} : {}), ...(voice ? {voice} : {}), beats: gather(scene => scene.beats), words: Object.assign({}, ...scenes.map(scene => scene.words), words),
     narration: [...gather(scene => scene.narration), ...narration].sort((a, b) => order.indexOf(a.beat) - order.indexOf(b.beat) || a.offset - b.offset),
