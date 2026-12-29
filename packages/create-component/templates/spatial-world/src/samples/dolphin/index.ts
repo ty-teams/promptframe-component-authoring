@@ -1,20 +1,32 @@
-/** 换一口气：三条海豚跳起来，扎进水里，贴着珊瑚穿过鱼群，抬头看见水面上的太阳，一口气冲出去，再落回海里。 */
-import type * as THREE from 'three';
-import {createBillow, type Billow} from '../stage/billow';
-import {cinema, studio} from '../stage/cinema';
-import {createFlight, type Flight} from '../stage/flight';
-import {add, curve, ease, hex, mix, scale, seededRandom, type V3} from '../stage/maths';
-import {createSea, createSwell} from '../stage/sea';
-import {createSky} from '../stage/sky';
-import {createShadow, createSolids, type Solids} from '../stage/solids';
-import {hourLight, type Timeline} from '../stage/timeline';
-import {createSplash, createUnderwater, crossings, SUNK_GLSL} from '../stage/underwater';
-import type {Path, World} from '../stage/types';
+/**
+ * 换一口气：三条海豚跳起来，扎进水里，贴着珊瑚穿过鱼群，抬头看见水面上的太阳，一口气冲出去，再落回海里。
+ * 镜头是第四条海豚：贴在旁边一起跳、一起入水、一起冲出来，进出水面都不切，靠水花盖住镜头那一下。
+ *
+ * 适合：海洋、动物、自由、一口气憋到头再松开；要在水上水下两个世界之间来回的题材。
+ * 别用：讲身体构造（要停下来剖开看）、讲数据和步骤；屋里和城里的事。
+ *
+ * 几个亮点，都能单独拿走：
+ *   水上水下不断开      stage/underwater.ts 的 createUnderwater 和 createSplash，水面用 sea.ts 写 under: true
+ *   跟着跳、跟着扎      stage/flight.ts。ROUTE 里跳起来的两段是照重力算的抛物线，seats 决定从哪边看：要看脸就把第三个数写成零或者负的，镜头跑到它前面回头看
+ *   会弯身子的海豚      dolphin/dolphin.ts 一个文件，脸和皮怎么才像，开头写着
+ *   让开的鱼群         school 和 update 里 push 那几行：谁冲过来就往外让，过去了再合拢
+ *   珊瑚礁            reef 四种：鹿角、脑纹、桌面、海扇
+ */
+import {createBillow, type Billow} from '../../stage/billow';
+import {cinema, studio} from '../../stage/cinema';
+import {createFlight, type Flight} from '../../stage/flight';
+import {add, curve, ease, hex, mix, scale, seededRandom, type V3} from '../../stage/maths';
+import {createSea, createSwell} from '../../stage/sea';
+import {createSky} from '../../stage/sky';
+import {createShadow, createSolids, type Solids} from '../../stage/solids';
+import {hourLight, type Timeline} from '../../stage/timeline';
+import {createSplash, createUnderwater, crossings, SUNK_GLSL} from '../../stage/underwater';
+import type {Path, World} from '../../stage/types';
+import {createDolphin, loft, LONG} from './dolphin';
 
 type Put = (matter: Parameters<typeof createSolids>[1], ...spots: [at: V3, size?: V3, turn?: V3][]) => Solids;
 
 const swell = createSwell({height: 0.3, from: 140});
-const LONG = 2.5;
 // ------------------------------------------------------------ 路线：第几秒在哪。水上两段是抛出去的弧线，按 9.8 的重力
 const leap = (from: number, up: number, z: number): [number, V3][] => [0, 0.25, 0.5, 0.75, 1].map(u => { const t = (u * 2 * up) / 9.8; return [from + t, [0, up * t - 4.9 * t * t, z - 8.6 * t]]; });
 const ROUTE: [number, V3][] = [
@@ -44,13 +56,14 @@ const createPath = (timeline: Timeline): Swim => {
   const pace = timeline.total / 8.6;
   const flight = createFlight({
     size: LONG, gravity: 80, fov: 50, hold: [0, 0], route: ROUTE.map(([t, at]) => [t * pace, at]), ground: seabedAt,   // 海豚不翻身，gravity 写大，背就一直朝上
-    seats: ([[0, [1.15, 0.12, 0.75]], [0.65, [0.85, 0.15, 1]], [1.2, [0.35, 0.12, 1.35]], [1.8, [0.5, 0.1, 1.25]], [2.6, [0.75, -0.25, 1]], [3.4, [0.65, -0.8, 0.7]], [4.1, [0.9, -0.55, 0.65]], [4.8, [0.85, -0.25, 0.85]], [5.2, [0.6, -0.15, 1.15]], [5.8, [0.9, -0.05, 1]], [6.15, [0.9, 0.15, 1]], [6.75, [0.32, 0.12, 1.35]], [7.3, [0.5, 0.15, 1.35]], [8.6, [0.2, 0.15, 2.7]]] as [number, V3][]).map(([t, from]) => [t * pace, from]),
+    // 要看脸的时候跑到侧前面，进出水面那几下收到身后，正好从它溅起来的水花里钻过去
+    seats: ([[0, [1.25, 0.1, -0.4]], [0.5, [1.05, 0.16, 0.15]], [1.15, [0.34, 0.12, 1.3]], [1.6, [0.5, 0.1, 1.15]], [2.5, [1.1, -0.1, -0.1]], [3.4, [1, -0.55, -0.25]], [4.1, [1.1, -0.45, 0]], [4.75, [0.7, -0.22, 0.95]], [5.2, [0.6, -0.15, 1.1]], [5.75, [1.1, 0, 0.15]], [6.1, [1.1, 0.13, 0.1]], [6.7, [0.32, 0.12, 1.3]], [7.3, [0.5, 0.15, 1.35]], [8.6, [0.4, 0.22, 2.1]]] as [number, V3][]).map(([t, from]) => [t * pace, from]),
   });
   const eyes = crossings(t => flight.cameraAt(t).eye, swell, 0, timeline.total);
   const sunk = curve([-1, ...eyes.flatMap(({when}) => [when - 0.02, when + 0.45])], [0, ...eyes.flatMap(({into}) => (into ? [0, 1] : [1, 0]))]);
   return {
     timeline, flight, sunk, cameraAt: t => ({...flight.cameraAt(t), near: 0.08, far: 6000}),
-    lightAt: () => hourLight(9.5, -38),
+    lightAt: () => ({...hourLight(9.5, -38), bounce: [0.05, 0.13, 0.15]}),
     subjectAt: t => flight.pose(t).at,
     weather: () => ({wind: [2, 0, 1], layer: {bottom: 520, top: 1250, cover: 0.46, puff: 260, patchy: 1, shift: [2300, 1400]}}),
   };
@@ -162,7 +175,7 @@ export const world: World<Swim> = {
     const fish = put({geometry: minnow, color: hex('#d9a21c'), roughness: 0.35, surface: `albedo = mix(albedo, vec3(.75, .78, .72), smoothstep(-.02, -.12, vLocal.y)); albedo = mix(albedo, vec3(.03, .06, .16), stripe(vLocal.z*2.2 + .1, .2)*step(vLocal.z, .3)*.85); ${SUNK_GLSL}`}, ...school.map((): [V3] => [[0, -999, 0]]));
 
     // ------------------------------------------------------------ 三条海豚：旁边两条走同一条路，一先一后
-    const pod = ([[0, [0, 0, 0]], [0.24, [-2.3, -0.1, 0.6]], [-0.2, [-4.3, 0.25, 0.4]]] as [number, V3][]).map(([late, aside]) => ({late, aside, body: createDolphin(three, put)}));
+    const pod = ([[0, [0, 0, 0]], [0.24, [-2.3, -0.1, 0.6]], [-0.2, [-4.3, 0.25, 0.4]]] as [number, V3][]).map(([late, aside]) => ({late, aside, body: createDolphin(stage, SUNK_GLSL)}));
     const sea = createSea(stage, {swell, clouds: true, under: true, deep: [0.004, 0.05, 0.06]});
     const shadow = createShadow(stage, [...pod.flatMap(one => one.body.solids), land, ...reef], {center: [0, 0, 0], reach: 17, size: 2048, soft: 0.03});
     shadow.cover(land, fish, ...reef, ...pod.flatMap(one => one.body.solids));
@@ -189,93 +202,7 @@ export const world: World<Swim> = {
         sea.update({weather: path.weather(t)}, t);
         shadow.refresh([at[0], Math.min(at[1], -3), at[2] - 4]);
       },
-      dispose() { for (const part of [...parts, ...(splashes ?? []), sky, sea, shadow]) part.dispose(); },
+      dispose() { for (const part of [...parts, ...pod.map(one => one.body), ...(splashes ?? []), sky, sea, shadow]) part.dispose(); },
     };
   },
 };
-
-/** 一圈一圈的截面连成一个壳。at 给第 r 圈、转到 a 的那一点 */
-function loft(three: typeof THREE, rings: number, spokes: number, at: (r: number, a: number) => V3) {
-  const [position, index]: number[][] = [[], []];
-  for (let r = 0; r < rings; r += 1) for (let s = 0; s < spokes; s += 1) {
-    position.push(...at(r, (s / spokes) * Math.PI * 2));
-    if (r) { const [a, b] = [r * spokes + s, r * spokes + ((s + 1) % spokes)]; index.push(a, b, a - spokes, b, b - spokes, a - spokes); }
-  }
-  const geometry = new three.BufferGeometry();
-  geometry.setAttribute('position', new three.Float32BufferAttribute(position, 3));
-  geometry.setIndex(index);
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
-/** 海豚：身子每一节都落在它刚才游过的路上，所以跳起来、扎下去时自己会弯；尾巴再上下打水 */
-function createDolphin(three: typeof THREE, put: Put) {
-  const [RINGS, SPOKES] = [72, 36];
-  // 从嘴尖到尾巴：[在哪, 半宽, 半高, 中心往上多少]，单位是身长
-  const rows: [number, number, number, number][] = [[0, 0.004, 0.004, -0.016], [0.012, 0.014, 0.011, -0.016], [0.045, 0.021, 0.017, -0.017], [0.08, 0.026, 0.021, -0.013], [0.102, 0.042, 0.046, 0.001], [0.15, 0.063, 0.069, 0.004], [0.23, 0.081, 0.088, 0], [0.34, 0.088, 0.099, 0], [0.47, 0.08, 0.094, 0.002], [0.62, 0.056, 0.073, 0.006], [0.76, 0.031, 0.049, 0.008], [0.88, 0.019, 0.031, 0.006], [0.96, 0.014, 0.016, 0.002], [1, 0.006, 0.006, 0]];
-  const [wide, tall, lift] = [1, 2, 3].map(k => curve(rows.map(row => row[0]), rows.map(row => row[k]!))) as [(u: number) => number, (u: number) => number, (u: number) => number];
-  const body = loft(three, RINGS, SPOKES, (r, a) => [Math.cos(a), Math.sin(a), r]);
-  const skin = new Float32Array(RINGS * SPOKES * 3);
-  const spotOf = (r: number) => (r / (RINGS - 1)) ** 1.15;                     // 头那边密一些
-  for (let r = 0; r < RINGS; r += 1) for (let s = 0; s < SPOKES; s += 1) { const a = (s / SPOKES) * Math.PI * 2; skin.set([spotOf(r), Math.sin(a), Math.cos(a)], (r * SPOKES + s) * 3); }
-  body.setAttribute('aSkin', new three.BufferAttribute(skin, 3));
-  const hide = `{
-    float g = texture2D(uNoise, vSkin.xy*vec2(2.1, .4)).g - .5, up = vSkin.y + .35*g - .5*smoothstep(.2, .5, vSkin.x)*(1. - smoothstep(.55, .8, vSkin.x)) + .3*smoothstep(.14, 0., vSkin.x);
-    albedo = mix(vec3(.50, .50, .49), vec3(.155, .185, .21), smoothstep(-.62, -.3, up)); albedo = mix(albedo, vec3(.042, .055, .07), smoothstep(-.02, .42, up));
-    vec2 eye = vec2((vSkin.x - .128)*2.5, (vSkin.y + .16)*.13); float d = length(eye);
-    albedo = mix(albedo, vec3(.03, .04, .05), smoothstep(.034, .016, d)*.8); if (d < .0125) { albedo = vec3(.004); rough = .06; }
-    float mouth = abs(vSkin.y + .28 - 1.1*max(vSkin.x - .075, 0.)*4.); albedo *= 1. - .7*smoothstep(.09, .03, mouth)*step(vSkin.x, .112)*step(.006, vSkin.x);
-  }`;
-  const torso = put({geometry: body, color: [0.1, 0.12, 0.14], roughness: 0.2, surface: `${hide} ${SUNK_GLSL}`}, [[0, 0, 0]]);
-  /** 一片鳍：往 x 方向伸出去，rows 是 [伸出多远, 前缘 z, 前后多宽, 厚] */
-  const fin = (one: [number, number, number, number][], both: boolean) => {
-    const shape = [0, 1, 2, 3].map(k => curve(one.map((_, i) => i), one.map(row => row[k]!)));
-    const half = Array.from({length: 24}, (_, i) => shape.map(f => f((i / 23) * (one.length - 1))) as [number, number, number, number]);
-    const all = both ? [...half.slice(1).reverse().map(([x, ...rest]) => [-x, ...rest] as [number, number, number, number]), ...half] : half;
-    return loft(three, all.length, 24, (r, a) => { const [x, lead, chord, thick] = all[r]!, u = (1 - Math.cos(a)) / 2; return [x, (a < Math.PI ? 1 : -1) * 2.6 * Math.sqrt(u) * (1 - u) * thick * 0.5, lead + chord * u]; });
-  };
-  const dark = {color: [0.045, 0.058, 0.072] as V3, roughness: 0.22, surface: SUNK_GLSL};
-  const flukes = put({geometry: fin([[0, -0.12, 0.17, 0.045], [0.08, -0.08, 0.2, 0.034], [0.2, 0.01, 0.17, 0.02], [0.3, 0.11, 0.1, 0.01], [0.35, 0.19, 0.02, 0.003]], true), ...dark}, [[0, 0, 0]]);
-  const dorsal = put({geometry: fin([[0, -0.2, 0.42, 0.05], [0.1, -0.1, 0.31, 0.035], [0.2, 0.05, 0.18, 0.02], [0.26, 0.17, 0.08, 0.01], [0.275, 0.24, 0.01, 0.003]], false).rotateZ(Math.PI / 2), ...dark}, [[0, 0, 0]]);
-  const arm = fin([[0, -0.09, 0.2, 0.045], [0.14, -0.03, 0.19, 0.03], [0.27, 0.09, 0.12, 0.016], [0.36, 0.2, 0.05, 0.006], [0.38, 0.24, 0.01, 0.002]], false);
-  const arms = put({geometry: arm, ...dark}, [[0, 0, 0]], [[0, 0, 0]]);
-  const positions = body.getAttribute('position') as THREE.BufferAttribute;
-  const turned = (front: V3, up: V3, right: V3): V3 => [Math.atan2(front[1], -front[2]), Math.asin(Math.max(-1, Math.min(1, -front[0]))), Math.atan2(-up[0], right[0])];
-  return {
-    solids: [torso, flukes, dorsal, arms],
-    update(swim: (t: number) => ReturnType<Flight['pose']>, aside: V3, t: number, phase: number) {
-      const now = swim(t), wet = ease(0.6, -0.6, now.at[1]);
-      /** 身上第 u 处的脊梁在哪。0 是嘴尖 */
-      const spine = (u: number) => {
-        const pose = swim(t + ((0.4 - u) * LONG) / now.speed), beat = LONG * (0.012 + 0.075 * u * u) * mix(0.3, 1, wet) * Math.sin(t * 11 + phase - u * 3.4);
-        return {...pose, at: add(add(pose.at, aside), scale(pose.up, beat))};
-      };
-      for (let r = 0; r < RINGS; r += 1) {
-        const u = spotOf(r), {at, up, right} = spine(u);
-        for (let s = 0; s < SPOKES; s += 1) {
-          const a = (s / SPOKES) * Math.PI * 2, x = Math.cos(a) * wide(u) * LONG, y = (Math.sin(a) * tall(u) + lift(u)) * LONG;
-          positions.setXYZ(r * SPOKES + s, at[0] + right[0] * x + up[0] * y, at[1] + right[1] * x + up[1] * y, at[2] + right[2] * x + up[2] * y);
-        }
-      }
-      positions.needsUpdate = true;
-      body.computeVertexNormals();
-      /** 装在身上第 u 处，顺着那里的朝向 */
-      const mount = (u: number, high: number) => {
-        const [here, a, b] = [spine(u), spine(u - 0.03), spine(u + 0.03)];
-        const way: V3 = [a.at[0] - b.at[0], a.at[1] - b.at[1], a.at[2] - b.at[2]], front = scale(way, 1 / Math.hypot(...way)), right = here.right;
-        const up: V3 = [right[1] * front[2] - right[2] * front[1], right[2] * front[0] - right[0] * front[2], right[0] * front[1] - right[1] * front[0]];
-        return {at: add(here.at, scale(up, high * LONG)), front, up, right};
-      };
-      const tail = mount(0.985, 0), back = mount(0.47, 0.085), chest = mount(0.25, -0.045);
-      flukes.place(0, tail.at, [1, 1, 1], turned(tail.front, tail.up, tail.right));
-      dorsal.place(0, back.at, [1, 1, 1], turned(back.front, back.up, back.right));
-      // 胸鳍往外往下斜着张开，左边那片是右边的镜像
-      [1, -1].forEach((side, i) => {
-        const droop = 0.75, across = add(scale(chest.right, Math.cos(droop) * side), scale(chest.up, -Math.sin(droop)));
-        const over: V3 = [across[1] * chest.front[2] - across[2] * chest.front[1], across[2] * chest.front[0] - across[0] * chest.front[2], across[0] * chest.front[1] - across[1] * chest.front[0]];
-        arms.place(i, add(chest.at, scale(chest.right, side * 0.06 * LONG)), [1, 1, 1], turned(chest.front, over, across));
-      });
-      for (const one of [flukes, dorsal, arms]) one.commit();
-    },
-  };
-}
