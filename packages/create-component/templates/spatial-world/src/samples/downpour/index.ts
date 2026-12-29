@@ -7,6 +7,10 @@
  *   3. 大多数人往一个方向走，主角反着来：都在跑，老人站着接雨；都躲着，小孩在雨里转圈。
  *   4. 镜头先看全场，再挑出几个人，最后落到一张脸上。群众只在主角身后动，不抢戏。
  *   5. 每种反应收在一个动作里就够了，前后各留半秒停顿，观众才来得及看懂。
+ *
+ * 声音：这里现算的雨只是占位，正片里换成搜来的真雨声。
+ *   一整条连续的真录音从头铺到尾，只动音量和冷暖：街上闷一点，贴着雨棚亮一点，伞遮过来就只剩低的。拆成一粒粒再叠，反而像静电。
+ *   动作声挑三样就够：撑伞一下、小孩踩水两三步、伞遮过来雨声变闷。它们响的时候，雨让 3 分贝。
  */
 import {createActing, createActor, createCrowd, type Acting, type ActorKey, type ActorLook} from '../../stage/actor';
 import {cinema, studio} from '../../stage/cinema';
@@ -20,6 +24,8 @@ import {createRain, createStreet, createUmbrellas, UMBRELLA} from './street';
 type Style = NonNullable<Dress['style']>;
 /** 第几秒掉下第一滴，下透要多久 */
 const FIRST = 4.6, SOAK = 3.2;
+/** 每一段几秒 */
+const SECONDS = {walk: 4.6, drop: 3, run: 5, wait: 4.8, share: 7};
 
 // ---------------------------------------------------- 群众：在哪、往哪边走、怎么反应
 type Walker = {who: Who; at: V3; way: 1 | -1; does: 'umbrella' | 'run' | 'cover'; late: number; dress?: Dress; umbrella?: string};
@@ -67,6 +73,8 @@ const overHead = (style: Style): Pick<ActorKey, 'left' | 'right'> => {
   return {left: {near: [out, high, 0.05], hand: style === 'toy' ? 'self' : 'flat'}, right: {near: [-out, high - 0.015, 0.09], hand: style === 'toy' ? 'self' : 'flat'}};
 };
 const UP: V3 = [0, 6, 1.2];
+/** 一串脚步：从这一段的第 from 秒起，每 every 秒一步 */
+const paces = (beat: keyof typeof SECONDS, count: number, from: number, every: number, gain: number) => Array.from({length: count}, (_, i) => ({kind: 'thud' as const, at: [beat, (from + i * every) / SECONDS[beat]] as const, gain: gain * (i % 2 ? 0.8 : 1), size: 0.06}));
 
 function crowdActing(timeline: Timeline, style: Style, looks: ActorLook[]) {
   let hidden = 0;
@@ -192,18 +200,22 @@ export const downpour = (style: Style): World<Street> => {
   return {
     story: {
       title: '突然下雨', description: '同一场雨，一条街上的人反应各不相同；最后一把伞分了一半出去。',
-      beats: [{id: 'walk', seconds: 4.6, label: '晴天，街上人来人往'}, {id: 'drop', seconds: 3, label: '第一滴雨，老人伸手去接'}, {id: 'run', seconds: 5, label: '跑的跑，撑伞的撑伞'}, {id: 'wait', seconds: 4.8, label: '雨棚下的人看着小孩转圈'}, {id: 'share', seconds: 7, label: '她折回来，分他一半伞'}],
+      beats: [{id: 'walk', seconds: SECONDS.walk, label: '晴天，街上人来人往'}, {id: 'drop', seconds: SECONDS.drop, label: '第一滴雨，老人伸手去接'}, {id: 'run', seconds: SECONDS.run, label: '跑的跑，撑伞的撑伞'}, {id: 'wait', seconds: SECONDS.wait, label: '雨棚下的人看着小孩转圈'}, {id: 'share', seconds: SECONDS.share, label: '她折回来，分他一半伞'}],
       words: {}, narration: [],
+      // 只留雨、撑伞、脚步。伞遮过来那一刻，高处的沙沙声先没，剩下低的，听着就到了伞底下
       sound: {
-        layers: [{kind: 'air', from: ['walk', 0], to: ['drop', 0.5], gain: 0.3}, {kind: 'stream', from: ['drop', 0.3], to: ['share', 1], gain: 0.5}, {kind: 'rain', from: ['drop', 0.3], to: ['share', 1], gain: 0.07}],
-        hits: [{kind: 'drop', at: ['walk', 0.97], gain: 0.5}, {kind: 'drop', at: ['drop', 0.2], gain: 0.4}, {kind: 'whoosh', at: ['drop', 0.35], gain: 0.3}, {kind: 'whoosh', at: ['run', 0.02], gain: 0.25}, {kind: 'chime', at: ['share', 0.46], gain: 0.25}],
-        sprinkles: [{kind: 'bubbles', from: ['drop', 0.35], to: ['share', 1], perSecond: 26, gain: 0.3}, {kind: 'ticks', from: ['drop', 0.5], to: ['share', 1], perSecond: 18, gain: 0.16}], // 水洼里、伞面上的雨点
-        pads: [{from: ['wait', 0.5], to: ['share', 1], notes: [196, 246.9, 293.7], gain: 0.22}],
+        layers: [
+          {kind: 'air', from: ['walk', 0], to: ['drop', 0.6], gain: 0.5},
+          {kind: 'stream', from: ['drop', 0.02], to: ['wait', 0.2], gain: [0.16, 1]}, {kind: 'stream', from: ['run', 0.8], to: ['share', 0.4], gain: 0.55}, {kind: 'stream', from: ['share', 0.2], to: ['share', 1], gain: 0.4},
+          {kind: 'rain', from: ['drop', 0.4], to: ['share', 0.4], gain: [0.06, 0.14]},
+        ],
+        hits: [{kind: 'fold', at: ['drop', 0.2], gain: 0.28}, {kind: 'fold', at: ['drop', 0.42], gain: 0.12}, ...paces('walk', 8, 0.9, 0.53, 0.06), ...paces('run', 14, 0.3, 0.29, 0.08), ...paces('wait', 6, 0.1, 0.45, 0.08)],
+        sprinkles: [], pads: [],
       },
     },
     air,
     look: cinema<Street>({
-      grade: t => ({...studio, exposure: 1.02, contact: 0.8, contrast: 1.06, vignette: 0.2, bloom: 0.1, tone: 0.35, saturation: mix(1.05, 0.96, ease(FIRST, FIRST + SOAK, t))}), air,
+      grade: t => ({...studio, curve: 'film', grain: 0.008, exposure: 1.02, contact: 0.8, contrast: 1.06, vignette: 0.2, bloom: 0.1, tone: 0.35, saturation: mix(1.05, 0.96, ease(FIRST, FIRST + SOAK, t))}), air,
       extras: () => ({focus: (path, t) => { // 近景对在主角脸上，全景收小
         const {shot} = path.shots.at(t), {eye} = path.cameraAt(t), who = [undefined, 'elder', undefined, 'man', 'child', 'elder', 'elder'][shot] as Who | undefined;
         const at = who ? path.cast[who].head(t) : ([0, 0.6, 0] as V3);
@@ -218,7 +230,8 @@ export const downpour = (style: Style): World<Street> => {
         lightAt: t => {
           const u = dim(t), of = (key: 'sun' | 'sunColor' | 'zenith' | 'horizon' | 'glow') => mix3(fine[key], wet[key], u);
           // 伞撑过来以后，光慢慢暖一点。脸在伞影里，照不到太阳，靠天光提亮
-          return {sun: of('sun'), sunColor: mix3(of('sunColor'), [1.2, 0.88, 0.6], hope(t)), zenith: mix3(of('zenith'), [0.2, 0.185, 0.18], hope(t)), horizon: mix3(of('horizon'), [0.46, 0.36, 0.28], hope(t)), glow: of('glow'), fog: mix(fine.fog, wet.fog, u) * (1 - 0.6 * hope(t))};
+          // 阴雨天的味道靠暗下去的伞底和墙脚：地面不往上映光（bounce 填黑），亮处用 film 早早收住，伞才够红
+          return {bounce: [0, 0, 0], sun: of('sun'), sunColor: mix3(of('sunColor'), [1.2, 0.88, 0.6], hope(t)), zenith: mix3(of('zenith'), [0.2, 0.185, 0.18], hope(t)), horizon: mix3(of('horizon'), [0.46, 0.36, 0.28], hope(t)), glow: of('glow'), fog: mix(fine.fog, wet.fog, u) * (1 - 0.6 * hope(t))};
         },
       };
     },
