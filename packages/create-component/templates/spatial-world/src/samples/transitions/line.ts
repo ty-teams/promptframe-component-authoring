@@ -4,7 +4,7 @@
  * 什么题目用它：收尾和重新开始，热闹落到安静，一件器物和它画的那个地方。画面里没有平的东西就别用：书脊、桌面、琴弦、刀刃都行，人和楼压不成线。
  * 没有换的那一下：一样东西和眼睛一样高，看过去就在海平线上，这是透视，不是特效。所以盘子一直浮在真的海上，压成线的那一帧把它拿走，谁也看不出来。
  * 亮点各管各的，只要其中一样就拿那一段：
- *   端详着低下来     createPath 的 eye 和 gaze：绕着落，先快后慢，最后一刻正好停在 LEVEL，早一点晚一点都不成线
+ *   端详着低下来     createPath 的三站：停、绕着落低、停。第二站的眼睛正好在 LEVEL 这么高，早一点晚一点都不成线
  *   金线收成太阳     gleam 那几行和 longAt：天边一道光，两头往中间收，收完太阳正好露头
  *   一盘会动的浪     createDish：珐琅、鎏金的做法也在里头，单拿它当器物用
  *   水慢慢醒过来     seaAt：从镜子一样平到有浪
@@ -12,7 +12,8 @@
  */
 import type * as THREE from 'three';
 import {cinema, studio} from '../../stage/cinema';
-import {add, ease, hex, mix, scale, seededRandom, softEase, type V3} from '../../stage/maths';
+import {add, ease, hex, mix, scale, seededRandom, type V3} from '../../stage/maths';
+import {createRoad} from '../../stage/road';
 import {createSky} from '../../stage/sky';
 import {createShadow, createSolids, type Solids} from '../../stage/solids';
 import {cast, woven} from '../../stage/surfaces';
@@ -20,7 +21,7 @@ import {createDaylight, type Timeline} from '../../stage/timeline';
 import type {AirSettings, LightKey, Path, Stage, World} from '../../stage/types';
 import {createWater} from '../../stage/water';
 
-const LEVEL = 0.008, RAD = Math.PI / 180;
+const LEVEL = 0.008;
 const air: AirSettings = {haze: 0.003, veil: 0.7, disc: 1, stars: 0.5};
 const light: LightKey[] = [
   {beat: 'dish', at: 0, sun: -3, sunColor: [0.5, 0.3, 0.2], zenith: [0.03, 0.065, 0.15], horizon: [0.24, 0.18, 0.2], glow: [0.4, 0.17, 0.09], fog: 0},
@@ -30,31 +31,19 @@ const light: LightKey[] = [
 
 type Line = Path & {/** 盘子和眼睛一样平的那一刻 */ thin: number; /** 盘子还有多厚，1 是原样，0 是一张纸 */ thickAt(t: number): number; /** 看的地方有多远 */ focusAt(t: number): number; /** 金线还有多长 */ longAt(t: number): number; /** 海醒了多少 */ seaAt(t: number): number};
 /**
- * 镜头怎么走，像一个人拿起来端详：贴着盘沿滑过去，绕小半圈，边绕边低下来。
- * 落得先快后慢，平成一条线的那一刻正好停住；停不死，身子还带着一点往旁边漂；接着往前一送，到了海上也一直在走。
- * 绕、落、退、看哪里、焦距，各走各的快慢，没有两样同时起步、同时停。改 FROM 换从哪边看起，改 PUSH 换送出去多猛
+ * 镜头只走三站，快慢、弧线、机身那一点歪都是 createRoad 自己走的：
+ * 贴着浪片停两秒，釉和金丝都看清；绕小半圈退开、落低，和盘子一样平的那一刻停住，屏一口气看金线收拢；再抬起来往海上送，停在帆船前。
+ * 换从哪边看起改第一站，换送出去多远改最后一站。中间那一站只能这么高
  */
-const FROM = {turn: -74, near: 1.42, high: 0.92}, FAR = 3.6, PUSH = 2.4, DRIFT = 1.1;
 const createPath = (timeline: Timeline): Line => {
   const {when} = timeline, thin = when('level', 0.96);
-  const sky = createDaylight(timeline, light, 3), left = (t: number, till: number, slow: number) => Math.max(0, 1 - t / till) ** slow;      // 还剩几成没走完：slow 越大，后面刹得越久
-  const after = (t: number, late = 0) => Math.max(0, t - thin - late), begin = (s: number, soft: number) => s - soft * (1 - Math.exp(-s / soft));   // 从静止慢慢走起来，走到匀速
-  const sent = (t: number) => { const s = after(t), u = s / 0.85; return DRIFT * begin(s, 0.6) + PUSH * 0.85 * (1 - (1 + u) * Math.exp(-u)); };      // 往前走了多远：一送，再顺着漂
-  const rise = (t: number) => 0.17 * sent(t - 0.12), highAt = (t: number) => LEVEL + FROM.high * left(t, thin, 2.1) + rise(t);
-  const eye = (t: number): V3 => {
-    const turn = FROM.turn * left(t, thin + 0.9, 1.55) * RAD, out = FAR - (FAR - FROM.near) * (1 - ease(0.05 * thin, thin - 0.1, t));
-    return [Math.sin(turn) * out, highAt(t), Math.cos(turn) * out - sent(t)];
-  };
-  /** 看着哪：先是跟前的浪片，滑到盘心，再顺着金线望到天边 */
-  const gaze = (t: number): V3 => { const over = ease(-0.8, 0.95 * thin, t), away = 80 ** ease(0.24 * thin, thin + 1, t) - 1; return [mix(-0.62, 0, over), LEVEL + 0.1 * left(t, thin, 1.5) + rise(t), mix(0.3, 0, over) - away]; };
-  const lift = (t: number) => 2.6 * (1 - Math.exp(-begin(after(t, 0.3), 0.8) * 0.8)), aside = (t: number) => 5 * (1 - Math.exp(-begin(after(t, 0.55), 0.9) * 0.7));
+  const {cameraAt} = createRoad(timeline, [{in: 'sea', stops: [
+    {beat: 'dish', at: 0, eye: [-1.386, 0.52, 0.951], look: [-0.45, 0.07, 0.22], fov: 33, hold: 2},
+    {beat: 'level', at: 0.96, eye: [0, LEVEL, 3.6], look: [0, LEVEL, 0], fov: 36, hold: 1.6},
+    {beat: 'sea', at: 0.8, eye: [0, 1.1, -2.9], look: [0.52, 1.37, -8.9], fov: 39, hold: 3},
+  ]}], {places: {sea: {near: 0.018, far: 2000}}});
   return {
-    timeline, thin,
-    cameraAt: t => {
-      const at = eye(t), [x, y, z] = add(gaze(t), scale(at, -1)), a = Math.atan2(x, -z) + aside(t) * RAD, p = Math.atan2(y, Math.hypot(x, z)) + lift(t) * RAD;
-      return {eye: at, look: add(at, [Math.sin(a) * Math.cos(p), Math.sin(p), -Math.cos(a) * Math.cos(p)]), up: [0, 1, 0], fov: 33 + 6 * softEase(0.35 * thin, thin + 1.4, t), near: 0.018, far: 2000};
-    },
-    lightAt: sky,
+    timeline, thin, cameraAt, lightAt: createDaylight(timeline, light, 3),
     lampsAt: t => {
       const on = 1 - ease(when('level', 0.4), thin, t);
       return on < 0.01 ? [] : [
@@ -63,9 +52,9 @@ const createPath = (timeline: Timeline): Line => {
       ];
     },
     subjectAt: () => [0, 0, 0],
-    focusAt: t => Math.hypot(...add(gaze(t), scale(eye(t), -1))),
-    thickAt: t => ease(0, 0.6, highAt(Math.min(t, thin)) - LEVEL),      // 镜头多低，盘子就多薄，盘沿不会挡住眼睛
-    longAt: t => 1 - ease(thin + 0.1, when('sea', 0.42), t),
+    focusAt: t => { const {eye, look} = cameraAt(t); return Math.hypot(...add(look, scale(eye, -1))); },
+    thickAt: t => ease(0, 0.6, cameraAt(Math.min(t, thin)).eye[1] - LEVEL),      // 镜头多低，盘子就多薄，盘沿不会挡住眼睛
+    longAt: t => 1 - ease(thin + 0.1, when('sea', 0.3), t),
     seaAt: t => ease(thin, when('sea', 0.7), t),
   };
 };
@@ -74,7 +63,7 @@ const createPath = (timeline: Timeline): Line => {
 type Put = (part: Solids, i: number, at: V3, size?: V3, turn?: V3) => void;
 /** 一圈二十四片浪，一圈比一圈大，外圈压着里圈，每片只露出浪头那一弯；从里往外第几圈在哪。最外一圈大半收在金圈底下，只为把前一圈的根盖住 */
 const AROUND = 24, ROWS = Array.from({length: 20}, (_, j) => 0.31 * 1.07 ** j);
-function createDish(stage: Stage, spread: {uSpread: {value: number}}) {
+function createDish(stage: Stage, spread: {uSpread: {value: number}; uLow: {value: number}}) {
   const {three} = stage, random = seededRandom(stage.seed), gold = cast({color: hex('#e8a83e'), scale: 5}), v2 = (points: [number, number][]) => points.map(p => new three.Vector2(...p));
   // 一片浪：圆的那头朝盘心翘着，上面一圈圈金丝掐出来的格子，格子里填釉。釉比金丝低一点，边上聚着厚厚一层
   const WIRES = [0.4, 0.56, 0.71, 0.86, 1], scaleShape = new three.RingGeometry(0.0001, 1, 32, 24).rotateX(-Math.PI / 2), at = scaleShape.getAttribute('position');
@@ -84,9 +73,9 @@ function createDish(stage: Stage, spread: {uSpread: {value: number}}) {
   const waves = createSolids(stage, {
     geometry: scaleShape, count: AROUND * ROWS.length, color: [1, 1, 1], roughness: 0.1,
     pick: i => [Math.floor(i / AROUND) / (ROWS.length - 1), random(), random(), random()],
-    uniforms: spread, declare: 'uniform float uSpread;',
+    uniforms: spread, declare: 'uniform float uSpread; uniform float uLow;',
     surface: /* glsl */ `{
-      if (length(vWorld.xz) > 1.03*uSpread) discard;                                                           // 盘沿的金圈压着，外头的收掉
+      if (length(vWorld.xz) > 1.03*uSpread || vWorld.y < uLow || uMirror.x > .5) discard;                      // 盘沿的金圈压着，外头和盘面底下的都收掉；水里照见的是盘底，不该有浪
       float r = length(vLocal.xz), w = 1.; vec4 g = ownNoise(1.6), s = ownNoise(6.);
       ${WIRES.map((w, i) => `w = min(w, abs(r - ${w.toFixed(2)})/${i === 4 ? '.05' : '.026'});`).join(' ')}
       float gold = 1. - smoothstep(.8, 1., w);
@@ -158,7 +147,7 @@ function createDish(stage: Stage, spread: {uSpread: {value: number}}) {
 export const world: World<Line> = {
   story: {
     title: '压成一线', description: '鎏金珐琅盘里的海浪压成一道金线，线是海平线，太阳从那里升起来。',
-    beats: [{id: 'dish', seconds: 4.2, label: '鎏金珐琅盘，盘里的浪一片片起伏'}, {id: 'level', seconds: 2.8, label: '镜头降到和盘子一样平，只剩一道金线'}, {id: 'sea', seconds: 4.6, label: '金线收成太阳，底下是真的海'}],
+    beats: [{id: 'dish', seconds: 4.2, label: '鎏金珐琅盘，盘里的浪一片片起伏'}, {id: 'level', seconds: 2.8, label: '镜头降到和盘子一样平，只剩一道金线'}, {id: 'sea', seconds: 5.8, label: '金线收成太阳，底下是真的海'}],
     words: {}, narration: [],
     sound: {
       layers: [{kind: 'air', from: ['dish', 0], to: ['level', 1], gain: 0.4}, {kind: 'waves', from: ['level', 0.7], to: ['sea', 1], gain: 0.7}],
@@ -172,7 +161,7 @@ export const world: World<Line> = {
     extras: () => ({focus: (path, t) => ({distance: Math.min(path.focusAt(t), 60), blur: 0.22 * path.thickAt(t)})}),
   }),
   build(stage) {
-    const {three} = stage, sky = createSky(three, stage.noise, stage.air), spread = {uSpread: {value: 1}}, dish = createDish(stage, spread), group = new three.Group();
+    const {three} = stage, sky = createSky(three, stage.noise, stage.air), spread = {uSpread: {value: 1}, uLow: {value: 0}}, dish = createDish(stage, spread), group = new three.Group();
     const awake = {value: 0}, water = createWater(stage, {deep: hex('#0b2230'), shallow: hex('#1d5560'), uniforms: {uAwake: awake}, declare: 'uniform float uAwake;', shape: 'open = .95*uAwake; near *= .35 + .65*uAwake; lit = .38;', paint: 'color -= (mix(uShallow, uDeep, .5)*lampLit + lampGloss)*1.7;   // 灯只照盘子，水里不映出灯泡'});
     group.add(...dish.parts.map(one => one.mesh));
     const shadow = createShadow(stage, dish.parts, {center: [0, 0, 0], reach: 1.3, size: 1536, soft: 0.02});
@@ -189,6 +178,7 @@ export const world: World<Line> = {
         if (group.visible) {
           const low = mix(LEVEL * 0.9, 0.125 + 0.006 * Math.sin(t * 1.7), thick), k = Math.max(thick, 0.002), wide = mix(2.4, 1, thick);     // 一边压扁一边摊开，两头总在画面外
           spread.uSpread.value = wide;
+          spread.uLow.value = low;
           dish.update(t, (part, i, at, size = [1, 1, 1], turn = [0, 0, 0]) => part.place(i, [at[0] * wide, low + at[1] * k, at[2] * wide], [size[0] * wide, size[1] * k, size[2] * wide], [turn[0] * k, turn[1], turn[2]]));
           shadow.refresh();
         }
