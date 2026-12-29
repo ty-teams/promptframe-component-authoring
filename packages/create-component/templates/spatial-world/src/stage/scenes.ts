@@ -151,8 +151,8 @@ function gate(at: number, room: [number, number], own: [Camera, Camera], input: 
     before: (pose, t) => t <= turn - slow ? pose(t) : rush(t, poseOf(pose(t))),
     after: (pose, t) => t >= turn + rest ? pose(t) : land(Math.max(turn, t)),
     opening(pose, t, within) {
-      const door = doorAt(t), {melt = door.clear === 0 ? undefined : [0.3, 0.8]} = door;
-      if (melt && t < turn - slow) return undefined;
+      const door = doorAt(t), {melt = door.clear === 0 || door.drawn ? undefined : [0.3, 0.8]} = door;   // drawn 是那块面自己化，见 road.ts
+      if ((melt || door.clear !== 0) && t < turn - slow) return undefined;
       const seen = pose(), show = melt ? ease(melt[0], melt[1], coverOf(door, seen, aspect).fill) : 1, area = show > 0 ? areaOf(door, seen, aspect, within) : undefined;
       return area && {door, show, area};
     },

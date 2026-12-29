@@ -110,6 +110,7 @@ export const room: Scene = {
 - **草、树**：`createGrass`，`createTrees`（`leaf` 0 到 1：枯枝到满叶），同一个 `wind` 一起动，灯下都投影子。照 `samples/meadow`、`samples/thaw` 改。
 - **成片的灯、大山、天亮**：`createLights`；`createMountains`，`dawn(几度)` 让明暗线从山尖爬到谷底。照 `samples/pass` 改。
 - **一个接一个**（骨牌、一年年翻的产量）：`chain.ts` 里 `createChain` 排好每一下在第几秒，`chainSound` 照它配声音，越大越沉，`createChase` 跟着越来越大的那个拍。样子看 `samples/transitions/relay.ts`。
+- **一年一格、一天一格**（日历、账本、棋盘）：`cells.ts` 的 `createCells` 是一张印满格子的纸，每格照自己的数长大，纸卷成一圈圈，镜头走进哪格，哪格就是下一幕。照 `samples/years` 改。
 - **平面版面**：幕表里写 `look: plain()`（文件 plain），颜色原样显示。底色：`const back = createPage(three, {behind: true})`，`back.block(颜色, 0, 0, 1280, 720)`，也要 `follow`。
 - **调色**照光挑：`studio` 棚拍、`grades.day` 晒着的东西、`open` 开阔天地、`sea` 阴天海雾、`night` 灯火、`room` 屋里、`paper` 占满画面的纸。光会变写 `t => mixGrade(grades.night, grades.day, ease(4, 6, t))`。不好看先改光，别急着加 `contrast`。
 - **树影、窗影**：光里加 `gobo: {by: 'leaves', size: .3}` 或 `{by: 'window', size: 1}`，画外不用真有。

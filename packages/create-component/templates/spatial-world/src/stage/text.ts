@@ -34,6 +34,11 @@ const FAMILY = {
 /** 片子自带的字体，文件名对上平台里的名字。spatial.ts 建世界之前填好，片子里不用管 */
 let brought: Record<string, string> = {};
 export function setFonts(fonts: Record<string, string>) { brought = fonts; }
+/** 画布上用的字体写法。自带的字再报粗细，浏览器会自己描粗一圈，笔画就糊了 */
+export function faceOf(family: string, weight: number | undefined, size: number) {
+  const own = brought[family], stack = FAMILY[family as keyof typeof FAMILY] ?? `"${family}",${FAMILY.sans}`;
+  return `${own ? 'normal' : weight ?? (family === 'title' ? 900 : 400)} ${size}px ${own ? `"${own}",${stack}` : stack}`;
+}
 
 /** 一个汉字算一个，后面的标点跟着它走；英文和数字按词 */
 const HAN = '\\u3040-\\u30ff\\u3400-\\u9fff\\uac00-\\ud7af', WORDS = new RegExp(`[“‘（《「]*[${HAN}][，。、！？；：”’）》」…—·\\s]*|[^\\s${HAN}]+\\s*`, 'gu');
@@ -60,13 +65,11 @@ export function createText(three: typeof THREE, input: {
 }) {
   const sharp = input.sharp ?? 2, page = pageFrame(), asked = input.size ?? 'title';
   const tall = typeof asked === 'number' ? asked : SIZES[page.width > page.height ? 'wide' : 'narrow'][asked];
-  const align = input.align ?? 'left', family = input.family ?? 'sans';
-  const own = brought[family], stack = FAMILY[family as keyof typeof FAMILY] ?? `"${family}",${FAMILY.sans}`, face = own ? `"${own}",${stack}` : stack;
-  const weight = own ? 'normal' : input.weight ?? (family === 'title' ? 900 : 400);   // 自带的字再报粗细，浏览器会自己描粗一圈，笔画就糊了
+  const align = input.align ?? 'left';
   const lines = input.text.split('\n');
   const probe = new OffscreenCanvas(1, 1).getContext('2d')!;
   const style = (pen: OffscreenCanvasRenderingContext2D, size: number) => {
-    pen.font = `${weight} ${size}px ${face}`;
+    pen.font = faceOf(input.family ?? 'sans', input.weight, size);
     pen.letterSpacing = `${(input.spacing ?? 0) * sharp * (size / (tall * sharp))}px`;
     pen.fontKerning = 'normal';
   };
