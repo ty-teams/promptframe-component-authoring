@@ -991,14 +991,10 @@ async function showLocalShot(argv: string[], root: string, chat: import('./chat-
     if (accountUnclear(argv)) return;
     const endpoint = resolveOptionalEndpoint(argv), token = endpoint && resolveBearerToken(endpoint, argv);
     if (!token) return;
-    const {chatHintDue, chatHintFile, sendToChat} = await import('./chat-picture.js');
-    const sessionId = valueAfter(argv, '--session-id');
+    const {sendToChat} = await import('./chat-picture.js');
     sendToChat({url: `${endpoint}/components/marketplace/local-shot`, headers: {authorization: `Bearer ${token}`},
-      look: {...chat, componentId: stringValue(asRecord(JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8')))?.id), sessionId},
-      hintFile: sessionId ? undefined : chatHintFile(root)});
-    if (!sessionId && chatHintDue(root)) console.error(terminalHeading(
-      'The platform cannot tell which work these pictures belong to. Add --session-id <id> to show them in its chat.',
-      '平台认不出这些图属于哪部作品。加上 --session-id <作品编号>，图就会显示在它的聊天区。'));
+      look: {...chat, componentId: stringValue(asRecord(JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8')))?.id),
+        sessionId: valueAfter(argv, '--session-id')}});
   } catch { /* the pictures are saved, which is what was asked for */ }
 }
 

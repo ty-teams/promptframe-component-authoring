@@ -330,6 +330,8 @@ promptframe shot . --frames 0,60,120 --url '<预览地址>'
 
 本机编译认 three 自带的全部附加零件（`three/addons/...`）。某一帧没拍成时先重新打开作品再拍后面的，一帧抛错不会连累其余帧；已拍到的照常保存；结果里的 `failedFrames` 列出没成的帧和原因，命令以退出码 1 结束。一帧都没成时直接报错。
 
+两种拍法拍完都会自动在作品聊天区放一张小图，让用户看到进展，不用你做什么。
+
 `check`、`dev`、`shot` 发现本机保存的平台登录已过期时会提醒一句，只读本地文件，不影响命令结果。
 
 If neither Chrome nor Edge is installed, the command prints one install command for a headless browser; it needs no administrator rights.

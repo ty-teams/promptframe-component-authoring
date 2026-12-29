@@ -1,6 +1,4 @@
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Page } from 'playwright-core';
 
@@ -16,7 +14,7 @@ interface Look {
   sheet?: string; cells?: string[];
 }
 export interface ChatDelivery {
-  url: string; headers: Record<string, string>; hintFile?: string;
+  url: string; headers: Record<string, string>;
   /** Either the finished copy or the saved frames it is still to be made from. */
   look?: ChatPicture & { componentId?: string; sessionId?: string };
   files?: Array<{ frame: number; path: string }>;
@@ -75,14 +73,3 @@ export function sendToChat(delivery: ChatDelivery): void {
     child.unref();
   } catch { /* nobody waits for it */ }
 }
-
-const hintFile = (root: string) => join(root, '.promptframe/shots/.chat-hint');
-/** The platform could not tell which work an earlier look belongs to. Worth one sentence, once per project. */
-export function chatHintDue(root: string): boolean {
-  try {
-    if (readFileSync(hintFile(root), 'utf8') !== 'due') return false;
-    writeFileSync(hintFile(root), 'said');
-    return true;
-  } catch { return false; }
-}
-export const chatHintFile = (root: string): string | undefined => existsSync(hintFile(root)) ? undefined : hintFile(root);
