@@ -1,4 +1,8 @@
-/** 平台入口：建世界，每帧把时间交给它，并给出镜头。换片子不用改。 */
+/**
+ * 平台入口：建世界，每帧把时间交给它，并给出镜头。换片子不用改。
+ *
+ * HDR 环境图没有接。要用时照下面读 pictures 的那行加一句 assets.texture(名字, 'environment')，槽名写进 manifest.json 的 spatialEntry.assets，localHost.ts 也照着补。
+ */
 import type {CreateSpatial} from '@promptframe/component-kit/spatial-program';
 import type {ComponentProps} from './schema';
 import {createAir, createNoiseTexture, createSlopeTexture} from './stage/air';

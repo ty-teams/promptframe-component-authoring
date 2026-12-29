@@ -92,23 +92,23 @@ export const room: Scene = {
 };
 ```
 
-引用在 `../stage/` 下，后面提到的 `xxx.ts` 也在那里，写法都在开头：cinema（`studio grades mixGrade`）、floor、flow（`createFlow trace`）、maths（`ease hex mix mix3 V3`）、page、scenes（`createFilm`，类型 `Scene`）、sky、solids（`createSolids createShadow`）、text、timeline（`createRig follow sunAt createShots createDaylight hourLight`）、types（`Light CameraKey`，用 `import type`）、workshop（`createWorkshop skins`）。
+引用在 `../stage/` 下，后面提到的 `xxx.ts` 也在那里，写法都在开头；没写文件的，`createSea` 就在 `sea.ts`：cinema（`studio grades mixGrade`）、floor、flow（`createFlow trace`）、maths（`ease hex mix mix3 V3`）、page、scenes（`createFilm`，类型 `Scene`）、sky、solids（`createSolids createShadow`）、text、timeline（`createRig follow sunAt createShots createDaylight hourLight`）、types（`Light CameraKey`，用 `import type`）、workshop（`createWorkshop skins`）。
 
 换别的做法：
 
-- **一幕里去几个地方**：走一条路，一个镜头到底。穿过一扇门到下一处，门可以是窗、图、水滴。细处见 `road.ts`：
+- **一幕里去几个地方**：走一条路，一个镜头到底。穿过一扇门到下一处，门可以是窗、图、水滴：
   `createRoad(timeline, [{in: 'room', stops: [{beat, at, eye, look, fov, hold: 5}]}, {by: 门}, {in: 'sky', stops}])`
   - 走 2 到 6 秒，停下来再说要紧话。停的是镜头，不是画面：主角接着动，字这时候出。
   - 门选画面里本来就有、和下一处有关系的东西，差几千倍也行。云、雾、黑写 `mist`，撕口写 `drawn`。
-- **镜头表**：`cameraAt: createShots(timeline, [{beat, at, from: {eye, look, fov}, to}])`，世界坐标，不写 `to` 就锁死，加 `hold: 2` 是早两秒走到停住。行里能加自己的项，用 `cameraAt.at(t)` 取回。这里不写 `enter` 是硬切，写了就接着换，词和幕表的一样；`{by: 'match', was: 0.4, now: 60}` 前后两样东西接在同一处，写各自的半径。能调的见 `enter.ts`，整段的照 `samples/transitions/`。
-- **一幕里换布景**：每个布景写成 `stage => ({objects, update, dispose})`，用 `sets.ts` 的 `createSets` 装起来，`show(名字)` 换景。
-- **拼东西**：`createWorkshop` 有圆角盒、车件、弯管、放样、带洞的板，一把椅子拼好 `build({count: 8})` 摆八把。近看再加铆钉、螺栓、板缝，磨损自带；车件加 `open` 就是剖开。见 `workshop.ts`、`samples/compressor.ts`。
-- **第一视角**：`cameraAt: createEyes(timeline, {body, gaze, breath, steps, hits})`，身体走到哪、眼睛看什么分两张表写，身体再颠，眼睛也钉得住；呼吸、脚步、碰撞不写就不抖。见 `eyes.ts`，照 `samples/hallway.ts` 改。
+- **镜头表**：`cameraAt: createShots(timeline, [{beat, at, from: {eye, look, fov}, to}])`，世界坐标，不写 `to` 就锁死，加 `hold: 2` 是早两秒走到停住。这里不写 `enter` 是硬切，写了就接着换，词和幕表的一样；`{by: 'match', was: 0.4, now: 60}` 前后两样东西接在同一处，写各自的半径。能调的见 `enter.ts`，整段的照 `samples/transitions/`。
+- **一幕里换布景**：每个布景写成 `stage => ({objects, update, dispose})`，用 `createSets` 装起来，`show(名字)` 换景。
+- **拼东西**：`createWorkshop` 有圆角盒、车件、弯管、放样、带洞的板，一把椅子拼好 `build({count: 8})` 摆八把。近看再加铆钉、螺栓、板缝，磨损自带；车件加 `open` 就是剖开。看 `samples/compressor.ts`。
+- **第一视角**：`cameraAt: createEyes(timeline, {body, gaze, breath, steps, hits})`，身体走到哪、眼睛看什么分两张表写，身体再颠，眼睛也钉得住；呼吸、脚步、碰撞不写就不抖。照 `samples/hallway.ts` 改。
 - **光会变**：`lightAt: createDaylight(timeline, keys, 方位角)`，每行 `{beat, at}` 加 `light` 那些项，`sun` 只写高度角。`lightAt` 的返回值里加 `air: {haze: 1/800}`，雾就能起能散。
 - **灯**（桌面、书房、夜里的戏）：`createPath` 里写 `lampsAt: t => [{at, aim, color, power, size, beam}]`，最多四盏，近亮远暗，影子和倒影自动有。不写 `aim` 就四面都照：马灯、篝火。见 `lamps.ts`、`samples/desk`。
 - **逐个亮起**：`createSolids` 加 `pick: i => [i, 0, 0, 0], declare: 'uniform float uLit;', uniforms: {uLit: {value: 0}}`，surface 写 `glow += vec3(1., .6, .2)*clamp(uLit - vPick.x, 0., 1.);`，update 里把 `box.uniforms.uLit.value` 从 0 加到个数。
-- **草、树**：`grass.ts` 的 `createGrass`，`trees.ts` 的 `createTrees`（`leaf` 0 到 1：枯枝到满叶），同一个 `wind` 一起动，灯下都投影子。照 `samples/meadow`、`samples/thaw` 改。
-- **成片的灯、大山、天亮**：`lights.ts` 的 `createLights`；`mountains.ts` 的 `createMountains`，`dawn(几度)` 让明暗线从山尖爬到谷底。照 `samples/pass` 改。
+- **草、树**：`createGrass`，`createTrees`（`leaf` 0 到 1：枯枝到满叶），同一个 `wind` 一起动，灯下都投影子。照 `samples/meadow`、`samples/thaw` 改。
+- **成片的灯、大山、天亮**：`createLights`；`createMountains`，`dawn(几度)` 让明暗线从山尖爬到谷底。照 `samples/pass` 改。
 - **一个接一个**（骨牌、一年年翻的产量）：`chain.ts` 里 `createChain` 排好每一下在第几秒，`chainSound` 照它配声音，越大越沉，`createChase` 跟着越来越大的那个拍。样子看 `samples/transitions/relay.ts`。
 - **平面版面**：幕表里写 `look: plain()`（文件 plain），颜色原样显示。底色：`const back = createPage(three, {behind: true})`，`back.block(颜色, 0, 0, 1280, 720)`，也要 `follow`。
 - **调色**照光挑：`studio` 棚拍、`grades.day` 晒着的东西、`open` 开阔天地、`sea` 阴天海雾、`night` 灯火、`room` 屋里。光会变写 `t => mixGrade(grades.night, grades.day, ease(4, 6, t))`。不好看先改光，别急着加 `contrast`。
@@ -117,8 +117,8 @@ export const room: Scene = {
 - **机身倾斜**：机位加 `roll: 5` 往右压 5 度。
 - **跨很多倍的镜头**：从桌面拉到星球，用 `zoom.ts` 的 `createLogRig(timeline, camera)`，动手前看 `samples/zoom/README.md`。
 - **倒影**只有地面和水面有，`wet` 越大越清楚。要桌面有，拿地面当桌面，`discard` 裁边。
-- **水面**：湖、河、要看清倒影的水，用 `createWater` 代替 floor，照 `samples/water` 写。开阔的海用 `createSea`，从浪尖到高空是同一片，船坐在浪上，身后拖航迹，加 `spray: true` 船头翻白浪、甩水花；云接 `createBillow` 的 `layer`，光只写几点钟 `hourLight(17.5, 60)`。见 `sea.ts`，照 `samples/harbor.ts` 改。
-- **云、烟、火**：能钻过去的云层、被风吹弯的烟柱、亮一下再变黑的火球，用 `createBillow`，光跟着 `lightAt` 走。写成这一幕的 `volume: stage => createBillow(…)`，见 `billow.ts`，看 `samples/summit.ts`。落地喷的灰、脚边的淡烟、光里的浮尘用 `createDust`，见 `dust.ts`。
+- **水面**：湖、河、要看清倒影的水，用 `createWater` 代替 floor，照 `samples/water` 写。开阔的海用 `createSea`，从浪尖到高空是同一片，船坐在浪上，身后拖航迹，加 `spray: true` 船头翻白浪、甩水花；云接 `createBillow` 的 `layer`，光只写几点钟 `hourLight(17.5, 60)`。照 `samples/harbor.ts` 改。
+- **云、烟、火**：能钻过去的云层、被风吹弯的烟柱、亮一下再变黑的火球，用 `createBillow`，光跟着 `lightAt` 走。写成这一幕的 `volume: stage => createBillow(…)`，看 `samples/summit.ts`。落地喷的灰、脚边的淡烟、光里的浮尘用 `createDust`。
 - **光点**：`createPoints(stage, {count, color, size, place: (i, random) => ({from, to})})`，`.points` 放进返回值的 `front`，每帧 `.update({travel, alpha, height})`，height 是 update 的第三个参数。
 - **沿着一条路走的东西**：光线、电流、气流、水流。`createFlow(stage, {kind: 'beads', paths: [[起点, 中间点, 终点]], color, width: .02})`，`kind` 有三种：`light` 一整条亮线，`beads` 一粒粒往前跑，`wisp` 一束断断续续的细丝。`.mesh` 放进 `objects`，每帧 `.update({reach, height})`，`reach` 从 0 到 1 就是从头长到尾。亮的背景上加 `solid: 1`。看 `samples/flow`。
 - **字印在东西上**：不进 page，直接摆 `title.mesh`，`title.mesh.scale.setScalar(.01)` 缩小。
@@ -130,7 +130,7 @@ export const room: Scene = {
 - **材质和打光**：纸、陶、木、漆、石、绒、冰、织物、砖、金属的现成材质在 `surfaces.ts`，写法 `createSolids(stage, {geometry, ...clay()})`。旧船壳、集装箱用 `weathered`；不锈钢 `brushed({along: 'round'})`；旧金属加 `old`；鲸、象、鱼、短毛用 `hide.ts`。选法和打光看 `samples/surfaces.md`。
 - 没有 three 的灯，`MeshStandardMaterial` 会全黑；`.glb` 模型用 `createModel` 放进来就正常。颜色是线性值。
 
-声音默认要有，用户要静音才不交：先铺底噪，再给动作配短声。先挑真录音，layers：breeze sea deep gurgle rapids engine pen room grass valley leaves（可写 `pitch`）roll gallop march armour；hits：plunge breach skip swish breath coin clink clock hook glass tile book door stone slump surge tramp snort neigh。另有 layers：wind stream waves rumble hum rain air；hits：splash drop thud chime click whoosh knock slide drum paper fold smooth squeeze crease rip boom creak riser groan pluck tine（见 `types.ts`；creak、riser 后接 slump、boom）。短声能写 `size`（多高，米）：门 2，楼 30；sprinkles（加 `perSecond`）：sparkle bubbles ticks rip。`spaces` 写何时在哪里（`under` 是水下），短声也能写。马队看 `cannae`。
+声音默认要有，用户要静音才不交：先铺底噪，再给动作配短声。先挑真录音，layers：breeze sea deep gurgle rapids engine pen room grass valley leaves（可写 `pitch`）boil sizzle roll gallop march armour；hits：plunge breach skip swish breath coin clink clock hook glass tile book door stone slump surge tramp snort neigh pour chop dish。另有 layers：wind stream waves rumble hum rain air；hits：splash drop thud chime click whoosh knock slide drum paper fold smooth squeeze crease rip boom creak riser groan pluck tine（见 `types.ts`；creak、riser 后接 slump、boom）。短声能写 `size`（多高，米）：门 2，楼 30；sprinkles（加 `perSecond`）：sparkle bubbles ticks rip。`spaces` 写何时在哪里（`under` 是水下），短声也能写。马队看 `cannae`。
 
 ## 跟着旁白的字走
 
@@ -154,7 +154,7 @@ createSolids(stage, {geometry: new three.BoxGeometry(1, 1, 1), color: hex('#ffff
   surface: 'albedo = texture2D(uWall, vLocal.xy + .5).rgb;'});
 ```
 
-图片、字体编译后直接能用，不用上传和绑定；作品另外绑了的，以绑的为准。HDR 起步工程没接读取，要用时在 `spatial.ts` 里读（`assets.texture(名字, 'environment')`），槽名写进 `manifest.json` 的 `spatialEntry.assets`，`localHost.ts` 也照着补。
+图片、字体编译后直接能用，不用上传和绑定；作品另外绑了的，以绑的为准。HDR 没接读取，要用时看 `src/spatial.ts` 开头。
 
 视频写 `clips: ['rain.mp4']`，取 `stage.clips.rain`，从片子开头跟着时间播，播完停在最后一帧。只有视频要上传成素材再绑：跑 `plan.mjs` 时加 `--clip rain=<素材地址>`。封面和构建检查时拿不到素材会是灰色占位，别按图的像素尺寸写死布局。
 
@@ -168,13 +168,13 @@ createSolids(stage, {geometry: new three.BoxGeometry(1, 1, 1), color: hex('#ffff
 
 拿、递、换、修、开、晃、按，这些事是人做的，就让一只手来做，别让盒盖自己掀、杯子自己飞。
 
-`createHand` 是一只黏土捏的手，带一截袖子，从画外伸进来。动作写成一张表，和机位表一个写法。东西握住就跟着走，松开就留下。见 `hand.ts`，照 `samples/handover.ts` 的两张表改最快。
+`createHand` 是一只黏土捏的手，带一截袖子，从画外伸进来。动作写成一张表，和机位表一个写法。东西握住就跟着走，松开就留下。照 `samples/handover.ts` 的两张表改最快。
 
 ## 小人
 
 人物要走动、做事、变表情，直接用现成的黏土小人。`createActing` 写一张动作表：看哪、手伸哪、拿什么、站坐、走到哪、什么心情，`createActor` 照着演；高矮、头身、发型、衣服（毛衣长裤、长裙、交领长袍）都能改。见 `actor.ts`，照 `samples/waiting.ts` 的两张表改最快。凑近拍手用 `createHand`。
 
-不想要黏土味，动作表不动，人换成 `figure.ts` 里的：`person('uncle')` 是写实微缩，`person('uncle', {style: 'toy'})` 是三头身，青年男女、中年男、老人、小孩都有，衣服、发型可改，士兵、文员、医生、工人、农民写 `as`。满街的人用 `createCrowd`。
+不想要黏土味，动作表不动，人换成 `figure.ts` 里的：`person('uncle')` 是写实微缩，`person('uncle', {style: 'toy'})` 是三头身，青年男女、中年男、老人、小孩都有，衣服、发型可改，士兵、文员、医生、工人、农民写 `as`。满街的人用 `actor.ts` 的 `createCrowd`。
 
 ## 竖屏
 
