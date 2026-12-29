@@ -36,7 +36,7 @@ export const world = createFilm({title: '片名', description: '一句话', voic
 
 ```ts
 const HERO: V3 = [0, 0.5, 0];
-const camera: CameraKey[] = [  // 相对主角写，按主角一米大定。贴着细处起，一口气绕开、拉远，停稳再出字。hold 停几秒，land 几秒收稳，fov 竖直视角
+const camera: CameraKey[] = [  // 相对主角写，按主角一米大定。贴着细处起，一口气绕开、拉远，斜着二三十度停稳再出字。hold 停几秒，land 几秒收稳，fov 竖直视角
   {beat: 'in', at: 0, eye: [-1.1, 0.75, 0.25], look: [0, 0.2, 0], fov: 30, hold: 2},
   {beat: 'stay', at: 0, eye: [1.8, 0.4, 3.7], look: [0, 0.1, 0], fov: 34, hold: 5, land: 1.6},
   {beat: 'stay', at: 1.1, eye: [3.4, 0.9, 1.6], look: [0, 0.1, 0], fov: 34},  // 过了 1，收尾不停死
