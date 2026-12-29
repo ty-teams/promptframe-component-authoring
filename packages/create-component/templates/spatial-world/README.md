@@ -128,7 +128,7 @@ export const room: Scene = {
 - **材质和打光**：纸、陶、木、漆、石、绒、冰、织物、砖、金属的现成材质在 `../stage/surfaces`，写法 `createSolids(stage, {geometry, ...clay()})`。旧船壳、油罐、集装箱用 `weathered`；不锈钢用 `brushed({along: 'round'})`；旧金属加 `old`。选哪种、影子软硬、怎么透光，看 `samples/surfaces.md`。
 - 没有 three 的灯，`MeshStandardMaterial` 会全黑；`.glb` 模型用 `createModel` 放进来就正常。颜色是线性值。
 
-声音默认要有，用户要静音才不交：先铺底噪，再给动作配短声。先挑真录音，layers：breeze sea deep gurgle rapids engine pen room grass valley leaves（可写 `pitch`）roll gallop march armour；hits：plunge breach skip swish breath coin clink clock hook glass tile book door stone slump surge tramp snort neigh。另有 layers：wind stream waves rumble hum rain air；hits：splash drop thud chime click whoosh knock slide drum paper fold crease rip boom creak riser pluck tine（见 `types.ts`；creak、riser 后接 slump、boom）。短声能写 `size`（多高，米）：门 2，楼 30；sprinkles（加 `perSecond`）：sparkle bubbles ticks rip。`spaces` 写何时在哪里（`under` 是水下），短声也能写。马队看 `cannae`。
+声音默认要有，用户要静音才不交：先铺底噪，再给动作配短声。先挑真录音，layers：breeze sea deep gurgle rapids engine pen room grass valley leaves（可写 `pitch`）roll gallop march armour；hits：plunge breach skip swish breath coin clink clock hook glass tile book door stone slump surge tramp snort neigh。另有 layers：wind stream waves rumble hum rain air；hits：splash drop thud chime click whoosh knock slide drum paper fold crease rip boom creak riser groan pluck tine（见 `types.ts`；creak、riser 后接 slump、boom）。短声能写 `size`（多高，米）：门 2，楼 30；sprinkles（加 `perSecond`）：sparkle bubbles ticks rip。`spaces` 写何时在哪里（`under` 是水下），短声也能写。马队看 `cannae`。
 
 ## 跟着旁白的字走
 
@@ -164,9 +164,9 @@ createSolids(stage, {geometry: new three.BoxGeometry(1, 1, 1), color: hex('#ffff
 
 ## 手
 
-拿、递、换、修、开、晃、按，这些事是人做的，就让一只手来做，别让盒盖自己掀、杯子自己飞。水自己流、齿轮自己转的不用加手。
+拿、递、换、修、开、晃、按，这些事是人做的，就让一只手来做，别让盒盖自己掀、杯子自己飞。
 
-`createHand` 是一只黏土捏的手，带一截袖子，从画外伸进来。动作写成一张表，和机位表一个写法：什么时候、手里那一点在哪、手指朝哪、掌心朝哪、什么手势。东西握住就跟着走，松开就留下。写法在 `../stage/hand.ts` 开头，照 `samples/handover.ts` 的两张表改最快。
+`createHand` 是一只黏土捏的手，带一截袖子，从画外伸进来。动作写成一张表，和机位表一个写法。东西握住就跟着走，松开就留下。写法在 `../stage/hand.ts` 开头，照 `samples/handover.ts` 的两张表改最快。
 
 ## 小人
 
@@ -194,6 +194,7 @@ createSolids(stage, {geometry: new three.BoxGeometry(1, 1, 1), color: hex('#ffff
 - `hallway` 13 秒，第一视角追皮球。
 - `harbor` 9.7 秒，从浪尖升到云上。
 - `freighter` 10 秒，旧货轮，看锈和浪花。
+- `longship` 10 秒，长船遮过落日，帆透亮。看海和逆光。
 - `summit` 13 秒，山顶炸开。看烟火。
 - `dive` 9.2 秒，水上飞机扎进峡湾，靠 `../stage/flight.ts`。
 - `tower` 12 秒，线冲出图表。

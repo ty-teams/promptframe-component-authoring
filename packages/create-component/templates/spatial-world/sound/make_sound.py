@@ -713,6 +713,7 @@ HITS = {
     'snort': lambda t, g: tape(one_of('snort'), t, 0.4 * g, 1, 0.35),
     'neigh': lambda t, g: tape('neigh-1', t, 0.4 * g, 1, 0.4, send=0.3),
     'creak': creak,
+    'groan': lambda t, g: tape(one_of('groan'), t, 0.8 * g, rng.uniform(0.94, 1.04), rng.uniform(0.35, 0.65), send=0.15, born=HAND),  # 老地板，放慢一半
     'riser': riser,
     'flick': flick,
 }
