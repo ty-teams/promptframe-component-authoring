@@ -158,7 +158,7 @@ function createDish(stage: Stage, spread: {uSpread: {value: number}}) {
 export const world: World<Line> = {
   story: {
     title: '压成一线', description: '鎏金珐琅盘里的海浪压成一道金线，线是海平线，太阳从那里升起来。',
-    beats: [{id: 'dish', seconds: 3.4, label: '鎏金珐琅盘，盘里的浪一片片起伏'}, {id: 'level', seconds: 2.8, label: '镜头降到和盘子一样平，只剩一道金线'}, {id: 'sea', seconds: 4.6, label: '金线收成太阳，底下是真的海'}],
+    beats: [{id: 'dish', seconds: 4.2, label: '鎏金珐琅盘，盘里的浪一片片起伏'}, {id: 'level', seconds: 2.8, label: '镜头降到和盘子一样平，只剩一道金线'}, {id: 'sea', seconds: 4.6, label: '金线收成太阳，底下是真的海'}],
     words: {}, narration: [],
     sound: {
       layers: [{kind: 'air', from: ['dish', 0], to: ['level', 1], gain: 0.4}, {kind: 'waves', from: ['level', 0.7], to: ['sea', 1], gain: 0.7}],
