@@ -70,8 +70,8 @@ const FRAME = gate('desk', 'snow', 5, 2.9, 1.15), PORTAL = gate('snow', 'sand', 
 
 const LIGHTS: Record<Place, Light> = {
   desk: {sun: sunAt(38, -110), sunColor: [0.12, 0.18, 0.32], zenith: [0.006, 0.007, 0.012], horizon: [0.03, 0.022, 0.02], glow: [0, 0, 0], fog: 0},
-  snow: {sun: sunAt(10, -38), sunColor: [2.5, 1.35, 0.95], zenith: [0.03, 0.06, 0.145], horizon: [0.2, 0.225, 0.33], glow: [0.42, 0.2, 0.14], fog: 0.012},
-  sand: {sun: sunAt(5.5, 56), sunColor: [4.6, 2.2, 0.85], zenith: [0.04, 0.06, 0.13], horizon: [0.66, 0.3, 0.155], glow: [1.5, 0.62, 0.2], fog: 0.004},
+  snow: {sun: sunAt(10, -38), sunColor: [2.5, 1.35, 0.95], zenith: [0.03, 0.06, 0.145], horizon: [0.2, 0.225, 0.33], glow: [0.42, 0.2, 0.14], fog: 0.012, bounce: [0.66, 0.72, 0.84]},
+  sand: {sun: sunAt(5.5, 56), sunColor: [4.6, 2.2, 0.85], zenith: [0.04, 0.06, 0.13], horizon: [0.66, 0.3, 0.155], glow: [1.5, 0.62, 0.2], fog: 0.004, bounce: [0.56, 0.31, 0.165]},
 };
 /** 门里的天光照到门外来 */
 const spill = ({at, high}: Door, color: V3, power: number): Lamp => ({at: [at[0] - 0.1 * high, 0.7 * high, at[2]], aim: [at[0] - 1.8 * high, 0, at[2]], color, power: power * high * high, size: 0.7 * high, beam: 160});
