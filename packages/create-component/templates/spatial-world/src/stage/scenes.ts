@@ -1,0 +1,258 @@
+/**
+ * 幕表：一部片由几幕组成，一幕一个文件，这里按顺序装起来，写清两幕之间怎么换。
+ *
+ *   export const world = createFilm({title: '片名', description: '一句话', voice, scenes: [
+ *     {scene: chase},                                    // 每一幕是一个 Scene，写在自己的文件里
+ *     {scene: inside, enter: {through: marble}},         // 穿过去
+ *     {scene: lake, enter: {same: [ribbons, aurora]}},   // 甲就是乙
+ *   ]});
+ *
+ * 一幕是一个点子、一个地方、一种拍法、一个不断开的长镜头，通常十到四十秒，说好几句旁白。它自己带齐：
+ *   export const chase: Scene = {
+ *     beats: [{id: 'run', seconds: 14, label: '追着弹珠跑'}, {id: 'rest', seconds: 6, label: '停在碗里'}],
+ *     narration: [{beat: 'run', offset: .5, seconds: 4, text: '第一句。'}],  words, sound,       // 都可以不写。时刻写自己这几段的名字
+ *     createPath: timeline => ({cameraAt: …, lightAt: () => light}),   // 机位表、一条路、镜头表，或者自己写 t => 机位
+ *     build: stage => ({objects, update(path, t) {…}, dispose}),       // 这一幕里有什么。path 就是上面那个
+ *     grade, air, focus, follow, lens,                                 // 只管这一幕的调色、空气、对焦、主角、透镜
+ *   };
+ * 每一幕用自己的坐标，多大都行。createPath 拿到的 timeline 里 total 是这一幕演完的那一秒，t 一直是全片第几秒。
+ *
+ * enter 是怎么换进这一幕，写在这一幕的行里：
+ *   不写             接着走：从前一幕的机位一路走到这一幕的机位，走得最快的那一下，前面的世界化成后面的。两幕的坐标当成同一个地方
+ *   {same: [甲, 乙]}  接着走，而且前一幕的甲就是这一幕的乙：同一个位置、一样大，只有别的东西换掉。甲乙写 {at, size}，两边量法一样就行
+ *   {through: 门}     穿过去。门是前一幕画面里的一块面，写法和 road.ts 的门一样（不写 of）：窗、纸、瞳孔、一滴水。最后一段镜头自己加速冲到门跟前，不用凑机位。
+ *                    门在动，写成 t => 门。近了才化开；clear 写 0 的是窗洞，一直看得见外面
+ *   'whip' 甩过去、'crash' 撞上去、'into' 钻进照片、'out' 从照片里退出来：写法和各项见 enter.ts
+ *   'cut'            特意硬切
+ *   ({from, to, at}) => 机位   自己写，from、to 是前后两幕的机位，at 是换的那一秒。joins.ts 里的三个都能直接传
+ * takes 是连走带换一共几秒。前三种两边都在动、都是活的；换的时候镜头在走才好看，所以前一幕最后别停死，留一点往前的势头，后一幕第一站也别站着不动。
+ *
+ * 只画正在演的那一幕，换的那几秒才画两幕。加一幕：新建一个文件，表里加一行。
+ */
+import type * as THREE from 'three';
+import {cinema, PLAIN_LIGHT, studio, type Focus, type Follow} from './cinema';
+import {sidesOf, type Enter} from './enter';
+import {frameOf, type Frame} from './frame';
+import type {Camera, Crash, Spot} from './joins';
+import {clamp01, ease, mix, mix3, softEase} from './maths';
+import {areaOf, coverOf, frameOfSide, move, quat, spin, through, twice, undo, type Area, type Door, type Opening, type Q, type Turn} from './road';
+import {createSets} from './sets';
+import type {Timeline} from './timeline';
+import type {AirSettings, Beat, CameraPose, Grade, Lens, Light, Path, Sound, Stage, Story, V3, Volume, World} from './types';
+
+type Built<P> = {objects: THREE.Object3D[]; front?: THREE.Object3D[]; update(path: P, t: number, height: number): void; resize?(width: number, height: number): void; dispose(): void};
+export type Scene<P extends Omit<Path, 'timeline'> = Omit<Path, 'timeline'>> = {
+  beats: Beat[]; narration?: Story['narration']; words?: Story['words']; sound?: Partial<Sound>;
+  /** 要用的图片、视频、模型，和 world 里的写法一样 */ pictures?: string[]; clips?: string[]; models?: string[];
+  createPath(timeline: Timeline): P;
+  build(stage: Stage): Built<P & {timeline: Timeline}>;
+  grade?: Grade | ((t: number, path: P & {timeline: Timeline}) => Grade); air?: AirSettings;
+  focus?: Focus<P & {timeline: Timeline}>; follow?: Follow<P & {timeline: Timeline}>; lens?: Lens<P & {timeline: Timeline}>;
+  /** 云烟。一部片只编一种，写在哪一幕就只有那一幕有 */ volume?(stage: Stage): Volume<P & {timeline: Timeline}>;
+};
+/** 两幕之间的门：和一条路的门一样，只是不用写 of */
+export type Gate = Omit<Door, 'of' | 'grown'>;
+export type Change = 'cut' | Exclude<Enter, {by: 'match'}> | {takes?: number}
+  | {through: Gate | ((t: number) => Gate); takes?: number} | {same: readonly [was: Spot, now: Spot]; takes?: number}
+  | ((sides: {from: Camera; to: Camera; at: number}) => Camera | Crash);
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type Row = {scene: Scene<any>; /** 怎么换进来，第一幕不用写 */ enter?: Change};
+export type FilmPath = Path & {/** 这一刻演的是第几幕（从 0 数）、那一幕自己的 path */ sceneAt(t: number): {scene: number; path: Path}; changes: {by: string; at: number}[]};
+
+type Pose = {eye: V3; q: Q; far: number; fov: number};
+const less = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const plus = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = (a: V3): V3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const slerp = (a: Q, b: Q, u: number): Q => {
+  let c = a.reduce((sum, v, i) => sum + v * b[i]!, 0);
+  const s = c < 0 ? -1 : 1;
+  c *= s;
+  const far = Math.acos(Math.min(1, c)), [k, l] = far < 1e-4 ? [1 - u, u * s] : [Math.sin((1 - u) * far) / Math.sin(far), (Math.sin(u * far) / Math.sin(far)) * s];
+  const q = a.map((v, i) => v * k + b[i]! * l), long = Math.hypot(...q);
+  return q.map(v => v / long) as Q;
+};
+/** 视角在画面上匀着变 */
+const mixFov = (a: number, b: number, u: number) => { const tall = (v: number) => Math.log(Math.tan((v * Math.PI) / 360)); return (Math.atan(Math.exp(mix(tall(a), tall(b), u))) * 360) / Math.PI; };
+const facing = (ahead: V3, up: V3): Q => { const x = unit(cross(ahead, up)); return quat(x, cross(x, ahead), [-ahead[0], -ahead[1], -ahead[2]]); };
+const poseOf = ({eye, look, up, fov}: CameraPose): Pose => { const to = less(look, eye); return {eye, q: facing(unit(to), up), far: Math.hypot(...to), fov}; };
+const aheadOf = ({q}: Pose) => spin(q, [0, 0, -1]);
+const carry = (turn: Turn, {eye, q, far, fov}: Pose): Pose => ({eye: move(turn, eye), q: twice(turn.q, q), far: far * turn.s, fov});
+/** 从一个机位走到另一个：看着的点、离它多远、朝哪，各走各的，差多少倍都匀 */
+const between = (a: Pose, b: Pose, u: number): Pose => {
+  if (u <= 0) return a;
+  if (u >= 1) return b;
+  const q = slerp(a.q, b.q, u), far = Math.exp(mix(Math.log(a.far), Math.log(b.far), u)), look = mix3(plus(a.eye, aheadOf(a), a.far), plus(b.eye, aheadOf(b), b.far), u);
+  return {eye: plus(look, spin(q, [0, 0, -1]), -far), q, far, fov: mixFov(a.fov, b.fov, u)};
+};
+
+const MELT: Gate = {at: [0, 0, 0], face: [0, 0, 1], wide: 1, high: 1, to: {at: [0, 0, 0], face: [0, 0, 1], high: 1}, mist: 'light'};
+const SAME: Turn = {s: 1, q: [0, 0, 0, 1], p: [0, 0, 0]}, ALL: Area = {x: 0, y: 0, w: 1, h: 1}, FPS = 30, FAR = 1000;
+/** 换画面的一处。turn 是从这一秒起算后一幕；to 是前一幕的坐标换成后一幕的，不写就是断开的 */
+type Joint = {
+  by: string; at: number; turn: number; to?: (t: number) => Turn;
+  /** 换之前（写在前一幕的坐标里）、换之后（写在后一幕的坐标里）机位怎么改 */
+  before(own: (t: number) => CameraPose, t: number): Pose | CameraPose; after(own: (t: number) => CameraPose, t: number): Pose | CameraPose;
+  /** 露出后一幕 */ opening?(pose: () => Pose, t: number, within: Area): {door: Gate; show: number; area: Area} | undefined;
+};
+
+/** 接着走：两幕的机位在同一套坐标里，中间走得最快的时候化过去 */
+function pass(at: number, room: [number, number], own: [Camera, Camera], to: Turn, by: string, takes = 2.4): Joint {
+  const half = Math.min(takes / 2, ...room), melt = Math.min(0.8, half * 0.8), turn = Math.round((at + melt / 2) * FPS) / FPS, home = undo(to);
+  const walk = (t: number) => between(carry(to, poseOf(full(own[0](t)))), poseOf(full(own[1](t))), softEase(at - half, at + half, t));
+  return {
+    by, at, turn, to: () => to,
+    before: (pose, t) => t <= at - half ? pose(t) : carry(home, walk(t)),
+    after: (pose, t) => t >= at + half ? pose(t) : walk(t),
+    opening: (_, t, area) => t <= turn - melt ? undefined : {door: MELT, show: clamp01((t - turn + melt) / melt), area},
+  };
+}
+/** 穿过门：换之前冲到门跟前，换之后带着那股劲接着走 */
+function gate(at: number, room: [number, number], own: [Camera, Camera], input: Gate | ((t: number) => Gate), aspect: number, takes = 2.6): Joint {
+  const doorAt = typeof input === 'function' ? input : () => input, [slow, rest] = [Math.min(takes * 0.55, room[0]), Math.min(takes * 0.45, room[1])], turn = Math.round(at * FPS) / FPS, power = 2.6;
+  const fovAt = (t: number, a: number, b: number) => mixFov(a, b, softEase(turn - slow, turn + rest, t));
+  /** 停在离门多远，门正好铺满画面 */
+  const close = ({wide, high, round, clear}: Gate, fov: number) => { const tall = Math.tan((fov * Math.PI) / 360) * 1.05, [u, v] = [(tall * aspect * 2) / wide, (tall * 2) / high]; return (clear || 0.98) / (round ? Math.hypot(u, v) : Math.max(u, v)); };
+  const fovs = (t: number) => fovAt(t, own[0](t).fov, own[1](t).fov);
+  const rush = (t: number, start: Pose): Pose => {
+    const u = clamp01(1 - (turn - t) / slow), door = doorAt(t), {y, z} = frameOfSide(door), from = less(start.eye, door.at), fov = fovs(t), lean = softEase(0, 0.8, u);
+    const away = Math.exp(mix(Math.log(Math.hypot(...from)), Math.log(close(door, fov)), u ** power)), way = unit(mix3(unit(from), z, lean));
+    const look = mix3(plus(start.eye, aheadOf(start), start.far), door.at, softEase(0, 0.7, u)), eye = plus(door.at, way, away);
+    return {eye, q: facing(unit(less(look, eye)), unit(mix3(spin(start.q, [0, 1, 0]), y, lean))), far: Math.hypot(...less(look, eye)), fov};
+  };
+  const to = (t: number) => through(doorAt(t));
+  const land = (t: number): Pose => {
+    // 冲到门跟前时一秒走多远，换成门里的尺寸，进来以后渐渐松掉
+    const door = doorAt(turn), last = rush(turn, poseOf(full(own[0](turn)))), start = Math.hypot(...less(own[0](turn).eye, door.at)), near = Math.hypot(...less(last.eye, door.at));
+    const speed = ((power / slow) * Math.log(start / near)) * near, inner = to(turn), here = carry(inner, last), soft = rest * 0.45, gone = speed * inner.s * soft * (1 - Math.exp(-(t - turn) / soft)), next = poseOf(full(own[1](t)));
+    const eye = plus(here.eye, aheadOf(here), gone), u = softEase(0, 1, (t - turn) / rest);
+    return {...between({...here, eye, far: next.far}, next, u), fov: fovs(t)};
+  };
+  return {
+    by: 'through', at: turn, turn, to,
+    before: (pose, t) => t <= turn - slow ? pose(t) : rush(t, poseOf(pose(t))),
+    after: (pose, t) => t >= turn + rest ? pose(t) : land(Math.max(turn, t)),
+    opening(pose, t, within) {
+      const door = doorAt(t), {melt = door.clear === 0 ? undefined : [0.3, 0.8]} = door;
+      if (melt && t < turn - slow) return undefined;
+      const seen = pose(), show = melt ? ease(melt[0], melt[1], coverOf(door, seen, aspect).fill) : 1, area = show > 0 ? areaOf(door, seen, aspect, within) : undefined;
+      return area && {door, show, area};
+    },
+  };
+}
+/** 断开的换法：两边各算各的 */
+function apart(by: string, at: number, sides?: {before(pose: CameraPose, s: number): CameraPose; after(pose: CameraPose, s: number): CameraPose}): Joint {
+  return {by, at, turn: at, before: (pose, t) => sides ? sides.before(pose(t), t - at) : pose(t), after: (pose, t) => sides ? sides.after(pose(t), t - at) : pose(t)};
+}
+const full = (pose: ReturnType<Camera>): CameraPose => ({...pose, up: pose.up ?? [0, 1, 0]});
+
+export function createFilm({scenes: rows, title, description, frame, voice, words, narration = [], sound, grade = studio, air}: {
+  title: string; description: string; frame?: Frame; scenes: Row[]; voice?: Story['voice'];
+  /** 跨幕的字、旁白和声音写在这里，例如一条从头铺到尾的配乐 */ words?: Story['words']; narration?: Story['narration']; sound?: Partial<Sound>;
+  /** 没写自己调色、空气的那几幕用它 */ grade?: Grade; air?: AirSettings;
+}): World<FilmPath> {
+  const scenes = rows.map(row => row.scene), gather = <T>(pick: (scene: Row['scene']) => T[] | undefined) => scenes.flatMap(scene => pick(scene) ?? []);
+  const sounds = [...scenes.map(scene => scene.sound), sound], every = <K extends keyof Sound>(kind: K) => sounds.flatMap(one => (one?.[kind] ?? []) as unknown[]) as unknown as NonNullable<Sound[K]>;
+  const spaces = every('spaces'), recordings = every('recordings'), quiet: AirSettings = air ?? {haze: 0, veil: 0, disc: 0, stars: 0};
+  const order = gather(scene => scene.beats).map(beat => beat.id);
+  const story: Story = {
+    title, description, ...(frame ? {frame} : {}), ...(voice ? {voice} : {}), beats: gather(scene => scene.beats), words: Object.assign({}, ...scenes.map(scene => scene.words), words),
+    narration: [...gather(scene => scene.narration), ...narration].sort((a, b) => order.indexOf(a.beat) - order.indexOf(b.beat) || a.offset - b.offset),
+    sound: {layers: every('layers'), hits: every('hits'), sprinkles: every('sprinkles'), pads: every('pads'), ...(spaces?.length ? {spaces} : {}), ...(recordings?.length ? {recordings} : {})},
+  };
+
+  const createPath = (timeline: Timeline): FilmPath => {
+    const {width, height} = frameOf(timeline.story), aspect = width / height, begin = scenes.map(scene => timeline.when(scene.beats[0]!.id)), end = scenes.map((_, i) => begin[i + 1] ?? timeline.total);
+    const paths = scenes.map((scene, i): Path => ({...scene.createPath({...timeline, total: end[i]!}), timeline}));
+    const joints = rows.slice(1).map(({enter = {}}, k): Joint => {
+      const at = begin[k + 1]!, room: [number, number] = [(end[k]! - begin[k]!) * 0.48, (end[k + 1]! - at) * 0.48], own: [Camera, Camera] = [paths[k]!.cameraAt, paths[k + 1]!.cameraAt], cut = Math.round(at * FPS) / FPS;
+      if (enter === 'cut') return apart('', cut);
+      if (typeof enter === 'function') {
+        const made = enter({from: own[0], to: own[1], at: cut}), camera = typeof made === 'function' ? made : made.cameraAt, over = typeof made === 'function' ? undefined : made.over;
+        const pose = (t: number, seen: number) => ({...full(camera(t, seen)), ...(over ? {over: over(t)} : {})});
+        return {by: 'own', at: cut, turn: cut, before: (_, t) => pose(t, Math.min(t, cut - 0.5 / FPS)), after: (_, t) => pose(t, Math.max(t, cut))};
+      }
+      if (typeof enter === 'object' && 'through' in enter) return gate(at, room, own, enter.through, aspect, enter.takes);
+      if (typeof enter === 'object' && 'same' in enter) { const [was, now] = enter.same, s = now.size / was.size; return pass(at, room, own, {s, q: SAME.q, p: plus(now.at, was.at, -s)}, 'same', enter.takes); }
+      if (typeof enter === 'object' && !('by' in enter)) return pass(at, room, own, SAME, 'melt', enter.takes);
+      return apart(typeof enter === 'string' ? enter : enter.by, cut, sidesOf(enter, cut, full(own[0](cut)), full(own[1](cut)), room));
+    });
+    const byTime = (t: number) => { let i = 0; while (i < joints.length && t + 1e-6 >= joints[i]!.turn) i += 1; return i; };
+
+    /** 第 i 幕自己的机位，加上进来、出去两头的改动 */
+    const own = (i: number, t: number, seen: number): CameraPose => {
+      const raw = (at: number) => full(paths[i]!.cameraAt(at, at === t ? seen : at)), base = raw(t), into = joints[i - 1]?.after(raw, t) ?? base, pose = 'q' in into ? solid(into, base) : into;
+      const out = joints[i]?.before(at => at === t ? pose : raw(at), t) ?? pose;
+      return 'q' in out ? solid(out, base) : out;
+    };
+    const solid = ({eye, q, far, fov}: Pose, base: CameraPose): CameraPose => ({...base, eye, look: plus(eye, spin(q, [0, 0, -1]), far), up: spin(q, [0, 1, 0]), fov});
+    /** 站在第 i 幕里看 t 这一刻：不是它的时间，就从连着的那一幕换算过来 */
+    const view = (i: number, t: number, seen = t): CameraPose => {
+      const now = byTime(t), side = now < i ? i - 1 : i, joint = joints[side];
+      if (now === i || !joint?.to) return own(i, t, seen);
+      const other = view(now < i ? i - 1 : i + 1, t), turn = joint.to(t);
+      return solid(carry(now < i ? turn : undo(turn), poseOf(other)), full(paths[i]!.cameraAt(t)));
+    };
+    // 断开的地方镜头换一个号，连着的地方前后同一个号
+    const first = [0];
+    joints.forEach(({turn, to}, i) => { const was = own(i, turn - 0.5 / FPS, turn - 0.5 / FPS).shot ?? 0, now = own(i + 1, turn, turn).shot ?? 0; first.push(first[i]! + was - now + (to ? 0 : 1)); });
+
+    /** 交给每一幕的 path：机位是真正在拍的那个，换幕那几秒也对，字和对焦才跟得上 */
+    const shown = paths.map((path, i): Path => ({...path, cameraAt: (t, seen) => view(i, t, seen)}));
+    let standing: number | undefined;
+    const here = (t: number) => standing ?? byTime(t), at = (t: number) => ({scene: here(t), path: shown[here(t)]!});
+    const inner = (i: number) => paths[i]!.road;
+    return {
+      timeline, sceneAt: at, changes: joints.filter(({to}) => to).map(({by, turn}) => ({by, at: turn})),
+      cameraAt(t, seenFrom = t) {
+        const i = here(seenFrom), pose = view(i, t, seenFrom), shot = (pose.shot ?? 0) + first[i]!, joint = joints[i - 1];
+        return {...pose, shot, ...(joint && !joint.to && joint.by && shot === first[i]! + (paths[i]!.cameraAt(joint.turn).shot ?? 0) ? {enter: joint.by} : {})};
+      },
+      lightAt(t) { const {scene, path} = at(t), light: Light = path.lightAt?.(t) ?? PLAIN_LIGHT; return {...light, air: {...quiet, thick: 0, ...scenes[scene]!.air, ...light.air}}; },
+      ...(paths.some(path => path.lampsAt) ? {lampsAt: (t: number) => at(t).path.lampsAt?.(t) ?? []} : {}),
+      subjectAt(t) { const {path} = at(t); return path.subjectAt?.(t) ?? path.cameraAt(t).look; },
+      // 后一幕、一幕里自己的门，都照一条路的办法露出来。编号：千位是第几幕，个位是那一幕自己的第几段
+      road: {
+        openings(t, within = ALL): Opening[] {
+          const i = here(t), out = joints[i]?.opening?.(() => poseOf(view(i, t)), t, within);
+          return [...out ? [{...out, door: {...out.door, of: ''}, leg: (i + 1) * FAR}] : [], ...(inner(i)?.openings(t, within) ?? []).map(one => ({...one, leg: i * FAR + one.leg + 1}))];
+        },
+        stand<T>(leg: number, look: () => T): T {
+          const before = standing, i = Math.floor(leg / FAR), own = leg % FAR;
+          standing = i;
+          try { return own ? inner(i)!.stand(own - 1, look) : look(); } finally { standing = before; }
+        },
+        cornersOf(door) { const {x, y} = frameOfSide(door); return {at: door.at, x: plus([0, 0, 0], x, door.wide / 2), y: plus([0, 0, 0], y, door.high / 2)}; },
+        crossings: paths.flatMap(path => path.road?.crossings ?? []),
+      },
+    };
+  };
+
+  const now = (path: FilmPath, t: number) => { const {scene, path: own} = path.sceneAt(t); return {scene: scenes[scene]!, own}; };
+  const has = (name: 'focus' | 'follow' | 'lens') => scenes.some(scene => scene[name]), cloudy = scenes.find(scene => scene.volume);
+  const lists = Object.fromEntries((['pictures', 'clips', 'models'] as const).map(kind => [kind, [...new Set(gather(scene => scene[kind]))]] as const).filter(([, files]) => files.length));
+  return {
+    story, air: quiet, ...lists, createPath,
+    look: cinema<FilmPath>({
+      grade: (t, path) => { const {scene, own} = now(path, t); return typeof scene.grade === 'function' ? scene.grade(t, own) : scene.grade ?? grade; },
+      air: quiet,
+      extras: stage => {
+        const cloud = cloudy?.volume?.(stage);
+        return {
+          ...(has('focus') ? {focus: (path: FilmPath, t: number) => { const {scene, own} = now(path, t); return scene.focus?.(own, t) ?? {distance: 1, blur: 0}; }} : {}),
+          ...(has('follow') ? {follow: (path: FilmPath, t: number) => { const {scene, own} = now(path, t); return scene.follow?.(own, t) ?? {at: [0, -1e7, 0] as V3, radius: 1}; }} : {}),
+          ...(has('lens') ? {lens: (path: FilmPath, t: number) => { const {scene, own} = now(path, t); return scene.lens?.(own, t); }} : {}),
+          ...(cloud ? {volume: {...cloud, update: (path: FilmPath, t: number) => { const {scene, own} = now(path, t); return scene === cloudy && cloud.update(own, t); }}} : {}),
+        };
+      },
+    }),
+    build(stage) {
+      const names = scenes.map(scene => scene.beats[0]!.id), sets = createSets(stage, Object.fromEntries(scenes.map((scene, i) => [names[i]!, (inside: Stage) => scene.build(inside)])));
+      return {
+        objects: [sets.group], front: [sets.front],
+        update(path, t, height) { const {scene, path: own} = path.sceneAt(t); (sets.show(names[scene]!) as Built<Path>).update(own, t, height); },
+        resize: sets.resize, dispose: sets.dispose,
+      };
+    },
+  };
+}

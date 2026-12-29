@@ -34,7 +34,7 @@ export function createPage(three: typeof THREE, {behind = false} = {}) {
     group.add(mesh);
   };
   return {
-    group,
+    group, width: WIDTH, height: HEIGHT,
     /** 放一段字 */
     add<T extends {mesh: THREE.Mesh; dispose(): void}>(part: T, x: number, y: number): T {
       lift(part.mesh);

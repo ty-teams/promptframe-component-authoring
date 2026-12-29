@@ -155,6 +155,8 @@ export type Path = {
   subjectAt?(t: number): V3;
   /** 镜头走的是一条路时把它一起交出来，门里那一边才画得出来，见 road.ts */
   road?: Pick<Road, 'openings' | 'stand' | 'cornersOf' | 'crossings'>;
+  /** 幕与幕接着换过去的那几处，scenes.ts 自己会写，plan.mjs 照它列时刻 */
+  changes?: {by: string; at: number}[];
 };
 
 export type Stage = {

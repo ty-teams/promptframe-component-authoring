@@ -39,7 +39,7 @@ export function mixGrade(a: Grade, b: Grade, u: number): Grade {
 const NEUTRAL: Partial<Grade> = {tone: 1, contrast: 1, curve: 'soft', shadows: [1, 1, 1], highlights: [1, 1, 1]};
 
 /** 片子没写 lightAt 时用的光：侧上方一盏白灯，四周是中性灰 */
-const PLAIN_LIGHT: Light = {sun: [0.4, 0.8, 0.45], sunColor: [1, 1, 1], zenith: [0.3, 0.32, 0.35], horizon: [0.5, 0.5, 0.5], glow: [0, 0, 0], fog: 0};
+export const PLAIN_LIGHT: Light = {sun: [0.4, 0.8, 0.45], sunColor: [1, 1, 1], zenith: [0.3, 0.32, 0.35], horizon: [0.5, 0.5, 0.5], glow: [0, 0, 0], fog: 0};
 
 /** 体积在成片宽度的几分之一里算 */
 const VOLUME_SCALE = 1 / 3;

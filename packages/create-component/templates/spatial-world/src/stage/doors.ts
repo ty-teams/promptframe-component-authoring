@@ -15,7 +15,7 @@ type Input = Parameters<Awaited<ReturnType<ReturnType<Look<Path>>>>['render']>[0
 type Render = (input: Input & {area?: Area}) => void;
 
 const GLSL = /* glsl */ `varying vec2 vUv; uniform sampler2D uNow; uniform sampler2D uRaw; uniform sampler2D uDepth; uniform sampler2D uPage; uniform vec2 uClip; uniform vec2 uPixel; uniform float uDeep; uniform float uPaged;
-uniform sampler2D uFar0; uniform sampler2D uFar1; uniform int uCount; uniform vec3 uAt[2]; uniform vec3 uX[2]; uniform vec3 uY[2]; uniform float uShow[2]; uniform vec4 uKind[2];   // 圆的、自己画的、没有形状的、门多高
+uniform sampler2D uFar0; uniform sampler2D uFar1; uniform int uCount; uniform vec3 uAt[2]; uniform vec3 uX[2]; uniform vec3 uY[2]; uniform float uShow[2]; uniform vec4 uKind[2];   // 圆的（小数是边有多软）、自己画的、没有形状的（2 是亮处先换）、门多高
 uniform vec3 uAhead; uniform vec3 uAcross; uniform vec3 uAbove; uniform mat4 uBefore;
 vec3 rayOf(vec2 uv){ return uAhead + uAcross*(uv.x*2. - 1.) + uAbove*(uv.y*2. - 1.); }
 float farAt(vec2 uv){ float z = texture2D(uDepth, uv).x; return uClip.x*uClip.y/mix(uClip.y, uClip.x, z); }
@@ -28,6 +28,7 @@ vec3 onDoor(int i, vec3 ray){
 /** 门露出来几成：沿着镜头这一下走过的路取十二点，边上跟着糊，不动时也没有锯齿 */
 float seen(int i){
   if (uKind[i].z > .5) return 1.;
+  float soft = max(fract(uKind[i].x), .0001);
   vec3 ray = rayOf(vUv), at = onDoor(i, ray); float deep = uKind[i].y > .5 || at.z <= 0. ? farAt(vUv) : at.z;
   vec4 was = uBefore*vec4(ray*deep, 1.); vec2 go = was.w > 0. ? vUv - (was.xy/was.w*.5 + .5) : vec2(0.);
   go *= min(1., .045/max(length(go), 1e-5));
@@ -37,14 +38,20 @@ float seen(int i){
     if (uKind[i].y > .5) { sum += 1. - clamp(texture2D(uRaw, uv).a, 0., 1.); continue; }
     vec3 p = onDoor(i, rayOf(uv)); if (p.z <= 0.) continue;
     float edge = uKind[i].x > .5 ? length(p.xy) : max(abs(p.x), abs(p.y));
-    sum += step(edge, 1.)*(uDeep > .5 ? step(p.z*.997 - uKind[i].w*.004, farAt(uv)) : 1.);   // 前面有东西就挡住
+    sum += (edge < 1. ? smoothstep(1., 1. - soft, edge) : 0.)*(uDeep > .5 ? step(p.z*.997 - uKind[i].w*.004, farAt(uv)) : 1.);   // 前面有东西就挡住
   }
   return sum/12.;
 }
+/** 整幅化过去时，亮的地方先换过来，暗的跟上：两边的光接着光，不是两张画叠在一起 */
+float show(int i, vec3 a, vec3 b){
+  if (uKind[i].z < 1.5) return seen(i)*uShow[i];
+  float light = clamp(dot(max(a, b), vec3(.3, .55, .15))*1.25, 0., 1.);
+  return smoothstep(0., 1., (uShow[i]*1.7 - (1. - light))/.7);
+}
 void main(){
-  vec3 now = texture2D(uNow, vUv).rgb, c = now;
-  if (uCount > 1) c = mix(c, texture2D(uFar1, vUv).rgb, seen(1)*uShow[1]);
-  c = mix(c, texture2D(uFar0, vUv).rgb, seen(0)*uShow[0]);
+  vec3 now = texture2D(uNow, vUv).rgb, c = now, far;
+  if (uCount > 1) { far = texture2D(uFar1, vUv).rgb; c = mix(c, far, show(1, c, far)); }
+  far = texture2D(uFar0, vUv).rgb; c = mix(c, far, show(0, c, far));
   if (uPaged > .5) c = mix(c, now, texture2D(uPage, vUv).a);   // 贴在画面上的字一直在最前面
   gl_FragColor = vec4(c, 1.);
 }`;
@@ -82,7 +89,7 @@ export function createDoors(three: typeof THREE, root: THREE.Object3D, render: R
           u.uX.value[i]!.set(...x);
           u.uY.value[i]!.set(...y);
           u.uShow.value[i] = show;
-          u.uKind.value[i]!.set(Number(Boolean(door.round)), Number(Boolean(door.drawn)), Number(Boolean(door.mist)), door.high);
+          u.uKind.value[i]!.set(door.round ? 1 + Math.min(0.99, door.soft ?? 0) : 0, Number(Boolean(door.drawn)), door.mist ? (door.mist === 'light' ? 2 : 1) : 0, door.high);
         });
         u.uCount.value = list.length;
         u.uFar0.value = beyond[0]!;
@@ -138,7 +145,7 @@ export function createDoors(three: typeof THREE, root: THREE.Object3D, render: R
       const here = canvas('here', width, height, flatOne);
       render({...input, target: here});
       const pages: THREE.Object3D[] = [];
-      root.traverse(object => { if (object.userData.page && object.visible) pages.push(object); });
+      root.traverseVisible(object => { if (object.userData.page) pages.push(object); });
       const page = pages.length ? canvas('page', width, height, flatOne) : undefined;
       if (page) {
         const clear = renderer.autoClear;

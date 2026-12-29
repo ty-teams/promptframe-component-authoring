@@ -39,7 +39,7 @@ export function createPainter(three: typeof THREE, {root, air, built}: {root: TH
       air.follow(camera.position);
       built.resize?.(width, height);
       const pages: THREE.Object3D[] = [];
-      if (bare) root.traverse(object => { if (object.userData.page && object.visible) pages.push(object); });
+      if (bare) root.traverseVisible(object => { if (object.userData.page) pages.push(object); });
       for (const page of pages) page.visible = false;
       const clear = renderer.autoClear;
       renderer.autoClear = true;

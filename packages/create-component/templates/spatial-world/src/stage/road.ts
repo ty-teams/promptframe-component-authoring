@@ -37,7 +37,7 @@ export type Door = {
   /** 它在另一个地方里是哪一块 */ to: Side;
   round?: boolean;
   /** 露出什么形状由材质画：createSolids 写 door: true，surface 里给 door 赋值，1 是看得见另一边，0 是它自己，中间两样都有。update 里 uniforms.uDoor.value = road.open(门, t) */ drawn?: boolean;
-  /** 没有形状的门：云、雾、烟、一片黑。两边同一处，在看不清的那一刻按 grown 整幅化过去 */ mist?: boolean;
+  /** 没有形状的门：云、雾、烟、一片黑。两边同一处，在看不清的那一刻按 grown 整幅化过去 */ mist?: boolean | 'light'; /** 圆门的边有多软，0 到 0.9，占半径几成 */ soft?: number;
   /** 不写是贴到门跟前、中间八成铺满画面就进去了，图和纸用它。写 0 是真的穿过去，窗格子、门洞、水面用它 */ clear?: number;
   /** 门是慢慢张开的：张开几成，1 是整个地方都换过来了 */ grown?: (t: number) => number;
   /** 走近几成时，这块面自己的画面化进另一边，[开始, 完全]。不写是一直通透 */ melt?: [number, number];
@@ -53,8 +53,9 @@ export type Area = {x: number; y: number; w: number; h: number};
 /** 这一刻画面里露着的门：另一边是第几段，露出几成，占画面哪一块 */
 export type Opening = {door: Door; leg: number; show: number; area: Area};
 
-type Q = [number, number, number, number];
-type Turn = {s: number; q: Q; p: V3};
+export type Q = [number, number, number, number];
+/** 挪、转、放大：一个地方的坐标换成另一个地方的 */
+export type Turn = {s: number; q: Q; p: V3};
 const less = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const plus = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const times = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
@@ -62,7 +63,7 @@ const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (a: V3): V3 => times(a, 1 / (Math.hypot(...a) || 1));
 /** 右、上、后三根轴 → 四元数 */
-function quat(x: V3, y: V3, z: V3): Q {
+export function quat(x: V3, y: V3, z: V3): Q {
   const t = x[0] + y[1] + z[2];
   if (t > 0) { const s = 0.5 / Math.sqrt(t + 1); return [(y[2] - z[1]) * s, (z[0] - x[2]) * s, (x[1] - y[0]) * s, 0.25 / s]; }
   if (x[0] > y[1] && x[0] > z[2]) { const s = 2 * Math.sqrt(1 + x[0] - y[1] - z[2]); return [0.25 * s, (y[0] + x[1]) / s, (z[0] + x[2]) / s, (y[2] - z[1]) / s]; }
@@ -70,23 +71,51 @@ function quat(x: V3, y: V3, z: V3): Q {
   const s = 2 * Math.sqrt(1 + z[2] - x[0] - y[1]);
   return [(z[0] + x[2]) / s, (z[1] + y[2]) / s, 0.25 * s, (x[1] - y[0]) / s];
 }
-const spin = ([x, y, z, w]: Q, v: V3): V3 => { const t = times(cross([x, y, z], v), 2); return plus(v, plus(times(t, w), cross([x, y, z], t))); };
-const twice = ([a, b, c, d]: Q, [x, y, z, w]: Q): Q => [d * x + a * w + b * z - c * y, d * y - a * z + b * w + c * x, d * z + a * y - b * x + c * w, d * w - a * x - b * y - c * z];
+export const spin = ([x, y, z, w]: Q, v: V3): V3 => { const t = times(cross([x, y, z], v), 2); return plus(v, plus(times(t, w), cross([x, y, z], t))); };
+export const twice = ([a, b, c, d]: Q, [x, y, z, w]: Q): Q => [d * x + a * w + b * z - c * y, d * y - a * z + b * w + c * x, d * z + a * y - b * x + c * w, d * w - a * x - b * y - c * z];
 const back = ([x, y, z, w]: Q): Q => [-x, -y, -z, w];
 const whole = (q: number[]): Q => { const l = Math.hypot(...q) || 1; return q.map(v => v / l) as Q; };
-const move = ({s, q, p}: Turn, v: V3): V3 => plus(times(spin(q, v), s), p);
-const undo = ({s, q, p}: Turn): Turn => { const r = back(q); return {s: 1 / s, q: r, p: times(spin(r, p), -1 / s)}; };
+export const move = ({s, q, p}: Turn, v: V3): V3 => plus(times(spin(q, v), s), p);
+export const undo = ({s, q, p}: Turn): Turn => { const r = back(q); return {s: 1 / s, q: r, p: times(spin(r, p), -1 / s)}; };
 const both = (a: Turn, b: Turn): Turn => ({s: a.s * b.s, q: twice(a.q, b.q), p: move(a, b.p)});
 
-const frameOfSide = ({face, up}: Side) => {
+export const frameOfSide = ({face, up}: Side) => {
   const z = unit(face), top = up ?? (Math.abs(z[1]) > 0.7 ? [0, 0, -1] as V3 : [0, 1, 0] as V3), y = unit(less(top, times(z, dot(top, z))));
   return {x: cross(y, z), y, z};
 };
 /** of 那边的一点落在 to 那边的哪里 */
-function through(door: Door): Turn {
+export function through(door: Omit<Door, 'of'>): Turn {
   const a = frameOfSide(door), b = frameOfSide(door.to), s = door.to.high / door.high;
   const q = twice(quat(b.x, b.y, b.z), back(quat(a.x, a.y, a.z)));
   return {s, q, p: less(door.to.at, times(spin(q, door.at), s))};
+}
+
+/** 站在门外看，门占了画面几成：1 是铺满了，再没有别的东西；0 是看不见。past 是已经进去了 */
+export function coverOf(door: Omit<Door, 'of'>, {eye, q, fov}: {eye: V3; q: Q; fov: number}, aspect: number): {fill: number; past: boolean} {
+  const {x, y, z} = frameOfSide(door), from = less(eye, door.at), deep = dot(from, z);
+  if (deep <= 1e-4 * door.high) return {fill: 1, past: true};
+  const tall = Math.tan((fov * Math.PI) / 360) * 1.05, clear = door.clear ?? 0.8;
+  let worst = 1e9;
+  for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+    const ray = spin(q, [a * tall * aspect, b * tall, -1]), down = -dot(ray, z);
+    if (down <= 1e-6) return {fill: 0, past: false};
+    const hit = plus(from, times(ray, deep / down)), [u, v] = [Math.abs(dot(hit, x)) / (door.wide / 2), Math.abs(dot(hit, y)) / (door.high / 2)];
+    worst = Math.min(worst, 1 / Math.max(1e-6, door.round ? Math.hypot(u, v) : Math.max(u, v)));
+  }
+  return {fill: Math.min(1, clear ? worst / (1 / clear) : worst), past: clear > 0 && worst >= 1 / clear};
+}
+/** 门在画面上占的那一块，四周多留一点给虚焦和运动模糊取用。不在画面里就没有 */
+export function areaOf(door: Omit<Door, 'of'>, {eye, q, fov}: {eye: V3; q: Q; fov: number}, aspect: number, within: Area): Area | undefined {
+  const {x, y} = frameOfSide(door), turn = back(q), tall = Math.tan((fov * Math.PI) / 360);
+  const spots = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => spin(turn, less(plus(door.at, plus(times(x, (a! * door.wide) / 2), times(y, (b! * door.high) / 2))), eye)));
+  const out = (test: (v: V3) => boolean) => spots.every(test);   // 四个角都在画面同一侧外面，就不用画
+  if (out(v => v[2] >= 0) || out(v => v[0] > -v[2] * tall * aspect) || out(v => v[0] < v[2] * tall * aspect) || out(v => v[1] > -v[2] * tall) || out(v => v[1] < v[2] * tall)) return undefined;
+  if (!spots.every(v => v[2] < 0)) return within;
+  const across = spots.map(v => 0.5 - v[0] / v[2] / tall / aspect / 2), above = spots.map(v => 0.5 - v[1] / v[2] / tall / 2);
+  const edge = (list: number[], from: number, long: number) => { const a = Math.max(from, Math.min(...list) - 0.06), b = Math.min(from + long, Math.max(...list) + 0.06); return [a, b - a] as const; };
+  const [left, wide] = edge(across, within.x, within.w), [low, high] = edge(above, within.y, within.h);
+  if (wide <= 0 || high <= 0 || Math.max(...above) - Math.min(...above) < 0.004) return undefined;
+  return {x: left, y: low, w: wide, h: high};
 }
 
 /** 走过一站的速度：前后两截按「看着的东西多远」匀着走，各算一个，再按长短折中 */
@@ -194,21 +223,12 @@ export function createRoad<S = object>(timeline: Timeline, rows: (Leg<S> | {by: 
     return {eye: from, look: plus(from, times(spin(turn, [0, 0, -1]), away * here.s)), up: spin(turn, [0, 1, 0]), fov, ...sight[leg]!, shot: 0};
   };
 
-  /** 站在 of 那边看，门占了画面几成：1 是铺满了，再没有别的东西；0 以下是看不见。past 是已经穿过去了 */
+  /** 站到第 i 扇门的外边看 */
+  const outside = (i: number, t: number) => { const {eye, q, fov} = poseAt(t), here = local[enters[i] ? i : i + 1]!; return {eye: move(here, eye), q: twice(here.q, q), fov}; };
   const cover = (i: number, t: number): {fill: number; past: boolean} => {
-    const door = doors[i]!, outer = enters[i] ? i : i + 1;
+    const door = doors[i]!;
     if (door.grown) { const g = door.grown(t); return {fill: g, past: g >= 1}; }
-    const {eye, q, fov} = poseAt(t), here = local[outer]!, {x, y, z} = frameOfSide(door), from = less(move(here, eye), door.at), turn = twice(here.q, q), deep = dot(from, z);
-    if (deep <= 1e-4 * door.high) return {fill: 1, past: true};
-    const tall = Math.tan((fov * Math.PI) / 360) * 1.05, clear = door.clear ?? 0.8;
-    let worst = 1e9;
-    for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
-      const ray = spin(turn, [a * tall * aspect, b * tall, -1]), down = -dot(ray, z);
-      if (down <= 1e-6) return {fill: 0, past: false};
-      const hit = plus(from, times(ray, deep / down)), [u, v] = [Math.abs(dot(hit, x)) / (door.wide / 2), Math.abs(dot(hit, y)) / (door.high / 2)];
-      worst = Math.min(worst, 1 / Math.max(1e-6, door.round ? Math.hypot(u, v) : Math.max(u, v)));
-    }
-    return {fill: Math.min(1, clear ? worst / (1 / clear) : worst), past: clear > 0 && worst >= 1 / clear};
+    return coverOf(door, outside(i, t), aspect);
   };
   // 每扇门哪一刻走过去
   const cross_ = doors.map((door, i) => {
@@ -246,22 +266,10 @@ export function createRoad<S = object>(timeline: Timeline, rows: (Leg<S> | {by: 
     const leg = standing ?? legAt(t);
     return doors.flatMap((door, i) => {
       if (leg !== (enters[i] ? i : i + 1)) return [];
-      const {fill} = cover(i, t), {eye, q, fov} = poseAt(t), here = local[leg]!, {x, y, z} = frameOfSide(door), from = move(here, eye), turn = back(twice(here.q, q));
-      const show = door.mist ? fill : door.melt ? ease(door.melt[0], door.melt[1], fill) : 1;
-      if (show <= 0 || (door.grown ? fill <= 0 : dot(less(from, door.at), z) <= 0)) return [];
-      // 四个角都在画面同一侧外面，就不用画
-      const tall = Math.tan((fov * Math.PI) / 360), spots = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => spin(turn, less(plus(door.at, plus(times(x, (a! * door.wide) / 2), times(y, (b! * door.high) / 2))), from)));
-      const out = (test: (v: V3) => boolean) => spots.every(test);
-      if (!door.grown && (out(v => v[2] >= 0) || out(v => v[0] > -v[2] * tall * aspect) || out(v => v[0] < v[2] * tall * aspect) || out(v => v[1] > -v[2] * tall) || out(v => v[1] < v[2] * tall))) return [];
-      // 门在画面上占的那一块，四周多留一点给虚焦和运动模糊取用
-      let area = within;
-      if (!door.grown && spots.every(v => v[2] < 0)) {
-        const across = spots.map(v => 0.5 - v[0] / v[2] / tall / aspect / 2), above = spots.map(v => 0.5 - v[1] / v[2] / tall / 2);
-        const edge = (list: number[], from: number, long: number) => { const a = Math.max(from, Math.min(...list) - 0.06), b = Math.min(from + long, Math.max(...list) + 0.06); return [a, b - a] as const; };
-        const [left, wide] = edge(across, within.x, within.w), [low, high] = edge(above, within.y, within.h);
-        if (wide <= 0 || high <= 0 || Math.max(...above) - Math.min(...above) < 0.004) return [];
-        area = {x: left, y: low, w: wide, h: high};
-      }
+      const {fill} = cover(i, t), show = door.mist ? fill : door.melt ? ease(door.melt[0], door.melt[1], fill) : 1, seen = outside(i, t);
+      if (show <= 0 || (door.grown ? fill <= 0 : dot(less(seen.eye, door.at), frameOfSide(door).z) <= 0)) return [];
+      const area = door.grown ? within : areaOf(door, seen, aspect, within);
+      if (!area) return [];
       return [{door, leg: enters[i] ? i + 1 : i, show, area}];
     });
   };
