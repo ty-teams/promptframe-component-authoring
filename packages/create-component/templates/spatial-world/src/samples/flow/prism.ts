@@ -13,9 +13,9 @@ import {AIR_GLSL} from '../../stage/air';
 import type {Stage, V3} from '../../stage/types';
 
 /** 玻璃柱：外接圆多大、多高、棱磨掉多少；光离桌面多高、有多宽 */
-export const GLASS = {radius: 0.46, tall: 0.86, bevel: 0.016, foot: 0.03}, LEVEL = 0.44, SLIT = 0.026;
+export const GLASS = {radius: 0.46, tall: 0.86, bevel: 0.016, foot: 0.03}, LEVEL = 0.5, SLIT = 0.02;
 /** 光带多高：一开始 HIGH，每走远一个单位高出 OPEN */
-const HIGH = 0.13, OPEN = 0.085;
+const HIGH = 0.034, OPEN = 0.1;
 /** 红和紫的折射率。真玻璃只差 0.02，彩虹会很窄，这里放大到看得清 */
 const [RED, VIOLET] = [1.42, 1.6], MIDDLE = 1.5;
 
@@ -44,15 +44,17 @@ uniform vec4 uFanFrom;    // 从哪散开（x、z），离这一点多远才出�
 uniform vec4 uFanWay;     // 红、紫往哪走，张开几成，多亮
 /** 0 是红，1 是紫，中间连着变 */
 vec3 spectrum(float s){
-  vec3 c = vec3(exp(-pow((s - .1)/.2, 2.)) + .34*exp(-pow((s - .98)/.14, 2.)), .92*exp(-pow((s - .42)/.19, 2.)), 1.15*exp(-pow((s - .77)/.2, 2.)));
-  return c*smoothstep(-.12, .08, s)*(1. - smoothstep(.92, 1.14, s));
+  vec3 c = vec3(1., .015, .01); float x = clamp(s, 0., 1.);
+  c = mix(c, vec3(1., .3, .012), smoothstep(.02, .2, x)); c = mix(c, vec3(1., .78, .05), smoothstep(.16, .33, x)); c = mix(c, vec3(.16, .8, .1), smoothstep(.32, .5, x));
+  c = mix(c, vec3(.02, .55, .72), smoothstep(.48, .63, x)); c = mix(c, vec3(.05, .16, 1.), smoothstep(.6, .78, x)); c = mix(c, vec3(.36, .05, .8), smoothstep(.78, 1., x));
+  return c*smoothstep(-.22, .1, s)*(1. - smoothstep(.88, 1.24, s));
 }
-float fanTall(float y, float r){ return 1. - smoothstep(.55, 1.15, abs(y - ${LEVEL.toFixed(3)})/(${HIGH.toFixed(3)} + ${OPEN.toFixed(3)}*r)); }
+float fanTall(float y, float r){ float h = (y - ${LEVEL.toFixed(3)})/(${HIGH.toFixed(3)} + ${OPEN.toFixed(3)}*r); return exp(-h*h*h*h*.8 - h*h*.5); }
 /** 这一点照到什么颜色的光 */
 vec3 rainbowOn(vec3 p, vec3 n){
   vec2 q = p.xz - uFanFrom.xy; float r = length(q); if (r > uFanFrom.w || r < uFanFrom.z) return vec3(0.);
   float s = (atan(q.y, q.x) - uFanWay.x)/(uFanWay.y - uFanWay.x), wide = max(uFanWay.z, .05);
-  return spectrum((s - .5)/wide + .5)/wide*fanTall(p.y, r)*uFanWay.w/r*max(.12, dot(n, -vec3(q.x, 0., q.y)/r));
+  return spectrum((s - .5)/wide + .5)/wide*fanTall(p.y, r)*smoothstep(0., .6, uFanFrom.w - r)*uFanWay.w/r*max(.12, dot(n, -vec3(q.x, 0., q.y)/r));
 }
 `;
 
@@ -94,17 +96,18 @@ export function createPrism({three, air, noise}: Stage, {center, turn, wall, roo
   for (const a of corners) face(Math.cos(a), 0, Math.sin(a), on(a, radius, 0), bevel * 1.3);
   face(0, 1, 0, [0, foot + tall, 0]); face(0, -1, 0, [0, foot, 0]);
 
-  const far = 7, rainbow = {uFanFrom: {value: new three.Vector4(path.from[0], path.from[1], path.skip, 0)}, uFanWay: {value: new three.Vector4(path.red, path.violet, 1, 1)}}, uBeam = {value: new three.Vector2()};
+  const far = 6.6, rainbow = {uFanFrom: {value: new three.Vector4(path.from[0], path.from[1], path.skip, 0)}, uFanWay: {value: new three.Vector4(path.red, path.violet, 1, 1)}}, uBeam = {value: new three.Vector2()};
   const line = (from: P2, to: P2) => new three.Vector4(from[0], from[1], to[0] - from[0], to[1] - from[1]), start: P2 = [path.enter[0] - Math.cos(path.coming) * 1.4, path.enter[1] - Math.sin(path.coming) * 1.4];
   const uniforms = {...air.uniforms, ...rainbow, ...room.uniforms, uNoise: {value: noise}, uBeam, uInside: {value: line(path.enter, path.leave)}, uOutside: {value: line(start, path.enter)}, uPlanes: {value: planes}};
   /** 一道竖着的薄光，眼睛斜着看过去有多亮。一道光就是一个竖着的面，算视线穿过它的那一点就够，不用一步步走，没有噪点 */
   const SHEET = /* glsl */ `
     uniform sampler2D uNoise; uniform vec2 uBeam; uniform vec4 uInside; uniform vec4 uOutside;
-    float dusty(vec3 p){ return .62 + .76*texture2D(uNoise, p.xz*.21 + vec2(-uTime*.012, p.y*.4 + uTime*.006)).r*texture2D(uNoise, vec2(p.x*.9 - uTime*.02, p.y*1.3)).a*2.; }
+    float dusty(vec3 p){ return .7 + .6*texture2D(uNoise, vec2(p.x + p.z, p.y*1.6)*.3 + uTime*vec2(-.014, .009)).a; }
     float sheet(vec3 o, vec3 d, vec4 line, float most, out float along){
-      float long = length(line.zw); vec2 a = line.zw/long, m = vec2(-a.y, a.x); float c = dot(d.xz, m), t = dot(line.xy - o.xz, m)/(abs(c) < 1e-4 ? 1e-4 : c); vec3 p = o + d*t; along = dot(p.xz - line.xy, a)/long;
+      float span = length(line.zw); vec2 a = line.zw/span, m = vec2(-a.y, a.x); float c = dot(d.xz, m), t = dot(line.xy - o.xz, m)/(abs(c) < 1e-4 ? 1e-4 : c); vec3 p = o + d*t; along = dot(p.xz - line.xy, a)/span;
       if (t < 0. || t > most || along < 0. || along > 1.) return 0.;
-      return (1. - smoothstep(.55, 1.15, abs(p.y - ${LEVEL.toFixed(3)})/${HIGH.toFixed(3)}))*dusty(p)*${SLIT.toFixed(3)}*1.77/max(abs(c), .14);
+      float h = (p.y - ${LEVEL.toFixed(3)})/${HIGH.toFixed(3)};
+      return (exp(-h*h) + .1*exp(-abs(h)*.8))*dusty(p)*${SLIT.toFixed(3)}*1.77/max(abs(c), .14);                 // 中间一道芯，外面淡淡一圈
     }`;
   const common = `${AIR_GLSL}${RAINBOW_GLSL}${SHEET} varying vec3 vWorld;`, vertexShader = 'varying vec3 vWorld; void main(){ vec4 p = modelMatrix*vec4(position, 1.); vWorld = p.xyz; gl_Position = projectionMatrix*viewMatrix*p; }';
 
@@ -112,44 +115,36 @@ export function createPrism({three, air, noise}: Stage, {center, turn, wall, roo
   block.rotateY(-corners[0]! + Math.PI / 2).translate(center[0], foot + tall / 2, center[1]);
   const glass = new three.Mesh(block, new three.ShaderMaterial({
     uniforms, vertexShader, fragmentShader: /* glsl */ `${common}${GLASS_GLSL(planes.length)}${room.declare}
-      vec3 beamInside(vec3 o, vec3 d, float far){ float along, a = sheet(o, d, uInside, far, along); return vec3(1., .93, .82)*a*uBeam.y*9.*step(along, uBeam.x*2. - 1.); }
+      vec3 beamInside(vec3 o, vec3 d, float far){ float along, a = sheet(o, d, uInside, far, along); return vec3(1., .9, .74)*a*uBeam.y*24.*(1. - smoothstep(uBeam.x - 1.2, uBeam.x - 1., along - .2*step(2., uBeam.x))); }
       void main(){
         vec3 eye = cameraPosition, d = normalize(vWorld - eye), n; float t = inward(eye, d, n);
         if (t < 0.) discard;
         vec3 p = eye + d*t; float back = mirrored(-dot(d, n), 1.5);
-        vec3 tint = vec3(.34, .1, .16);
+        vec3 tint = vec3(.2, .05, .08);
         vec3 inside = vec3(through(p, d, n, 1.475, tint).r, through(p, d, n, 1.5, tint).g, through(p, d, n, 1.53, tint).b);
         // 光打进去、穿出来的地方，玻璃面上各亮一块
-        vec2 q = p.xz - uInside.xy, w = p.xz - uInside.xy - uInside.zw; float tall_ = 1. - smoothstep(.5, 1.1, abs(p.y - ${LEVEL.toFixed(3)})/${HIGH.toFixed(3)});
-        inside += vec3(1., .92, .8)*uBeam.y*tall_*(exp(-dot(q, q)*900.)*step(1., uBeam.x + .02) + .5*exp(-dot(w, w)*500.)*step(1.9, uBeam.x));
+        vec2 q = p.xz - uInside.xy, w = p.xz - uInside.xy - uInside.zw; float tall_ = exp(-pow((p.y - ${LEVEL.toFixed(3)})/${HIGH.toFixed(3)}, 2.)*.6)*4.;
+        inside += vec3(1., .92, .8)*uBeam.y*tall_*(.45*exp(-dot(q, q)*1500.)*step(1., uBeam.x + .02) + .3*exp(-dot(w, w)*900.)*step(1.9, uBeam.x));
         gl_FragColor = vec4(throughAir(mix(inside, room(p, reflect(d, n)), back), eye, p), 1.);
       }`,
   }));
   const glow = {transparent: true, depthWrite: false, side: three.BackSide, blending: three.AdditiveBlending} as const;
   const slab = new three.BoxGeometry(1.42, 0.5, 0.4);
   slab.rotateY(-path.coming).translate((start[0] + path.enter[0]) / 2, LEVEL, (start[1] + path.enter[1]) / 2);
-  const beam = new three.Mesh(slab, new three.ShaderMaterial({uniforms, vertexShader, ...glow, fragmentShader: `${common} void main(){ float along, a = sheet(cameraPosition, normalize(vWorld - cameraPosition), uOutside, 1e5, along); gl_FragColor = vec4(vec3(1., .9, .74)*a*uBeam.y*5.5*step(along, uBeam.x), 1.); }`}));
-  // 彩虹经过的那一片空气：一块楔子，顶到墙为止
-  const wedge: number[] = [], rows = 14;
-  const flat = Array.from({length: rows + 1}, (_, i) => { const a = path.red - 0.09 + ((path.violet - path.red + 0.18) * i) / rows, r = Math.min(far, (wall + 0.004 - path.from[1]) / Math.sin(a)); return [path.from[0] + Math.cos(a) * r, path.from[1] + Math.sin(a) * r, HIGH * 1.2 + OPEN * 1.2 * r] as const; });
-  const low = (y: number) => Math.max(0.004, y), tri = (...ps: V3[]) => ps.forEach(p => wedge.push(...p)), tip = [path.from[0], path.from[1]] as const;
-  for (let i = 0; i < rows; i += 1) {
-    const [a, b] = [flat[i]!, flat[i + 1]!], up = ([x, z, h]: readonly [number, number, number]): V3 => [x, LEVEL + h, z], down = ([x, z, h]: readonly [number, number, number]): V3 => [x, low(LEVEL - h), z];
-    tri([tip[0], LEVEL + HIGH * 1.2, tip[1]], up(a), up(b), [tip[0], LEVEL - HIGH * 1.2, tip[1]], down(b), down(a), up(a), down(a), up(b), up(b), down(a), down(b));
-  }
-  const air_ = new three.BufferGeometry().setAttribute('position', new three.Float32BufferAttribute(wedge, 3)) as THREE.BufferGeometry;
-  const fan = new three.Mesh(air_, new three.ShaderMaterial({uniforms, vertexShader, ...glow, side: three.DoubleSide, fragmentShader: /* glsl */ `${common}
+  const beam = new three.Mesh(slab, new three.ShaderMaterial({uniforms, vertexShader, ...glow, fragmentShader: `${common} void main(){ float along, a = sheet(cameraPosition, normalize(vWorld - cameraPosition), uOutside, 1e5, along); gl_FragColor = vec4(vec3(1., .86, .64)*a*uBeam.y*22.*(1. - smoothstep(uBeam.x - .16, uBeam.x, along - .16*step(1., uBeam.x))), 1.); }`}));
+  // 彩虹经过的那一片空气：一只盒子，贴着桌面和墙，只画朝里的一面，前面有东西自然挡得住
+  const long = far - path.leave[0] + 0.1, deep = path.leave[1] - wall, tent = new three.BoxGeometry(long, 1.6, deep).translate(path.leave[0] - 0.1 + long / 2, 0.804, wall + 0.004 + deep / 2);
+  const fan = new three.Mesh(tent, new three.ShaderMaterial({uniforms, vertexShader, ...glow, fragmentShader: /* glsl */ `${common}
     void main(){
-      // 每种颜色是一个竖着的面，视线穿过它们一次，三十种颜色加起来。同一条视线上只让最靠后的那一面去算
-      vec3 eye = cameraPosition, d = normalize(vWorld - eye), sum = vec3(0.); float here = length(vWorld - eye), shift = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
-      if (gl_FrontFacing != ${'true'}) discard;
+      // 每种颜色是一个竖着的面，视线穿过它们一次，三十种颜色加起来
+      vec3 eye = cameraPosition, d = normalize(vWorld - eye), sum = vec3(0.); float shift = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
       for (int i = 0; i < 30; i++) {
         float s = -.1 + 1.2*(float(i) + shift)/30., a = mix(uFanWay.x, uFanWay.y, (s - .5)*max(uFanWay.z, .05) + .5); vec2 v = vec2(cos(a), sin(a)), m = vec2(-v.y, v.x);
         float c = dot(d.xz, m), t = dot(uFanFrom.xy - eye.xz, m)/(abs(c) < 1e-4 ? 1e-4 : c); vec3 p = eye + d*t; float r = dot(p.xz - uFanFrom.xy, v);
         if (t < 0. || r < uFanFrom.z || r > uFanFrom.w || p.y < 0. || p.z < ${wall.toFixed(3)}) continue;
-        sum += spectrum(s)*fanTall(p.y, r)*dusty(p)*smoothstep(0., .25, r - uFanFrom.z + .1)/max(abs(c), .2);
+        sum += spectrum(s)*fanTall(p.y, r)*dusty(p)*smoothstep(0., .25, r - uFanFrom.z + .1)*smoothstep(0., .6, uFanFrom.w - r)/max(abs(c), .2);
       }
-      gl_FragColor = vec4(sum*uFanWay.w*.0042, 1.);
+      gl_FragColor = vec4(sum*uFanWay.w*.0027, 1.);
     }`}));
   const meshes = [glass, beam, fan];
   meshes.forEach((mesh, i) => { mesh.frustumCulled = false; mesh.renderOrder = i ? 10 + i : 0; });
