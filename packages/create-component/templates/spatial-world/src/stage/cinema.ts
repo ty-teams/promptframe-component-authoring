@@ -5,7 +5,7 @@
  *
  * 平台把场景的线性颜色和深度交给这里（manifest 里 spatialEntry.lookPass 声明），顺序是：
  *   1. 接触处的暗：物体挨着的缝隙、墙脚压暗，带着两边东西自己的颜色，实体才不像浮着（grade.contact）
- *   2. 体积：云、烟在低分辨率里算，再叠到场景上（extras 里的 volume，可以没有）
+ *   2. 体积：云、烟在低分辨率里算，再叠到场景上（extras 里的 volume，可以没有）；接着是尘土（dust.ts），后面虚掉、糊掉时带上它
  *   3. 透镜和运动模糊：透镜要折射它背后的真实画面，所以排在云后面（extras 里的 lens，可以没有）
  *   4. 光点和版面上的字：叠在云的前面，不糊也不虚
  *   5. 泛光和光束
@@ -17,6 +17,7 @@ import type {ComponentProps} from '../schema';
 import {AIR_GLSL, createAir, createNoiseTexture, createSlopeTexture} from './air';
 import {pathFor} from './timeline';
 import {mix, mix3, type V3} from './maths';
+import {DUST_LAYER} from './dust';
 import {PAGE_LAYER} from './page';
 import type {Area} from './road';
 import type {AirSettings, Grade, Lens, Light, Look, Path, Stage, Volume, World} from './types';
@@ -451,6 +452,15 @@ export const cinema = <P extends Path>(settings: {
         renderer.render(scene, flat);
         to.scissorTest = false;
       };
+      /** 放在单独图层的东西，补画到这张上 */
+      const over = (to: THREE.WebGLRenderTarget, ...layers: number[]) => {
+        const {mask} = lens.layers;
+        lens.layers.disableAll();
+        for (const layer of layers) lens.layers.enable(layer);
+        renderer.setRenderTarget(to);
+        renderer.render(root, lens);
+        lens.layers.mask = mask;
+      };
       const autoClear = renderer.autoClear;
       renderer.autoClear = false;
 
@@ -490,6 +500,8 @@ export const cinema = <P extends Path>(settings: {
       mergePass.uniforms.uUse!.value.set(contact, foggy ? 1 : 0);
       mergePass.uniforms.uCrevice!.value.set(...(GRADE.crevice ?? [-1, 0, 0]));   // 第一个数是负的就是没写
       draw(mergePass, merged);
+      merged.texture.userData.depth = depth;   // 尘土碰到实物要软着消失
+      over(merged, DUST_LAYER);
       let picture = merged.texture;
 
       // 对焦
@@ -552,12 +564,7 @@ export const cinema = <P extends Path>(settings: {
       draw(lensPass, lensed);
 
       // 4 光点和版面。它们在单独的图层，主画面没画，这里补上
-      const mask = lens.layers.mask;
-      lens.layers.set(FRONT_LAYER);
-      lens.layers.enable(PAGE_LAYER);
-      renderer.setRenderTarget(lensed);
-      renderer.render(root, lens);
-      lens.layers.mask = mask;
+      over(lensed, FRONT_LAYER, PAGE_LAYER);
 
       // 5 泛光：逐级缩小再逐级放大
       let source: THREE.Texture = lensed.texture;

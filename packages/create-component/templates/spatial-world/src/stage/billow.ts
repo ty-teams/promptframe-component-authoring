@@ -16,6 +16,7 @@
  *   炸完一直冒烟       同一个地方放一个 burst、一个 plume，since 和 when 写成同一刻
  *   一头扎进云里       让机位穿过 layer。主角会被云吞掉，用 hole 在它周围留一块空
  *   冲击波、大东西掠过  layer 的 ring：一圈云被拱起来，圈里塌下去
+ *   落地喷开的灰、脚边的淡烟  用 dust.ts，几十粒就够，一幕里想落几次落几次
  *   大东西落地，尘土贴着地推开  layer 写 cover: 0、薄薄一层，加 tint 和 dense，ring 的 radius 越走越慢，height 慢慢落到 0，见 samples/transitions/relay.ts
  *   几公里的天         按米写：{bottom: 700, top: 1500, cover: .55, puff: 200, patchy: 1}，站在海上抬头看、飞到云上往下看都行，配 sea.ts
  *   云挡住了要看的东西   先换 shift 挪整片云，还不行再用 hole
