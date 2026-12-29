@@ -153,7 +153,7 @@ export const world: World<Relay> = {
       volume: createBillow<Relay>(stage, (path, t) => {
         const place = path.road.at(t).in as Place, sand = place === 'sand', wind: V3 = [0.5, 0, 0.35];
         if (place === 'desk') return {wind: [0, 0, 0]};
-        const puff = (i: number, far: number, since: number, big = 1): Plume => { const {foot, tall, run} = LINE[i]!, w = 0.24 * tall * big; return {from: [foot + far * tall, -0.02 * tall, (RUNS[run].wide / 2 + 0.08) * tall], since, until: since + 0.3 * Math.sqrt(tall), width: w, rise: 1.7 * w, spread: 1.2, tint: sand ? [0.19, 0.145, 0.12] : [0.75, 0.8, 0.9], fade: (sand ? 1.7 : 0.9) * Math.sqrt(tall)}; };
+        const puff = (i: number, far: number, since: number, big = 1): Plume => { const {foot, tall, run} = LINE[i]!, w = 0.24 * tall * big; return {from: [foot + far * tall, -0.02 * tall, (RUNS[run].wide / 2 + 0.08) * tall], since, until: since + 0.3 * Math.sqrt(tall), width: w, rise: 1.7 * w, spread: 1.2, tint: sand ? [0.15, 0.094, 0.08] : [0.75, 0.8, 0.9], fade: (sand ? 1.7 : 0.9) * Math.sqrt(tall)}; };
         const down = LANDINGS[LAST]!.at - 0.04;
         if (t > down) {     // 先从碑底下喷出来，再贴着地面一圈往外推，越推越慢，漫到镜头跟前，慢慢落下去
           const s = t - down, high = DUST.high * END.tall;
