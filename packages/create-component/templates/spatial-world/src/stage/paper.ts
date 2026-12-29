@@ -123,7 +123,8 @@ const FACE = (count: number, letter: boolean, torn: boolean, input: {declare?: s
   }
   #else
   void main(){ vec2 p = (vSheet - .5)*uSize; KEPT if (alpha < .02) discard; gl_FragColor = vec4(1.); }
-  #endif`;
+  #endif
+`;
 
 export function createPaper(stage: Stage, picture: THREE.Texture, input: {
   folds?: Fold[];
