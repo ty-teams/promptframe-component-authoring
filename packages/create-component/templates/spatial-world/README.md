@@ -30,7 +30,7 @@ export const world = createFilm({title: '片名', description: '一句话', voic
 ]});
 ```
 
-`enter` 不写也接着走：镜头从前一幕一路走到后一幕，走得最快时画面化过去，所以前一幕收尾别停死。还能写 `'whip'` 甩、`'crash'` 撞、`'into'` `'out'` 钻进和退出照片，`'cut'` 是特意硬切。见 `../stage/scenes.ts` 开头。
+`enter` 不写也接着走：镜头一路走过去，最快时画面化过去，前一幕收尾别停死。还能写 `'whip'` 甩、`'crash'` 撞、`{flip: 'left'}` 翻牌、`{slam: …}` 砸入、`'into'` `'out'` 钻进和退出照片，`'cut'` 硬切。见 `../stage/scenes.ts` 开头。
 
 `room.ts`，一幕。时刻都写成「哪一段、走到几分之几」，改了秒数会一起顺延。没标“必填”的都可以不写，写着的数就是默认值：
 
@@ -196,18 +196,18 @@ createSolids(stage, {geometry: new three.BoxGeometry(1, 1, 1), color: hex('#ffff
 - `atlas` 10 秒横屏，桌上一张海图，船站起来，等高线长成山。图纸变实景在 `../stage/chart.ts`。
 - `water` 长镜头，云和透镜；`cannae` 一镜到底，跟着骑兵绕战场一圈；`zoom/nest` 穿过六个世界，`zoom/pull` 从一盏灯拉远百万倍。
 
-**对焦**：主角实、前后虚。给这一幕加一项，`distance` 是镜头到主角多远，`blur` 是虚多少（1 约等于微距，0 全清楚）；拉到全景时收小。版面上的字不会跟着虚。会换焦点的做法看 `samples/dew/path.ts` 的 `focusAt`。
+**对焦**：主角实、前后虚。给这一幕加一项，`distance` 是镜头到主角多远，`blur` 是虚多少（1 约等于微距，0 全清楚）；拉到全景时收小。版面上的字不会跟着虚。换焦点看 `samples/dew/path.ts` 的 `focusAt`。
 
 ```ts
 focus: (path, t) => {
-  const {eye} = path.cameraAt(t);                                    // HERO 是主角的位置，会动就换成当时的位置
+  const {eye} = path.cameraAt(t);                                    // HERO 是主角这一刻的位置
   return {distance: Math.hypot(eye[0] - HERO[0], eye[1] - HERO[1], eye[2] - HERO[2]), blur: 0.6};
 },
 ```
 
-**镜头一路跟着主角跑**：运动模糊会把主角也糊出重影。这一幕里再加一项 `follow: (path, t) => ({at: 主角这一刻的位置, radius: 多大一团})`。
+**镜头一路跟着主角跑**：主角会糊出重影，再加一项 `follow: (path, t) => ({at: 主角这一刻的位置, radius: 多大一团})`。
 
-**纸**：想让一幅画面、一封信像真的纸那样折起来、卷着揭走、撕成两半，用 `../stage/paper.ts`，厚度、折痕、毛边、透光都自带。写法在文件开头。
+**纸**：折、卷、撕用 `../stage/paper.ts`；印在纸上的东西受风鼓成真的，用 `../stage/sheet.ts`，看 `liftoff`。
 
 ## 跑和看图
 

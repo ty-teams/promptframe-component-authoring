@@ -135,6 +135,10 @@ export function createPaper(stage: Stage, picture: THREE.Texture, input: {
   size?: Point;
   /** 自己算顶点的纸。要带 aSheet：每个顶点在画面上的位置，左下角 [0, 0]，右上角 [1, 1]。folds 照写，折痕靠它画 */
   geometry?: THREE.BufferGeometry;
+  /** 每个顶点怎么挪，用 GLSL 写在显卡里算：main 里改 at（纸上的位置）和 facing（朝哪），declare 放它要用的函数。整张纸在动、格子又密的时候比自己算顶点快得多，做法见 sheet.ts */
+  move?: {declare: string; main: string};
+  /** 自己投在自己身上的影子边有多软，不写 .12。有鼓起来的东西写 .03 */
+  soft?: number;
   /** 照着纸的光从哪边来：右、上、前。不写就是左上方 */
   lamp?: V3;
   /** 背着光的时候透过来多少，0 到 1，不写是 0.4。厚卡纸写 0.1 */
@@ -163,7 +167,8 @@ export function createPaper(stage: Stage, picture: THREE.Texture, input: {
     uniforms, defines, side: three.DoubleSide, alphaToCoverage: torn, // 撕口的毛边靠它才不起锯齿
     vertexShader: /* glsl */ `
       attribute vec2 aSheet; ${torn ? 'attribute float aHalf;' : 'const float aHalf = 0.;'} varying vec2 vSheet; varying vec3 vWorld; varying vec3 vFacing; varying float vHalf;
-      void main(){ vSheet = aSheet; vHalf = aHalf; vFacing = mat3(modelMatrix)*normal; vWorld = (modelMatrix*vec4(position, 1.)).xyz; gl_Position = projectionMatrix*viewMatrix*vec4(vWorld, 1.); }`,
+      ${input.move?.declare ?? ''}
+      void main(){ vec3 at = position, facing = normal; ${input.move?.main ?? ''} vSheet = aSheet; vHalf = aHalf; vFacing = mat3(modelMatrix)*facing; vWorld = (modelMatrix*vec4(at, 1.)).xyz; gl_Position = projectionMatrix*viewMatrix*vec4(vWorld, 1.); }`,
     fragmentShader: FACE(count, letter, torn, input, Boolean(air.lamps)),
   });
   const [material, depth] = [make({}), make({DEPTH: ''})];
@@ -195,7 +200,7 @@ export function createPaper(stage: Stage, picture: THREE.Texture, input: {
   }));
   mask.renderOrder = -100;
   mesh.frustumCulled = veil.frustumCulled = mask.frustumCulled = false;
-  const shadow = createShadow(desk, [{mesh}], {center: [0, 0, 0], reach: input.reach ?? 1.1, size: 2048, soft: 0.12});
+  const shadow = createShadow(desk, [{mesh}], {center: [0, 0, 0], reach: input.reach ?? 1.1, size: 2048, soft: input.soft ?? 0.12});
   shadow.cover({uniforms});
   const group = new three.Group();
   group.matrixAutoUpdate = false;
