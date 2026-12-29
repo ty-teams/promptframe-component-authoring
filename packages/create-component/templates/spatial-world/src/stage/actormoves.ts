@@ -2,6 +2,7 @@
 import type {ActorKey, ActorLook, Reach, Spot} from './actor';
 import {shapeOf} from './actorbody';
 import {measureOf} from './figurebody';
+import {CUTS} from './figurestrands';
 import {mixFace, MOODS, type Face} from './actorface';
 import {mirror, spin, sub, torso, type Palm, type Stance} from './actorrig';
 import {add, clamp01, curve, curve3, ease, mix, mix3, scale, seededRandom, type V3} from './maths';
@@ -287,6 +288,14 @@ export function createActing(timeline: Timeline, look: ActorLook, keys: ActorKey
 
   const moods = column<Face>(key => (key.mood === undefined ? undefined : typeof key.mood === 'string' ? MOODS[key.mood] : {...MOODS.calm, ...key.mood}), MOODS.calm, 0.3);
 
+  /** 头朝哪、多高。发梢晚一拍才跟上，停下来再晃一下 */
+  const heading = (t: number): V3 => { const body = bodyAt(t), [yaw, pitch] = fold(looks, t, row => angles(row, t, body), turnTo, 0.08, 0.45); return [pitch * 0.68 + 160 * body.hips[1], body.facing + body.bend[1] + yaw * 0.88, 0]; };
+  const trailAt = (t: number): [number, number] => {
+    const [a, b, c, d] = [0, 0.1, 0.22, 0.36].map(late => heading(t - late)) as [V3, V3, V3, V3];
+    return [0, 1].map(k => 15 * Math.tanh((0.7 * wrap(b[k]! - a[k]!) + 0.4 * wrap(c[k]! - b[k]!) - 0.35 * wrap(d[k]! - c[k]!)) / 15)) as [number, number];
+  };
+  const loose = look.hair !== undefined && look.hair in CUTS;
+
   const stance = (t: number): Stance => {
     const body = bodyAt(t);
     const [eyes, neck, trunk] = [[0, 0.13], [0.08, 0.45], [0.22, 1]].map(([late, takes]) => fold(looks, t, row => angles(row, t, body), turnTo, late, takes)) as [[number, number], [number, number], [number, number]];
@@ -313,7 +322,7 @@ export function createActing(timeline: Timeline, look: ActorLook, keys: ActorKey
       blink: blinkAt(t),
       face: fold(moods, t, face => face, (a, b, u) => mixFace([[a, 1 - ease(0, 1, u)], [b, ease(0, 1, u)]])),
       hands: palms(chest), feet: [body.feet[0]!, body.feet[1]!],
-      breath: wave(t, 3.6),
+      breath: wave(t, 3.6), ...(loose ? {trail: trailAt(t)} : {}),
     };
   };
   return Object.assign(stance, {head, takes});

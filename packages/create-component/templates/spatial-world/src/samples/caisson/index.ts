@@ -45,7 +45,7 @@ const LOOK: [number, V3][] = [[0, [1, 6, -40]], [2.2, [2, 2.6, -40]], [4, [1.6, 
 
 /** 箱顶上的人，有他们才看得出箱子多大。顺着墙几米、朝岸几米、面朝哪、在干什么 */
 const HANDS = ([[1.2, -5.6, -20, 'look'], [1.2, -2.2, 10, 'point'], [1.3, 1.5, 30, 'look'], [6.5, -6.4, -70, 'walk'], [14, -6.4, -80, 'look'], [24, -6.4, 200, 'walk']] as const).map(([along, toward, turn, job], i) => ({
-  look: person('man', {as: 'soldier', height: 1.78 + 0.05 * Math.sin(i * 4)}), job, turn, at: add(add(NEAR, [0, BOX.high - DEEP + 0.27, 0]), add(scale(ROW, along), scale(SHORE, toward))),
+  look: person('man', {as: 'soldier', cut: 'short', height: 1.78 + 0.05 * Math.sin(i * 4)}), job, turn, at: add(add(NEAR, [0, BOX.high - DEEP + 0.27, 0]), add(scale(ROW, along), scale(SHORE, toward))),
 }));
 
 type Port = Path & {cast: Acting[]; weather(t: number): Billow; under(t: number): number};

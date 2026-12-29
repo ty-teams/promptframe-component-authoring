@@ -9,12 +9,14 @@ import type {Build, Frame, Outfit} from './figurebody';
 import type {Hat} from './figurehat';
 
 /** bald 是秃顶留一圈，none 是光头 */
-export type Hair = 'short' | 'bob' | 'bun' | 'curly' | 'bald' | 'none' | /** 往后梳、两鬓退上去；刘海。这两种写实和三头身才有 */ 'swept' | 'fringe';
+/** 一大缕一大缕捏出来的，发梢会跟着头晃：短发、往后梳、齐耳、扎马尾。写实和三头身才有，样子在 figurestrands.ts */
+export type Strands = 'crop' | 'combed' | 'lob' | 'tied';
+export type Hair = 'short' | 'bob' | 'bun' | 'curly' | 'bald' | 'none' | /** 往后梳、两鬓退上去；刘海。这两种写实和三头身才有 */ 'swept' | 'fringe' | Strands;
 /** 衣服的样子：毛衣加裤子、毛衣加长裙、交领长袍。裙子和长袍都到脚踝 */
 export type Wear = 'pants' | 'skirt' | 'robe';
-export type Shape = {heads: number; stout: number; hair: Hair; wear: Wear; build?: Build; frame?: Frame; outfit?: Outfit; hat?: Hat; glasses?: boolean};
+export type Shape = {heads: number; stout: number; hair: Hair; wear: Wear; build?: Build; frame?: Frame; outfit?: Outfit; hat?: Hat; glasses?: boolean; /** 头发多长，1 是平常 */ long?: number};
 
-export const shapeOf = ({build, heads = build === 'real' ? 7.5 : build === 'toy' ? 3 : 3.4, stout = 1, hair = 'short', wear = 'pants', frame, outfit, hat, glasses}: Partial<Shape>): Shape => ({heads, stout, hair: !build && (hair === 'swept' || hair === 'fringe') ? 'short' : hair, wear, build, frame, outfit, hat, glasses});
+export const shapeOf = ({build, heads = build === 'real' ? 7.5 : build === 'toy' ? 3 : 3.4, stout = 1, hair = 'short', wear = 'pants', frame, outfit, hat, glasses, long}: Partial<Shape>): Shape => ({heads, stout, hair: build ? hair : ({swept: 'short', fringe: 'short', crop: 'short', combed: 'short', lob: 'bob', tied: 'bun'} as Partial<Record<Hair, Hair>>)[hair] ?? hair, wear, build, frame, outfit, hat, glasses, long});
 
 /** 骨头编号。每个大关节中间多放一根转一半的，弯起来才不会瘪 */
 export const BONE = {hips: 0, waist: 1, chest: 2, head: 3, arm: [4, 11], leg: [18, 23], total: 28, /** 写实和三头身的食指单独一根 */ index: [32, 33]} as const;

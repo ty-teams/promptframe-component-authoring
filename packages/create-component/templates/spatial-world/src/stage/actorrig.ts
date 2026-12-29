@@ -18,6 +18,8 @@ export type Stance = {
   feet: [{at: V3; tip: number; out: number}, {at: V3; tip: number; out: number}];
   /** 吸气到哪，-1 到 1 */
   breath: number;
+  /** 发梢比头落后几度：抬、转 */
+  trail?: [number, number];
 };
 
 export const sub = (a: V3, b: V3) => along(a, b, -1);

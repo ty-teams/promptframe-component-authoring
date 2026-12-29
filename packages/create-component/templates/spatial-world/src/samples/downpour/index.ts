@@ -108,10 +108,12 @@ function crowdActing(timeline: Timeline, style: Style, looks: ActorLook[]) {
 }
 
 // ---------------------------------------------------- 主角五个人
+/** 这条片子按早先的几款头发定的镜头 */
+const CUT: Partial<Record<Who, Partial<Dress>>> = {man: {cut: 'short'}, woman: {cut: 'bob'}, elder: {cut: 'swept', hair: '#9a958e'}};
 const MAIN: Who[] = ['elder', 'woman', 'child', 'man', 'uncle'];
 type Cast = Record<Who, Acting>;
 function mainActing(timeline: Timeline, style: Style): Cast {
-  const look = (who: Who) => person(who, {style}), near = style === 'toy' ? 0.62 : 0.5;
+  const look = (who: Who) => person(who, {style, ...CUT[who]}), near = style === 'toy' ? 0.62 : 0.5;
   const [stand, end]: [V3, V3] = [[0.2, 0, 0.7], [0.85, 0, 0.7]];
   const cast = {} as Cast;
   // 老人：都在跑，他站住，伸手接雨，然后照旧慢慢走
@@ -196,7 +198,7 @@ const air = {haze: 0.01, veil: 0.6, disc: 0, stars: 0};
 
 type Street = Path & {cast: Cast; crowd: Acting[]; rain(t: number): number; shots: Shots};
 export const downpour = (style: Style): World<Street> => {
-  const looks = WALKERS.map(({who, dress}) => person(who, {style, ...dress})), main = MAIN.map(who => person(who, {style}));
+  const looks = WALKERS.map(({who, dress}) => person(who, {style, ...CUT[who], ...dress})), main = MAIN.map(who => person(who, {style, ...CUT[who]}));
   return {
     story: {
       title: '突然下雨', description: '同一场雨，一条街上的人反应各不相同；最后一把伞分了一半出去。',

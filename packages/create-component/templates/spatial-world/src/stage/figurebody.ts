@@ -3,15 +3,16 @@
  * 骨架、动作表和黏土小人是同一套：这里只换比例和外形。坐标也一样，脚底在 y = 0，脸朝 +z，头顶（不算头发）高 1。
  */
 import type * as THREE from 'three';
-import {BONE, measure, shapeOf, type Measure, type Shape} from './actorbody';
+import {BONE, measure, shapeOf, type Measure, type Shape, type Strands} from './actorbody';
 import {hairOf} from './figurehair';
+import {CUTS, strandsOf} from './figurestrands';
 import {glassesOf, hatOf} from './figurehat';
 import {curve, ease, mix, type V3} from './maths';
 import {along, carve, cone, cross, dot, egg, merge, sculpt, skinned, unit, type Lump, type Skin} from './sculpt';
 
 export type Build = 'real' | 'toy';
 /** 眼睛、眉毛各是一小块，挂在头上自己动 */
-export const FACE_BONE = {eye: [BONE.total, BONE.total + 1], brow: [BONE.total + 2, BONE.total + 3], total: BONE.total + 6} as const;
+export const FACE_BONE = {eye: [BONE.total, BONE.total + 1], brow: [BONE.total + 2, BONE.total + 3], /** 发梢，比头晚一拍 */ mane: BONE.total + 6, total: BONE.total + 7} as const;
 
 // ---------------------------------------------------- 尺寸表。单位是身高
 /** 每行 [高度, 半宽, 往前多厚, 往后多厚] */
@@ -839,7 +840,7 @@ function sculptor(three: typeof THREE, build: Build, fine: number, wears: Outfit
     return {top: topShape, under: underShape, trim: trimShape, pants: pantsShape, shoes: shoesShape, hands: handsShape};
   };
 
-  const skull = (kind: Shape['hair'], wearing?: Shape['hat'], glasses?: boolean) => {
+  const skull = (kind: Shape['hair'], wearing?: Shape['hat'], glasses?: boolean, long = 1) => {
     const headShape = skinned(three, sculpt(face, [-1.3 * R, neckLow, -1.15 * R], [1.3 * R, c[1] + 1.1 * R, c[2] + 1.2 * R], 0.042 * R * fine, true), FACE_BONE.total, (p, weight) => {
       const up = ease(neckLow + 0.012 * b, c[1] - 0.72 * R, p[1]);
       weight[BONE.head] = up;
@@ -847,7 +848,7 @@ function sculptor(three: typeof THREE, build: Build, fine: number, wears: Outfit
     });
 
     // ------------------------------------------------ 头发、眼睛、眉毛
-    const hair = hairOf(three, kind, build, head, fine), hat = wearing && hatOf(three, wearing, build);
+    const hair: {shape: THREE.BufferGeometry; field: Lump; sway?: number[]} | undefined = kind in CUTS ? strandsOf(three, kind as Strands, long, head, onSkin, fine, Boolean(wearing)) : hairOf(three, kind, build, head, fine), hat = wearing && hatOf(three, wearing, build);
     if (hair && hat) hat.press(hair.shape);
     const toBody = (geometry: THREE.BufferGeometry) => geometry.scale(R, R, R).translate(...c);
     const hairField: Lump = (x, y, z) => hair ? hair.field((x - c[0]) / R, (y - c[1]) / R, (z - c[2]) / R) * R : 9; // 只管暗部，远的不用准
@@ -890,6 +891,7 @@ function sculptor(three: typeof THREE, build: Build, fine: number, wears: Outfit
       return {at: along(c, at, R) as V3, shape: rigid(toBody(geometry), FACE_BONE.brow[side > 0 ? 0 : 1]!)};
     });
     const hairShape = hair && rigid(toBody(hair.shape), BONE.head);
+    if (hairShape) hair.sway?.forEach((w, i) => { hairShape.getAttribute('skinIndex').setY(i, FACE_BONE.mane); hairShape.getAttribute('skinWeight').setXY(i, 1 - w, w); });
     /** 帽子、眼镜没有缝和褶，暗部按敞亮的算 */
     const open = (geometry: THREE.BufferGeometry) => geometry.setAttribute('aBake', new three.BufferAttribute(Float32Array.from({length: geometry.getAttribute('position').count * 3}, (_, i) => (i % 3 === 1 ? 0 : 1)), 3));
     const worn = (geometry?: THREE.BufferGeometry) => geometry && rigid(toBody(open(geometry)), BONE.head);
@@ -917,7 +919,7 @@ function fitted(three: typeof THREE, geometry: THREE.BufferGeometry, {trunk, hea
     let [onArm, onHead] = [0, 0];
     for (let n = 0; n < 4; n += 1) {
       const bone = index[j + n]!;
-      if (bone === BONE.head || (bone >= BONE.total && bone < BONE.index[0])) onHead += weight[j + n]!;
+      if (bone === BONE.head || bone === FACE_BONE.mane || (bone >= BONE.total && bone < BONE.index[0])) onHead += weight[j + n]!;
       else if (bone >= BONE.index[0] || (bone >= BONE.arm[0]! && bone < BONE.leg[0]!)) onArm += weight[j + n]!;
     }
     const p: V3 = [position[i]!, position[i + 1]!, position[i + 2]!], rest = 1 - onArm - onHead;
@@ -937,10 +939,10 @@ function fitted(three: typeof THREE, geometry: THREE.BufferGeometry, {trunk, hea
 
 /** 一个人的全部皮。同样的体型、发型直接共用 */
 export function figureOf(three: typeof THREE, shape: Shape & {build: Build}, fine = 1) {
-  const {build, hair, heads, stout, frame, outfit = 'sweater', hat, glasses} = shape;
+  const {build, hair, heads, stout, frame, outfit = 'sweater', hat, glasses, long} = shape;
   const kit = (what: Outfit) => once(`${build} ${fine} ${what}`, () => sculptor(three, build, fine, what));
-  const [body, skull] = [once(`${build} ${fine} ${outfit} 身`, kit(outfit).body), once(`${build} ${fine} 头 ${hair} ${hat} ${glasses}`, () => kit(outfit).skull(hair, hat, glasses))];
-  return once(JSON.stringify([build, fine, outfit, hair, heads, stout, frame, hat, glasses]), () => {
+  const [body, skull] = [once(`${build} ${fine} ${outfit} 身`, kit(outfit).body), once(`${build} ${fine} 头 ${hair} ${hat} ${glasses} ${long}`, () => kit(outfit).skull(hair, hat, glasses, long))];
+  return once(JSON.stringify([build, fine, outfit, hair, heads, stout, frame, hat, glasses, long]), () => {
     const warp = warpOf(shape);
     const fit = (one: THREE.BufferGeometry, bare?: boolean) => fitted(three, one, warp, bare);
     const maybe = (one?: THREE.BufferGeometry) => one && fit(one);
@@ -954,8 +956,8 @@ export function figureOf(three: typeof THREE, shape: Shape & {build: Build}, fin
 
 /** 整个人并成一张皮，远处的人和影子用它，一个人只画一次。parts 记着每一样从第几个点到第几个点，好各上各的颜色 */
 export function wholeOf(three: typeof THREE, shape: Shape & {build: Build}, fine: number) {
-  const {build, hair, heads, stout, frame, outfit, hat, glasses} = shape;
-  return once(JSON.stringify([build, fine, outfit, hair, heads, stout, frame, hat, glasses, '整个']), () => {
+  const {build, hair, heads, stout, frame, outfit, hat, glasses, long} = shape;
+  return once(JSON.stringify([build, fine, outfit, hair, heads, stout, frame, hat, glasses, long, '整个']), () => {
     const {shapes, eyes, brows} = figureOf(three, shape, fine);
     const {eye, brow} = {eye: eyes.map(one => one.shape), brow: brows.map(one => one.shape)};
     const list = [...Object.entries(shapes).flatMap(([name, one]) => (one ? [[name, one] as const] : [])), ...eye.map(one => ['eye', one] as const), ...brow.map(one => ['brow', one] as const)];

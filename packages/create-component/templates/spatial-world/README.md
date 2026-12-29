@@ -172,7 +172,7 @@ createSolids(stage, {geometry: new three.BoxGeometry(1, 1, 1), color: hex('#ffff
 
 人物要走动、做事、变表情，直接用现成的黏土小人。`createActing` 写一张动作表：看哪、手伸哪、拿什么、站坐、走到哪、什么心情，`createActor` 照着演；高矮、头身、发型、衣服（毛衣长裤、长裙、交领长袍）都能改。写法在 `../stage/actor.ts` 开头，照 `samples/waiting.ts` 的两张表改最快。凑近拍手用 `createHand`。
 
-不想要黏土味，动作表不动，人换成 `../stage/figure.ts` 里的：`person('uncle')` 是写实微缩，`person('uncle', {style: 'toy'})` 是三头身，青年男女、中年男、老人、小孩都有，衣服颜色可改，士兵、文员、医生、工人、农民写 `as`。满街的人用 `createCrowd`。
+不想要黏土味，动作表不动，人换成 `../stage/figure.ts` 里的：`person('uncle')` 是写实微缩，`person('uncle', {style: 'toy'})` 是三头身，青年男女、中年男、老人、小孩都有，衣服、发型可改，士兵、文员、医生、工人、农民写 `as`。满街的人用 `createCrowd`。
 
 ## 竖屏
 

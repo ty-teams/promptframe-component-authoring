@@ -21,7 +21,7 @@ export const AURORA = {at: [0, 620, -2700] as V3, size: 420};
 const GROW = AURORA.size / HANGING.size, WHO: V3 = [-1.5, 0, -11.5];
 
 /** 冰上那个人，一身红大衣，全片最后一眼看的就是她 */
-const SHE: ActorLook = {...person('woman', {as: 'doctor', height: 1.75, top: '#ea4430', pants: '#23262d', hair: '#2b2220'}), glasses: false};
+const SHE: ActorLook = {...person('woman', {as: 'doctor', cut: 'bob', height: 1.75, top: '#ea4430', pants: '#23262d', hair: '#2b2220'}), glasses: false};
 const actingOf = (timeline: Timeline) => createActing(timeline, SHE, [
   {beat: 'arrive', at: 0, go: WHO, turn: 180, look: [-60, 60, -260], left: 'rest', right: 'rest'},
   {beat: 'watch', at: 0.3, look: [40, 90, -260]},

@@ -40,7 +40,8 @@
 import type * as THREE from 'three';
 import {BONE, sculptBody, shapeOf, type Hair, type Shape, type Wear} from './actorbody';
 import {FACE_BONE, figureOf, measureOf, wholeOf, type Build, type Frame, type Outfit} from './figurebody';
-import {bead, eyebrow, felt, hatted, horn, flesh, leather, locks, plain, vinyl, HEMLINE, RIBS} from './figurelook';
+import {bead, eyebrow, felt, hatted, horn, flesh, leather, locks, plain, strands, vinyl, HEMLINE, RIBS} from './figurelook';
+import {CUTS} from './figurestrands';
 import type {Hat} from './figurehat';
 import {FACE, RAISED, skinTone, wool, type Face, type Mood} from './actorface';
 import {createActing, type Acting} from './actormoves';
@@ -73,6 +74,9 @@ export type ActorLook = {
   vinyl?: boolean;
   hair?: Hair;
   hairColor?: V3;
+  /** 白头发占几成，0 到 1，两鬓先白；头发多长，0.8 到 1.4，1 是平常。crop、combed、lob、tied 这四款才有 */
+  grey?: number;
+  long?: number;
   skin?: V3;
   /** 眼珠的颜色 */
   iris?: V3;
@@ -222,7 +226,7 @@ function createFigure(stage: Stage, look: ActorLook, shape: Shape & {build: Buil
     piece(shapes.shoes, {...leather(hex('#614839'), 0.36), ...look.shoes}),
     piece(shapes.hands, {...flesh(skin, m.R), deep: 0.015 * tall}),
     piece(shapes.head, {...flesh(skin, m.R), deep: (real ? 0.015 : 0.03) * tall}),
-    ...(shapes.hair ? [piece(shapes.hair, locks(hairColor, m.R))] : []),
+    ...(shapes.hair ? [piece(shapes.hair, look.hair! in CUTS ? strands(hairColor, m.R, look.grey) : locks(hairColor, m.R))] : []),
     ...(shapes.hat ? [piece(shapes.hat, hatted(look.hat!, hatColor))] : []),
     ...(shapes.glasses ? [piece(shapes.glasses, bead(hex('#2a211c')))] : []),
     ...eyes.map(one => piece(one.shape, bead())),
@@ -268,6 +272,7 @@ function createFigure(stage: Stage, look: ActorLook, shape: Shape & {build: Buil
       solve(stance, (index, from, to, turn, size = [1, 1, 1]) => { bones[index]!.matrix.compose(place.set(...to), turn, one.set(...size)).multiply(back.makeTranslation(-from[0], -from[1], -from[2])); });
       const {gaze, blink, face: {rise, slant, wide, squint}} = stance;
       eyes.forEach((eye, i) => onHead(FACE_BONE.eye[i]!, eye.at, [-gaze[1] * 0.07, gaze[0] * 0.09], 0, [(1 + wide * 0.3 + blink * 0.12) * (1 + 0.16 * young), Math.max(0.1, (1 + wide * 0.8 - squint * 0.35) * (1 - blink * 0.93)) * (1 + 0.16 * young), 1 - blink * 0.4]));
+      onHead(FACE_BONE.mane, m.skull, [(stance.trail?.[0] ?? 0) / 57.3, (stance.trail?.[1] ?? 0) / 57.3], 0, [1, 1, 1]);
       brows.forEach((brow, i) => onHead(FACE_BONE.brow[i]!, brow.at, [-rise * 0.9 + blink * 0.03, 0], (i ? 1 : -1) * slant * 0.45, [1, 1 - 0.12 * young, 1]));
     },
     palm(stance, side) {

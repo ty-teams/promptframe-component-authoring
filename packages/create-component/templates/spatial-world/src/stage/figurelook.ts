@@ -97,6 +97,35 @@ export const locks = (color: V3, size: number): Look => ({
   }`,
 });
 
+/**
+ * 大缕的头发：远看一整块带一道连续的亮带，近看表面是顺着走向的细丝槽。aBake 是缝里多暗、走到几成、这一缕抽的数。
+ * grey 是白头发占几成，两鬓先白。
+ */
+export const strands = (color: V3, size: number, grey = 0): Look => ({
+  color, roughness: 0.36, gloss: 0.12 + 0.17 * Math.min(1, Math.max(...color) * 3 + grey), declare: 'float hairOf(float x){ return fract(sin(x*78.233 + 3.1)*43758.5453); } float silk(float x){ float f = fract(x); return mix(hairOf(floor(x)), hairOf(floor(x) + 1.), f*f*(3. - 2.*f)); }',
+  surface: /* glsl */ `{
+    float who = vBake.z*31., wave = texture2D(uNoise, vec2(who*.137, vUvs.y*.22)).g - .5;
+    // 粗槽把一缕分成三四股，细槽是发丝
+    float x = vUvs.x*34. + wave*2.2, r = silk(x + floor(who)*17.), r2 = .6*silk(x*1.9 + 5.3) + .4*silk(x*.45 + 9.7), show = fadeDetail(vec2(x));
+    float y = vUvs.x*4.3 + wave*1.1 + who, ndv = max(dot(n, normalize(cameraPosition - vWorld)), 0.), ply = .5 + .5*cos(y*6.2832), top = smoothstep(.3, .8, vBake.x);
+    float close = fadeDetail(vec2(vUvs.x*7.));                        // 远了槽和丝都化开，只剩大块明暗，不闪
+    ply = mix(.6, ply, close); top *= close;
+    vec4 broad = texture2D(uNoise, vec2(who*.071 + vUvs.x*.08, vUvs.y*.09));
+    albedo = albedo*1.3 + .004;                                     // 头发会透一点光，照颜色本身算会死黑
+    albedo *= (.7 + .6*mix(.5, r, show))*(.84 + .32*broad.r)*(.86 + .28*vBake.z)*mix(.86, 1.04, ply);
+    ${grey > 0 ? /* glsl */ `float side = smoothstep(.2, .9, abs(vOwnN.x)), much = ${f(grey)}*(.7 + .45*side) + .35*(vBake.z - .5) + .5*(broad.g - .5), white = mix(clamp(much, 0., 1.), smoothstep(-.32, .32, much - r2), .38*show);
+    albedo = mix(albedo, vec3(.25, .243, .23)*(.94 + .1*r)*mix(.9, 1.03, ply), white);` : ''}
+    albedo *= mix(vec3(.13, .11, .11), vec3(1.), vBake.x);
+    open = mix(.15, 1., vBake.x*vBake.x);
+    n = leaned(n, vOwn, normalize(vSide)*top*(.05*sin(fract(x)*6.2832)*show + .15*sin(y*6.2832)));
+    // 每根发丝是个小圆柱，光顺着它拉成一条：一圈头发连起来就是那道亮带
+    n = grooved(n, vOwn, normalize(vSide), .8*top, .05*(r - .5)*show);
+    rough += .3*(r - .5)*show + .25*(1. - top); rough = mix(.62, rough, close);
+    // 背光那边也看得出一缕缕：天光顺着缕面滑过去的一层柔亮
+    glow += (uHorizon + uZenith)*(.035 + albedo)*(.42 + .5*pow(1. - ndv, 3.))*(.55 + .3*ply + .3*r*show)*smoothstep(-.7, .6, n.y)*open;
+    ${BOUNCE}
+  }`.split('vBake.x').join('clamp(vBake.x, 0., 1.)'), // 细缕的边上插值会越界，不夹住远看有白点
+});
 /** 旧皮鞋：vUvs.x 是离地多高（1 大约是鞋帮），鞋底和沿条颜色浅一点 */
 export const leather = (color: V3, sole: number): Look => ({
   color, roughness: 0.55, declare: RAISED,
