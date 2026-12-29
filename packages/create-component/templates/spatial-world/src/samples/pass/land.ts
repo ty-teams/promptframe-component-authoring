@@ -25,7 +25,7 @@ export const height = (x: number, z: number) => {
 export const lightSpot = (groundAt: (x: number, z: number) => number, first: V3) => (i: number, random: () => number): OneLight => {
   if (!i) return {at: first, bright: 1, wait: 40};
   const bell = () => (random() + random() + random() - 1.5) * 1.15, kind = random();
-  let z = 0, x = 0;
+  let z: number, x: number;
   if (kind < 0.13) {        // 歇脚的
     const camp = Math.floor(random() * 23), wide = 30 + 150 * lot(camp + 40) ** 2, at = 700 - 640 * camp - 400 * lot(camp);
     z = at + bell() * wide * 1.6; x = roadAt(at) + wander(camp * 7.7) * 520 + bell() * wide * 1.6;
