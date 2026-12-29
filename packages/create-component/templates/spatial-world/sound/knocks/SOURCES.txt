@@ -48,8 +48,8 @@ pen-1                           WritingPen.wav              vsipereck        htt
 tock-1 tock-2 tock-3            Clock                       derjuli          https://freesound.org/s/426221/
 room-1（两条叠起来）            Clock（两下之间的空当）     derjuli          https://freesound.org/s/426221/
                                 Viento noche.wav            josecruz98       https://freesound.org/s/393004/
-grass-1（风过树叶，听着和高草一样）  RustlingLeaves01.wav   nickyg11p        https://freesound.org/s/390849/
-hook-1                          Chain pulley 750kg - Pulled up 1 short  ldezem  https://freesound.org/s/386172/
+grass-1                         wind in bushes edited.wav   mricken1         https://freesound.org/s/380941/
+hook-1                          TubeSqueak04_NTG3.wav       uwesoundboiz     https://freesound.org/s/109826/
 birds-1                         bird_4.wav                  0b111            https://freesound.org/s/431746/
 flutter-1（两条叠起来）         paper_rustle_2.wav          StarTowerStudio  https://freesound.org/s/426815/
                                 flapping cloth.wav          memuse           https://freesound.org/s/280205/

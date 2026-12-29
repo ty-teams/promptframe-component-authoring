@@ -544,8 +544,8 @@ def clock(t, g):
 
 
 def hook(t, g):
-    """挂在钩子上的铁提手晃过去磨一下，很轻"""
-    tape('hook-1', t, 0.5 * g, rng.uniform(0.62, 0.74), rng.uniform(0.5, 0.66), send=0.1)
+    """挂在钩子上的铁提手晃过去，吱地磨一下，很轻"""
+    tape('hook-1', t, 0.5 * g, rng.uniform(0.56, 0.66), rng.uniform(0.5, 0.66), send=0.1)
 
 
 def tramp(t, g):

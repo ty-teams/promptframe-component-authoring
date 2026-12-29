@@ -24,9 +24,9 @@
 
 ```ts
 export const world = createFilm({title: '片名', description: '一句话', voice, fonts: ['title.woff2'], scenes: [
-  {scene: street},   // 跟拍
-  {scene: room, enter: {through: pane}},   // 穿过一扇窗、一张图、一滴水。pane 写法同一条路的门，最后一段镜头自己冲过去
-  {scene: sky, enter: {same: [{at: LAMP, size: 0.2}, {at: MOON, size: 60}]}},   // 灯就是月亮：同一处、一样大，别的都换掉
+  {scene: street},  // 跟拍
+  {scene: room, enter: {through: pane}},  // 穿过一扇窗、一张图、一滴水。pane 写法同一条路的门，最后一段镜头自己冲过去
+  {scene: sky, enter: {same: [{at: LAMP, size: 0.2}, {at: MOON, size: 60}]}},  // 灯就是月亮：同一处、一样大，别的都换掉
 ]});
 ```
 
@@ -36,7 +36,7 @@ export const world = createFilm({title: '片名', description: '一句话', voic
 
 ```ts
 const HERO: V3 = [0, 0.5, 0];
-const camera: CameraKey[] = [   // 相对主角写。两行之间平滑走过，加 hold: 4 是到了停四秒。fov 是竖直视角
+const camera: CameraKey[] = [  // 相对主角写。两行之间平滑走过，加 hold: 4 是到了停四秒。fov 是竖直视角
   {beat: 'in', at: 0, eye: [-3, 1, 8], look: [0, 0, 0], fov: 34},
   {beat: 'stay', at: 0, eye: [0, 0.6, 5], look: [0, 0.2, 0], fov: 34, hold: 5},
 ];
@@ -46,44 +46,44 @@ const light: Light = {sun: sunAt(30, -60), sunColor: [5, 4, 2.8], zenith: [0.025
 export const room: Scene = {
   beats: [{id: 'in', seconds: 6, label: '看见主角'}, {id: 'stay', seconds: 8, label: '停下来读'}],
   words: {title: '标题'},
-  narration: [{beat: 'in', offset: 0.3, seconds: 2, text: '第一句旁白。'}],   // 都是秒。seconds 先估，配好音以后照录音走。前一句放完就能接下一句
+  narration: [{beat: 'in', offset: 0.3, seconds: 2, text: '第一句旁白。'}],  // 都是秒。seconds 先估，配好音以后照录音走。前一句放完就能接下一句
   sound: {
     layers: [{kind: 'air', from: ['in', 0], to: ['stay', 1], gain: 0.5}],
     hits: [{kind: 'thud', at: ['stay', 0], gain: 0.6}],
     pads: [{from: ['in', 0], to: ['stay', 1], notes: [110, 165], gain: 0.5}],
   },
-  grade: {...studio, bloom: 0.07}, air: {haze: 0.03, veil: 0, disc: 0, stars: 0},   // 调色；远处变灰、薄云、日轮、星星
+  grade: {...studio, bloom: 0.07}, air: {haze: 0.03, veil: 0, disc: 0, stars: 0},  // 调色；远处变灰、薄云、日轮、星星
   createPath: timeline => ({
     lightAt: () => light, subjectAt: () => HERO,
     cameraAt: follow(timeline, createRig(timeline, camera), () => HERO),
   }),
-  build(stage) {   // 这里拿不到时间线，时刻都在 update 里取
+  build(stage) {  // 这里拿不到时间线，时刻都在 update 里取
     const {three, noise, air, words} = stage;
-    const sky = createSky(three, noise, air);   // 不放它，背景是黑的
+    const sky = createSky(three, noise, air);  // 不放它，背景是黑的
     const floor = createFloor(stage, {color: [0.07, 0.07, 0.07] /* 必填 */, wet: 0.5, rough: 0.4, height: 0});
-    const shop = createWorkshop(stage, {size: 1});   // 屋子、墙、桌椅、机器都用它拼，一块一行。size 是整件多大
-    shop.box([1, 1, 1], skins.wood(), {at: [0, 0, 0]});   // 料还有 paint iron steel brass copper concrete cloth plain，括号里写颜色
-    const box = shop.build();   // 并成一件。不动的全拼在一件里，会动的各拼一件
-    const shadow = createShadow(stage, [box], {center: [0, 0, 0], reach: 9, size: 1536});   // 前两项必填，reach 是从中心往四周多远
-    shadow.cover(floor, box);   // 谁接影子
-    const page = createPage(three);   // 版面，调完色才盖上去，颜色写多少是多少。横屏按 1280×720 像素写
+    const shop = createWorkshop(stage, {size: 1});  // 屋子、墙、桌椅、机器都用它拼，一块一行。size 是整件多大
+    shop.box([1, 1, 1], skins.wood(), {at: [0, 0, 0]});  // 料还有 paint iron steel brass copper concrete cloth plain，括号里写颜色
+    const box = shop.build();  // 并成一件。不动的全拼在一件里，会动的各拼一件
+    const shadow = createShadow(stage, [box], {center: [0, 0, 0], reach: 9, size: 1536});  // 前两项必填，reach 是从中心往四周多远
+    shadow.cover(floor, box);  // 谁接影子
+    const page = createPage(three);  // 版面，调完色才盖上去，颜色写多少是多少。横屏按 1280×720 像素写
     const title = page.add(createText(three, {
       text: words.title ?? '', size: 88, color: hex('#ffffff'),  // 这三项必填
-      family: 'title',   // 自带的特粗宋体，换文件就换字。不写是黑体，还有 serif，粗细写 weight
-      align: 'left', spacing: 0, lineHeight: 1.25, sharp: 2,   // fit: 最宽多少
-    }), 84, 620);   // 左端 x、基线 y
+      family: 'title',  // 自带的特粗宋体，换文件就换字。不写是黑体，还有 serif，粗细写 weight
+      align: 'left', spacing: 0, lineHeight: 1.25, sharp: 2,  // fit: 最宽多少
+    }), 84, 620);  // 左端 x、基线 y
     const parts = [sky, floor, box, shadow, page];
     return {
       objects: [shadow.mesh, sky.mesh, floor.mesh, box.mesh, page.group],
       update(path, t) {
-        const on = path.timeline.when('stay', 0.2);   // 这一刻是第几秒
-        box.place(0, HERO, [1, 1, 1], [0, t * 0.3, 0]);   // 第几个、位置、大小、转角。不动的在 build 里摆一次就行
+        const on = path.timeline.when('stay', 0.2);  // 这一刻是第几秒
+        box.place(0, HERO, [1, 1, 1], [0, t * 0.3, 0]);  // 第几个、位置、大小、转角。不动的在 build 里摆一次就行
         box.commit();
         shadow.refresh();
-        page.follow(path.cameraAt(t));   // 漏了，字就不在画面里
-        title.rise((t - on) / 1.6);   // 1.6 秒里逐字升起来。还有 melt 由虚变实、show 透明度、wipe 从左往右露
+        page.follow(path.cameraAt(t));  // 漏了，字就不在画面里
+        title.rise((t - on) / 1.6);  // 1.6 秒里逐字升起来。还有 melt 由虚变实、show 透明度、wipe 从左往右露
       },
-      resize: floor.setSize,   // 漏了，倒影会糊
+      resize: floor.setSize,  // 漏了，倒影会糊
       dispose() { for (const part of parts) part.dispose(); },
     };
   },
@@ -106,6 +106,7 @@ export const room: Scene = {
 - **灯**（桌面、书房、夜里的戏）：`createPath` 里写 `lampsAt: t => [{at, aim, color, power, size, beam}]`，最多四盏，近亮远暗，影子和倒影自动有。不写 `aim` 就四面都照：马灯、篝火。写法在 `../stage/lamps.ts` 开头，样子看 `samples/desk/`。
 - **逐个亮起**：`createSolids` 加 `pick: i => [i, 0, 0, 0], declare: 'uniform float uLit;', uniforms: {uLit: {value: 0}}`，surface 写 `glow += vec3(1., .6, .2)*clamp(uLit - vPick.x, 0., 1.);`，update 里把 `box.uniforms.uLit.value` 从 0 加到个数。
 - **草地**：`../stage/grass.ts` 的 `createGrass(stage, {center, height, wind})`，灯从草尖透过来，风一阵阵过。照 `samples/meadow` 改。
+- **成片的灯、大山、天亮**：`../stage/lights.ts` 的 `createLights`，近了一盏盏，远了连成河；`../stage/mountains.ts` 的 `createMountains`，`dawn(几度)` 让明暗线从山尖爬到谷底。照 `samples/pass` 改。
 - **一个接一个**（骨牌、灯一盏盏亮、产量一年年翻）：`../stage/chain.ts` 里 `createChain` 排好每一下在第几秒，`chainSound` 照它配出整条声音，越大越沉，`createChase` 跟着越来越大的那个拍。样子看 `samples/transitions/relay.ts`。
 - **平面版面**：幕表里写 `look: plain()`（文件 plain），颜色原样显示。底色：`const back = createPage(three, {behind: true})`，`back.block(颜色, 0, 0, 1280, 720)`，也要 `follow`。
 - **成像**：`grade` 还能改 `exposure: 1, vignette: .16, rays: 0, tone: .3`，后几项越大越浓。白东西成了死白就把 `exposure` 降到 .5。
@@ -185,15 +186,16 @@ createSolids(stage, {geometry: new three.BoxGeometry(1, 1, 1), color: hex('#ffff
 - **`musicbox` 讲东西里面怎么工作先看它**：42 秒竖屏，钻进八音盒看零件。齿轮和抛光金属直接拿走。
 - 三部各有 `README.md`。
 - `meadow` 9 秒，夜里一盏马灯。
+- `pass` 20 秒横屏，从一盏灯退到满路的灯，天亮看见雪山。
 - `flow` 17 秒，风推叶片，电进灯。讲原理时看它。
-- `toycar` 10 秒，灯管扫过一辆模型车。看模型、漆面和金属。
+- `toycar` 10 秒，灯管扫过一辆模型车。看漆面和金属。
 - `handover` 10 秒，一只手把杯子递到小手里。有人做事时看它。
 - `waiting` 12 秒，男孩等妈妈回家。看人物演戏。
 - `downpour` 24 秒横屏，街上突然下雨，一群人各有反应。看人群戏。
-- `hallway` 13 秒，第一视角追着皮球跑过走廊。
-- `harbor` 9.7 秒横屏，小渔船，镜头从浪尖升到云上。看海和高空。
+- `hallway` 13 秒，第一视角追着皮球跑。
+- `harbor` 9.7 秒横屏，镜头从浪尖升到云上。看海和高空。
 - `freighter` 10 秒横屏，旧货轮，看漆、锈和船头浪花。
-- `summit` 13 秒，热气球出云，山顶炸开。看云、烟、火。
+- `summit` 13 秒，热气球出云，山顶炸开。看云烟火。
 - `dive` 9.2 秒横屏，水上飞机扎进峡湾。机位由 `../stage/flight.ts` 从路线算出来。
 - `tower` 12 秒，线冲出图表，纸一折折往上接。
 - `dolphin` 8.6 秒横屏，海豚穿过鱼群。水下的零件在 `../stage/underwater.ts`。
@@ -204,7 +206,7 @@ createSolids(stage, {geometry: new three.BoxGeometry(1, 1, 1), color: hex('#ffff
 
 ```ts
 focus: (path, t) => {
-  const {eye} = path.cameraAt(t);                                    // HERO 是主角这一刻的位置
+  const {eye} = path.cameraAt(t);  // HERO 是主角这一刻的位置
   return {distance: Math.hypot(eye[0] - HERO[0], eye[1] - HERO[1], eye[2] - HERO[2]), blur: 0.6};
 },
 ```
@@ -216,27 +218,27 @@ focus: (path, t) => {
 ## 跑和看图
 
 ```bash
-npm install && npm run build                                # 查类型并打包；会清空 dist/，之后要重跑下面两条
-node --import ./tools/ts.mjs tools/plan.mjs                 # Node 22.18 以上不用装依赖，旧一些的先 npm install
+npm install && npm run build  # 查类型并打包；会清空 dist/，之后要重跑下面两条
+node --import ./tools/ts.mjs tools/plan.mjs  # Node 22.18 以上不用装依赖，旧一些的先 npm install
 python3 sound/make_sound.py dist/cues.json dist/sound.wav
-npx promptframe validate . && npx promptframe check .       # 实时看用 npx promptframe dev .
+npx promptframe validate . && npx promptframe check .  # 实时看用 npx promptframe dev .
 ```
 
-看图用这条，不用先构建，不用作品：
+看图不用先构建：
 
 ```bash
-npx promptframe shot .                               # 每段一帧，拼成 .promptframe/shots/sheet.jpg，格子上写着段名和秒数
-npx promptframe shot . --at in:0.1:0.9:4,stay:0.2    # 「in」从一成到九成取四帧，加上「stay」的两成处。--width 1280 看大图
+npx promptframe shot .  # 每段一帧，拼成 .promptframe/shots/sheet.jpg，格子上写着段名和秒数
+npx promptframe shot . --at in:0.1:0.9:4,stay:0.2  # 「in」从一成到九成取四帧，加上「stay」的两成处。--width 1280 看大图
 ```
 
-浏览器在后台留五分钟，要看的几帧尽量一次拍完。拍完会自动放一张小图到作品聊天区，用户看得到进展；不想放就加 `--no-chat`。`plan.mjs` 会列出该看哪几帧。每一轮看四样：
+要看的几帧尽量一次拍完。拍完会自动放一张小图到作品聊天区；不想放就加 `--no-chat`。`plan.mjs` 会列出该看哪几帧。每一轮看四样：
 
 1. 每段一帧：不看字，看得出讲的是什么吗？主角在画面里吗？
 2. 硬切的前后两帧、交接的前中后：认得出在哪里吗？有没有跳？
 3. 停下来那一帧：字清楚吗？字后面干净吗？
 4. 整片缩成一张小图：像你写下的样子吗？先改最弱的一格。
 
-机位、光、快慢拿不准，用 `../stage/compare.ts` 把几版并排画进一帧，拍一张就能比；也能往下排成隔几拍一行，或叠上字幕看清不清楚。
+机位、光、快慢拿不准，用 `../stage/compare.ts` 把几版并排画进一帧，拍一张就能比；也能隔几拍一行往下排，或叠上字幕。
 
 导出草稿以后跑 `node tools/checkup.mjs 草稿.mp4`（要有 ffmpeg），列出错了一两帧的画面、黑帧、忽明忽暗、不动的段落、硬切和无声的地方。有旁白时还会一句一行列出旁白比底声高多少。加 `--pace` 列出每个镜头多长、动多少、声音多大，加 `--phone 3.2,8` 把这几秒缩到手机那么大看字。`plan.mjs` 还会把每帧顺着、倒着、打乱各算一遍，对不上就说出是哪一帧的哪个数；`build` 里的 `update` 它查不到，写的时候每帧从头赋值，别在上一帧的值上加减。
 

@@ -55,14 +55,14 @@ export const meadow = (frame: 'landscape' | 'portrait'): World<Path> => ({
     title: '夜草地', description: '一盏马灯挂在荒草里，风一阵一阵过去。',
     beats: [{id: 'come', seconds: 3.6, label: '贴着草尖靠过去'}, {id: 'stay', seconds: 5.4, label: '停住，看风过'}],
     words: {}, narration: [], sound: {
-      // 夜风一直在，很低；两阵风各排一行草声，时刻跟着 WIND；灯荡到头，铁钩磨一下
+      // 草叶声从头铺到尾，两阵风来时各抬一点，时刻跟着 WIND；底下是很低的夜风；灯荡到头，提手轻轻吱一下
       layers: [
-        {kind: 'breeze', from: ['come', 0, -1], to: ['stay', 1, 1], gain: 0.16, pitch: [[['come', 0], 0.62], [['come', 0, 1.6], 0.84], [['come', 0, 3.4], 0.66], [['come', 0, 4.8], 0.7], [['come', 0, 5.6], 1], [['come', 0, 7.8], 0.68]]},
-        {kind: 'grass', from: ['come', 0, -1], to: ['stay', 1, 1], gain: 0.035, pitch: [[['come', 0], 0.9]]},
-        {kind: 'grass', from: ['come', 0, 0.8], to: ['come', 0, 3.4], gain: 0.13, pitch: [[['come', 0], 0.94]]},
-        {kind: 'grass', from: ['come', 0, 4.6], to: ['come', 0, 7.9], gain: [0.3, 0.13], pitch: [[['come', 0, 4.6], 0.92], [['come', 0, 5.6], 1.06], [['come', 0, 7.6], 0.9]]},
+        {kind: 'breeze', from: ['come', 0, -1], to: ['stay', 1, 1], gain: 0.07, pitch: [[['come', 0], 0.6]]},
+        {kind: 'grass', from: ['come', 0, -1], to: ['stay', 1, 1], gain: 0.1, pitch: [[['come', 0], 0.96]]},
+        {kind: 'grass', from: ['come', 0, 0.7], to: ['come', 0, 3.6], gain: 0.07, pitch: [[['come', 0], 1]]},
+        {kind: 'grass', from: ['come', 0, 4.5], to: ['come', 0, 8.2], gain: 0.13, pitch: [[['come', 0], 1.02]]},
       ],
-      hits: [{kind: 'hook', at: ['come', 0, 1.6], gain: 0.05}, {kind: 'hook', at: ['come', 0, 5.45], gain: 0.11}, {kind: 'hook', at: ['come', 0, 6.9], gain: 0.045}],
+      hits: [{kind: 'hook', at: ['come', 0, 1.75], gain: 0.02}, {kind: 'hook', at: ['come', 0, 5.6], gain: 0.035}, {kind: 'hook', at: ['come', 0, 7.05], gain: 0.018}],
       sprinkles: [], pads: [],
     },
   },
