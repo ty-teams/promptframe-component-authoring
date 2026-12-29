@@ -31,15 +31,15 @@ export function marbleAt(s: number): V3 {
 }
 
 const camera: CameraKey[] = [   // 相对弹珠写，所以它在画面里几乎不动
-  {beat: 'run', at: 0, eye: [-4.6, 2.2, 7.5], look: [0.6, 0.1, -3], fov: 40},
+  {beat: 'run', at: 0, eye: [-3.4, 2.2, 7.8], look: [0.9, 0.1, -3], fov: 40},
   {beat: 'run', at: 0.42, eye: [3.4, 1.7, 7], look: [-0.7, 0.4, -4], fov: 44},
   {beat: 'run', at: 0.8, eye: [4.6, 4.6, 8.4], look: [-0.6, -0.4, -3.2], fov: 42},
-  {beat: 'rest', at: 0.16, eye: [2.6, 7.6, 7.4], look: [0, 0.1, 0], fov: 30, hold: 5},
+  {beat: 'rest', at: 0.15, eye: [2.6, 7.6, 7.4], look: [0, 0.1, 0], fov: 30, hold: 5},
 ];
 /** 从碗上方往弹珠里看。门就是朝着镜头的那片玻璃，门里是下一幕 */
 export const marble = (t: number): Gate => {
   const [x, y, z] = marbleAt(t), face: V3 = [0.238, 0.695, 0.678];
-  return {at: [x + face[0] * RADIUS * 0.7, y + face[1] * RADIUS * 0.7, z + face[2] * RADIUS * 0.7], face, wide: 1.36, high: 1.36, round: true, soft: 0.3, melt: [0.22, 0.6], to: {at: [0, 0, 26], face: [0, 0, 1], high: 16}};
+  return {at: [x + face[0] * RADIUS, y + face[1] * RADIUS, z + face[2] * RADIUS], face, wide: 1.04, high: 1.04, round: true, soft: 0.3, melt: [0.2, 0.55], to: {at: [0, 0, 26], face: [0, 0, 1], high: 12.2}};
 };
 
 const light: Light = {sun: sunAt(27, -118), sunColor: [3.9, 2.75, 1.65], zenith: [0.05, 0.056, 0.07], horizon: [0.26, 0.2, 0.15], glow: [0.8, 0.5, 0.25], fog: 0};
@@ -102,8 +102,10 @@ function build(stage: Stage) {
     rail.turned([[1.6, 0], [1.6, 0.5], [0.6, 0.9]], beech, {at: [x, 0, z]});
   }
   const run = rail.build({wear: 0.2, grime: 0.15, dust: 0}), lathe = createWorkshop(stage, {size: 2.2}), inner = Array.from({length: 14}, (_, i): [number, number] => [(i / 13) * 8.6, dish((i / 13) * 8.6)]);
-  lathe.turned([[0, 0], [3.4, 0], [6.2, 1.4], [9.2, dish(8.6)], ...inner.reverse()], skins.wood(hex('#8a5230')), {at: BOWL});
-  const bowl = lathe.build({wear: 0.1, grime: 0.1, dust: 0});
+  lathe.turned([[0, 0], [3.4, 0], [6.2, 1.4], [9.2, dish(8.6)], ...inner.reverse()], skins.plain(hex('#8a5230'), 0.42), {at: BOWL});
+  const bowl = lathe.build({wear: 0.1, grime: 0.05, dust: 0, surface: /* glsl */ `   // 木纹顺着一个方向走，中间鼓成一个个尖拱
+    float bend = vWorld.x + 3.*texture2D(uNoise, vWorld.xz*vec2(.02, .008)).r, ring = texture2D(uNoise, vec2(bend*.09, vWorld.z*.003)).g, pore = texture2D(uNoise, vec2(bend*.8, vWorld.z*.03)).b;
+    albedo *= mix(.55, 1.25, ring)*(.78 + .4*pore); rough += .25*pore - .1;`});
 
   // 积木：贴着轨道两边站，近的从镜头边上擦过去；轨道从两座拱门里穿过
   const blocks = createWorkshop(stage, {size: 6}), paints = ['#c8452f', '#e2a63a', '#f0e4cc', '#2f5b7c', '#d8bd93', '#6f8f5a'].map(color => skins.plain(hex(color), 0.55));
@@ -142,7 +144,7 @@ function build(stage: Stage) {
 }
 
 export const chase: Scene = {
-  beats: [{id: 'run', seconds: Number(LEAVES.toFixed(2)), label: '跟着弹珠一路滚下来'}, {id: 'rest', seconds: 2.7, label: '停在碗里，看清里面的丝带'}],
+  beats: [{id: 'run', seconds: Number(LEAVES.toFixed(2)), label: '跟着弹珠一路滚下来'}, {id: 'rest', seconds: 3.1, label: '停在碗里，看清里面的丝带'}],
   sound: {
     layers: [{kind: 'rumble', from: ['run', 0], to: ['rest', 0.02], gain: [0.25, 0.6]}, {kind: 'air', from: ['run', 0], to: ['rest', 1], gain: 0.3}],
     hits: [{kind: 'knock', at: ['rest', 0.07], gain: 0.75, size: 0.4}, {kind: 'click', at: ['run', 0.02], gain: 0.5}, {kind: 'whoosh', at: ['rest', 0.8], gain: 0.7}],

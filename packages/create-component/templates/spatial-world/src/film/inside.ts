@@ -18,19 +18,19 @@ const camera: CameraKey[] = [
   {beat: 'gap', at: 0.6, eye: [-3, 2, -34], look: [0, 6, -74], fov: 58, roll: 4},
   {beat: 'gap', at: 1, eye: [-2, 3, -46], look: [0, 9, -140], fov: 56, roll: 0},
 ];
-const light: Light = {sun: sunAt(16, 14), sunColor: [3.6, 2.9, 1.9], zenith: [0.006, 0.05, 0.075], horizon: [0.03, 0.17, 0.2], glow: [1.1, 0.75, 0.35], fog: 0};
+const light: Light = {sun: sunAt(16, 14), sunColor: [2.5, 2, 1.3], zenith: [0.006, 0.05, 0.075], horizon: [0.03, 0.17, 0.2], glow: [1.1, 0.75, 0.35], fog: 0};
 
 function build(stage: Stage) {
   const {three} = stage, random = seededRandom(stage.seed + 21), sky = createSky(three, stage.noise, stage.air), ribbons = createRibbons(stage);
   // 气泡：中间几乎是空的，一圈亮边，一点高光
-  const count = 150, bubbles = createSolids(stage, {
+  const count = 260, bubbles = createSolids(stage, {
     geometry: new three.SphereGeometry(1, 32, 24), color: [0, 0, 0], count, roughness: 0.08,
     surface: /* glsl */ `
       vec3 eye = normalize(vWorld - cameraPosition); float rim = 1. - max(dot(-eye, n), 0.);
       if (rim < .52) discard;
-      glow += skyColor(reflect(eye, n))*(.35 + rim*rim);`,
+      glow += (skyColor(reflect(eye, n)) + vec3(.35, .6, .6)*pow(rim, 3.))*(.4 + rim*rim);`,
   });
-  const spots = Array.from({length: count}, (_, i) => { const a = random() * 6.283, away = 1.6 + random() * 13; return {at: [Math.cos(a) * away, Math.sin(a) * away, 24 - (i / count) * 130] as V3, size: 0.08 + 0.75 * random() ** 4, up: 0.3 + random() * 0.6}; });
+  const spots = Array.from({length: count}, (_, i) => { const a = random() * 6.283, away = 1.6 + random() * 13; return {at: [Math.cos(a) * away, Math.sin(a) * away, 24 - (i / count) * 130] as V3, size: 0.05 + 0.75 * random() ** 7, up: 0.3 + random() * 0.6}; });
   return {
     objects: [sky.mesh, bubbles.mesh, ribbons.mesh],
     update(path: {timeline: {when(id: string, u?: number): number}}, t: number) {
@@ -43,7 +43,7 @@ function build(stage: Stage) {
 }
 
 export const inside: Scene = {
-  beats: [{id: 'glide', seconds: 2.4, label: '弹珠里面，绕着丝带飞'}, {id: 'gap', seconds: 2.4, label: '从丝带的缝里挤过去'}],
+  beats: [{id: 'glide', seconds: 2, label: '弹珠里面，绕着丝带飞'}, {id: 'gap', seconds: 2.8, label: '从丝带的缝里挤过去'}],
   sound: {
     layers: [{kind: 'stream', from: ['glide', 0], to: ['gap', 1], gain: 0.35, follow: 0.6}],
     hits: [{kind: 'whoosh', at: ['gap', 0.35], gain: 0.6}], sprinkles: [{kind: 'bubbles', from: ['glide', 0], to: ['gap', 0.7], perSecond: 6, gain: 0.35}],

@@ -35,13 +35,14 @@ export function createRibbons({three, air, noise}: Stage) {
   geometry.setAttribute('position', new three.Float32BufferAttribute(position, 3));
   geometry.setAttribute('aWhere', new three.Float32BufferAttribute(where, 3));
   geometry.setIndex(index);
+  geometry.computeVertexNormals();
   const uniforms = {...air.uniforms, uNoise: {value: noise}, uAurora: {value: 0}, uColors: {value: COLORS.map(color => new three.Vector3(...color))}};
   const material = new three.ShaderMaterial({
     uniforms, side: three.DoubleSide, transparent: true, depthWrite: false, blending: three.CustomBlending, blendSrc: three.OneFactor, blendDst: three.OneMinusSrcAlphaFactor,
     vertexShader: /* glsl */ `
-      attribute vec3 aWhere; uniform float uTime; varying vec3 vWhere; varying vec3 vWorld;
+      attribute vec3 aWhere; uniform float uTime; varying vec3 vWhere; varying vec3 vWorld; varying vec3 vFace;
       void main(){
-        vWhere = aWhere;
+        vWhere = aWhere; vFace = normal;
         float far = smoothstep(30., 110., aWhere.x);
         vec3 p = position;
         p.x += (sin(aWhere.x*.07 - uTime*.9 + aWhere.z*2.)*2.2 + sin(aWhere.x*.19 + uTime*1.3 + aWhere.z)*.7)*(.15 + far)*(1.25 - aWhere.y*.6);   // 一直在慢慢飘
@@ -50,11 +51,11 @@ export function createRibbons({three, air, noise}: Stage) {
       }`,
     fragmentShader: /* glsl */ `
       ${AIR_GLSL} ${DICE_GLSL}
-      uniform sampler2D uNoise; uniform float uAurora; uniform vec3 uColors[3]; varying vec3 vWhere; varying vec3 vWorld;
+      uniform sampler2D uNoise; uniform float uAurora; uniform vec3 uColors[3]; varying vec3 vWhere; varying vec3 vWorld; varying vec3 vFace;
       void main(){
         float s = vWhere.x, v = vWhere.y; int k = int(vWhere.z + .5);
         vec3 tint = uColors[int(mod(vWhere.z + .5, 3.))], other = uColors[int(mod(vWhere.z + 1.5, 3.))], view = normalize(vWorld - cameraPosition);
-        vec3 n = normalize(cross(dFdx(vWorld), dFdy(vWorld))); if (dot(n, view) > 0.) n = -n;
+        vec3 n = normalize(vFace); if (dot(n, view) > 0.) n = -n;
         float side = 1. - abs(dot(n, view)), hem = smoothstep(0., .06, v)*smoothstep(1., .94, v);
         // 玻璃：一层层色线顺着长边走，斜着看最浓，边上一道亮
         float thread = texture2D(uNoise, vec2(s*.006, v*1.7 + vWhere.z*.37)).r, fine = texture2D(uNoise, vec2(s*.012, v*7.)).g;
@@ -64,7 +65,7 @@ export function createRibbons({three, air, noise}: Stage) {
         float gloss = pow(max(dot(n, h), 0.), 90.)*3. + pow(max(dot(n, h), 0.), 12.)*.25;
         vec3 glass = color*(uHorizon*2.2 + uSunColor*(.3 + 1.5*pow(max(dot(view, uSun), 0.), 3.)) + uZenith) + skyColor(mirror)*(.03 + .5*pow(side, 4.)) + uSunColor*gloss*.35;
         glass += (1. - hem)*(tint + .1)*(uHorizon + uSunColor*.2);
-        float body = mix(.72, .97, pow(side, 1.5))*smoothstep(100., 48., length(vWorld - cameraPosition));
+        float body = mix(.72, .97, pow(side, 1.5))*smoothstep(84., 34., length(vWorld - cameraPosition));
         // 极光：下沿最亮，往上散开变紫，一根根竖着的光在走
         float ray = texture2D(uNoise, vec2(s*.021 + uTime*.012, vWhere.z*.31)).g*.65 + texture2D(uNoise, vec2(s*.09 - uTime*.02, .4 + vWhere.z*.17)).b*.35;
         float wave = .35 + .65*smoothstep(.35, .75, texture2D(uNoise, vec2(s*.0035 - uTime*.028, vWhere.z*.23)).r);

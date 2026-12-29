@@ -17,11 +17,11 @@ import {createRibbons, HANGING} from './ribbons';
 
 /** 上一幕的那处丝带，在这里挂在哪、多大 */
 export const AURORA = {at: [0, 620, -2700] as V3, size: 420};
-const GROW = AURORA.size / HANGING.size, WHO: V3 = [-2.5, 0, -11.5];
+const GROW = AURORA.size / HANGING.size, WHO: V3 = [-1.5, 0, -11.5];
 
 const camera: CameraKey[] = [
-  {beat: 'arrive', at: 0, eye: [0.8, 2.6, 2], look: [0, 6.5, -16], fov: 50},
-  {beat: 'watch', at: 0, eye: [0, 1.5, 0], look: [0, 5.2, -16], fov: 50, hold: 9, land: 1.6},
+  {beat: 'arrive', at: 0, eye: [0.8, 2.6, 2], look: [0, 17, -50], fov: 50},
+  {beat: 'watch', at: 0, eye: [0, 1.5, 0], look: [0, 13, -50], fov: 50, hold: 9, land: 1.6},
 ];
 /** 天色：到的时候还剩一点暮色，看着看着就黑透了 */
 const lightAt = (timeline: Timeline) => (t: number): Light => {
@@ -59,7 +59,7 @@ function build(stage: Stage) {
       albedo = mix(albedo + vec3(.16, .3, .34)*crack, vec3(.62, .72, .82), snow*.85); wet *= 1. - .8*snow - .4*crack; rough += .5*snow + .1*grain.g;`,
   });
   const snow = createSolids(stage, {
-    geometry: createRange(stage), color: [0.42, 0.5, 0.62], roughness: 0.9, uniforms: {uShine: shine}, declare: 'uniform float uShine;',
+    geometry: createRange(stage), color: [0.33, 0.4, 0.52], roughness: 0.9, uniforms: {uShine: shine}, declare: 'uniform float uShine;',
     surface: /* glsl */ `
       vec4 g = noiseOn(vWorld*.0021, n), f = noiseOn(vWorld*.009, n);
       n = bumped(n, vWorld*.0021, 34.);
@@ -78,7 +78,7 @@ function build(stage: Stage) {
   });
   const who = shop.build({wear: 0, grime: 0, dust: 0.1}), shadow = createShadow(stage, [who], {center: [WHO[0], 1, WHO[2]], reach: 5, size: 1024});
   shadow.cover(lake, who);
-  const page = createPage(three), note = page.add(createText(three, {text: stage.words.note ?? '', size: 34, weight: 500, color: [0.92, 0.95, 0.98]}), page.width * 0.066, page.height * (page.height > page.width ? 0.7 : 0.92));
+  const page = createPage(three), note = page.add(createText(three, {text: stage.words.note ?? '', size: 34, weight: 500, color: [0.92, 0.95, 0.98]}), page.width * 0.066, page.height * 0.13);
   return {
     objects: [shadow.mesh, sky.mesh, lake.mesh, snow.mesh, who.mesh, ribbons.mesh, page.group], resize: lake.setSize,
     update({timeline, cameraAt}: Path, t: number) {
@@ -94,7 +94,7 @@ function build(stage: Stage) {
 }
 
 export const lake: Scene = {
-  beats: [{id: 'arrive', seconds: 1.4, label: '丝带成了极光，下面是结冰的湖'}, {id: 'watch', seconds: 4.4, label: '停下来看，天黑透，星星出来'}],
+  beats: [{id: 'arrive', seconds: 1.6, label: '丝带成了极光，下面是结冰的湖'}, {id: 'watch', seconds: 3.8, label: '停下来看，天黑透，星星出来'}],
   words: {note: '从这里开始'},
   sound: {
     layers: [{kind: 'wind', from: ['arrive', 0], to: ['watch', 1], gain: 0.3}], hits: [{kind: 'chime', at: ['watch', 0.12], gain: 0.4}],

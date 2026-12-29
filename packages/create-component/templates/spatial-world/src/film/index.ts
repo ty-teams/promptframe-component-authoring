@@ -14,6 +14,6 @@ export const world = createFilm({
   scenes: [
     {scene: chase},                                      // 跟拍：贴着弹珠一路滚下来，停在碗里
     {scene: inside, enter: {through: marble}},           // 穿行：钻进弹珠，绕着丝带飞
-    {scene: lake, enter: {same: [HANGING, AURORA]}},     // 机位几乎不动：丝带就是极光，天自己黑下来
+    {scene: lake, enter: {same: [HANGING, AURORA], takes: 3.4}},     // 机位几乎不动：丝带就是极光，天自己黑下来
   ],
 });
