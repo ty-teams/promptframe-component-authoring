@@ -69,6 +69,9 @@ surge-1                         Water splash, emptying a bucket 8（放慢）  w
 smooth-1                        News Paper, open, fold, crinkle.mp3  JohnsonBrandEditing  https://freesound.org/s/173935/
 smooth-2                        Opening_Letter.wav          kmyers1316       https://freesound.org/s/344597/
 smooth-3                        Writing,Pen,Signature,Paper.wav  Mediaman57  https://freesound.org/s/347150/
+sewing-1（首尾接成一圈）        sewing_machine.wav          j1987            https://freesound.org/s/72674/
+cloth-1                         Skinnjacka.wav              Ryding           https://freesound.org/s/97167/
+cloth-2 cloth-3                 8.wav                       adcbicycle       https://freesound.org/s/13849/
 squeeze-1（放慢）               Paper Crumble.wav           tberger2168      https://freesound.org/s/405320/
 groan-1 groan-2 groan-3         floorboards creaking（放慢）  stondi      https://freesound.org/s/248258/
 leaves-1                        F8_wind leaves.mp3          Iamgiorgio       https://freesound.org/s/371719/

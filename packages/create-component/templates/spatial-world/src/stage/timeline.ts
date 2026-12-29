@@ -107,11 +107,20 @@ export function pauses(when: number[], keys: {hold?: number; land?: number; rush
   return {rows, at: rows.map(row => row.at), pace};
 }
 
-/** 连续镜头：过每个机位，速度不断；写了 hold 的那一行停几秒再走 */
-export function createRig(timeline: Timeline, keys: CameraKey[]) {
+/**
+ * 连续镜头：过每个机位，速度不断；写了 hold 的那一行停几秒再走。
+ * 一口气从针尖拉到全身，远近差十倍以上时加 {times: true}：远近按倍数走，拉起来才匀，不会一下子就远了。差上千倍用 zoom.ts 的 createLogRig。
+ * 机位想写成“看哪、离多远、从哪边、多高”：eye: add(look, scale(sunAt(多高, 哪边), 多远))，哪边 180 是正前方，150 是往画面右边绕 30 度
+ */
+export function createRig(timeline: Timeline, keys: CameraKey[], {times = false} = {}) {
   const {rows, at, pace} = pauses(keyTimes(timeline, keys, '机位表'), keys, timeline.total);
-  const eye = curve3(at, rows.map(({key, late}) => late ? add(keys[key]!.eye, scale(driftOf(keys, key), late)) : keys[key]!.eye));
+  const eyes = rows.map(({key, late}) => late ? add(keys[key]!.eye, scale(driftOf(keys, key), late)) : keys[key]!.eye);
   const look = curve3(at, rows.map(({key}) => keys[key]!.look));
+  const byTimes = () => {
+    const away = eyes.map((spot, i) => less(spot, keys[rows[i]!.key]!.look)), side = curve3(at, away.map(v => scale(v, 1 / Math.hypot(...v)))), far = curve(at, away.map(v => Math.log(Math.hypot(...v))));
+    return (t: number) => { const way = side(t); return add(look(t), scale(way, Math.exp(far(t)) / Math.hypot(...way))); };
+  };
+  const eye = times ? byTimes() : curve3(at, eyes);
   const fov = curve(at, rows.map(({key}) => keys[key]!.fov));
   if (!keys.some(key => key.roll)) return (exact: number): Framing => { const t = pace(exact); return {eye: eye(t), look: look(t), fov: fov(t)}; };
   const roll = curve(at, rows.map(({key}) => keys[key]!.roll ?? 0));

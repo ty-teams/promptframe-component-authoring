@@ -274,7 +274,7 @@ def dread(a, b, gain, follow, pitch, along=None):
 
 
 REAL = {'roll': roll, 'dread': dread, 'breeze': going('breeze-1', 0.4, 3.3), 'sea': going('sea-1', 0.5, 2.3), 'deep': going('deep-1', 0.9, 2.5), 'gurgle': going('gurgle-1', 0.6, 1.9), 'engine': going('engine-1', 0.5, 0), 'rapids': going('rapids-1', 0.5, 1.5), 'pen': going('pen-1', 0.5, 0), 'room': going('room-1', 0.5, 1.5), 'grass': going('grass-1', 0.5, 2.6), 'valley': going('valley-1', 0.5, 2.7), 'leaves': going('leaves-1', 0.5, 2.2),
-        'wings': going('wings-1', 0.6, 1.7), 'starlings': going('starlings-1', 0.5, 2.9), 'boil': going('boil-1', 0.42, 0, 1), 'sizzle': going('sizzle-1', 0.6, 0, 1, 0.05), 'birds': going('birds-1', 0.5, 0.012), 'flutter': going('flutter-1', 0.6, 0.02), 'taut': going('taut-1', 0.6, 0.012)}
+        'wings': going('wings-1', 0.6, 1.7), 'starlings': going('starlings-1', 0.5, 2.9), 'boil': going('boil-1', 0.42, 0, 1), 'sizzle': going('sizzle-1', 0.6, 0, 1, 0.05), 'birds': going('birds-1', 0.5, 0.012), 'flutter': going('flutter-1', 0.6, 0.02), 'taut': going('taut-1', 0.6, 0.012), 'sewing': going('sewing-1', 0.5, 0, 1)}
 for layer in SOUND['layers']:
     if layer['kind'] in REAL:
         REAL[layer['kind']](at(layer['from']), at(layer['to']), layer['gain'], layer.get('follow', 0), layer.get('pitch'), *([layer['along']] if 'along' in layer else []))
@@ -717,6 +717,7 @@ HITS = {
     'chop': lambda t, g: tape('chop-1', t, 0.65 * g, 1, 0.5, send=0.06),  # 连着四刀一整串。别拆成单刀：屋里的底声一开一关，就成了锯木头
     'dish': lambda t, g: tape('dish-1', t, 0.7 * g, 1, rng.uniform(0.44, 0.56), send=0.08, edge=0.001),
     'smooth': lambda t, g: tape(one_of('smooth'), t, g, 1, rng.uniform(0.42, 0.58), send=0.06),  # 一张薄纸折过去、压平。原速放，一变调就像玩具叫
+    'cloth': lambda t, g: tape(one_of('cloth'), t, g, 1, rng.uniform(0.42, 0.58), send=0.06),  # 手扯一下布、放下来
     'squeeze': lambda t, g: tape('squeeze-1', t, 1.0 * g, rng.uniform(0.95, 1.05), rng.uniform(0.42, 0.58), send=0.06),  # 揉纸，放慢、压闷
     'groan': lambda t, g: tape(one_of('groan'), t, 0.8 * g, rng.uniform(0.94, 1.04), rng.uniform(0.35, 0.65), send=0.15, born=HAND),  # 老地板，放慢一半
     'riser': riser,

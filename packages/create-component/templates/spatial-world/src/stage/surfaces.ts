@@ -159,6 +159,21 @@ export const woven = ({color = hex('#8d7a5c'), scale = 1}: Choice = {}) => ({
   }`,
 });
 
+/** 棉布的经纬：一上一下，凑近才看得见，远了化成一片匀净的颜色，带竹节和洗出来的深浅。p 是在布上的位置，米；cloud 是大片的深浅，0 到 1。布会动、会卷，自己带了布面坐标时直接用它 */
+export const WEAVE = /* glsl */ `
+  vec3 weave(vec3 c, vec2 p, float cloud){ vec2 q = p*1500.; float show = fadeDetail(q); vec2 cell = floor(q), f = fract(q) - .5; float over = mod(cell.x + cell.y, 2.), hill = cos(3.1416*(over > .5 ? f.y : f.x))*(.7 + .3*cos(3.1416*(over > .5 ? f.x : f.y)));
+    vec4 slub = texture2D(uNoise, vec2(p.x*1.7, p.y*46.)), drift = texture2D(uNoise, vec2(p.x*41., p.y*2.1));
+    return c*mix(1., .58 + .58*hill, show*.8)*(.93 + .1*slub.g + .08*(drift.g - .5))*(.95 + .1*cloud); }`;
+/** 洗过的棉布：衣服、被单、窗帘。scale 是一个单位当几米，人按 1 个单位搭就写 1.7。颜色照亮的写，太阳底下才干净；做成一张时加 thin: true */
+export const cotton = ({color = hex('#98b8d6'), scale = 1}: Choice = {}) => ({
+  color, roughness: 0.95, gloss: 0, declare: WEAVE,
+  surface: /* glsl */ `{
+    vec3 m = abs(normalize(vOwnN));
+    vec2 p = (m.y > m.x && m.y > m.z ? vOwn.xz : m.x > m.z ? vOwn.zy : vOwn.xy)*${float(scale)};
+    albedo = weave(albedo, p, texture2D(uNoise, p*vec2(1.1, .8)).g);
+  }`,
+});
+
 /** 砖墙：错缝、灰缝凹进去、每块深浅不一。按面朝前（xy）铺，一块长约 0.36 个单位 */
 export const brick = ({color = hex('#8a4332'), scale = 1}: Choice = {}) => ({
   color, roughness: 0.9,
