@@ -9,7 +9,6 @@
  * 太阳升过这个角度就照到，所以线的形状就是对面山的影子，不用画。sunrise 是日出在哪边，和 sunAt 的第二个数一样，太阳要一直从那边来。
  * 光、天色、远近的灰照 lightAt 和 air 走，air 里写上 thick（1500 左右）高处才透。山谷很深时，太阳真要升到三十度才照进谷底，戏等不了，就用 dawn 快一点放。
  */
-import type * as THREE from 'three';
 import {AIR_GLSL, DETAIL_GLSL} from './air';
 import {clamp01, ease, mix, seededRandom, type V3} from './maths';
 import type {Stage} from './types';
