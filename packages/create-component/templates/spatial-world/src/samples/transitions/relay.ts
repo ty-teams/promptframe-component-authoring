@@ -6,7 +6,7 @@
  *   越倒越大、越大越沉   LINE、HIT、tipped：一共几块、每块多大、哪一刻倒（stage/chain.ts）、倒了多少度
  *   三处地方一条路       gate 和 createRoad：相框、大门是两扇门（road.ts），两边地面一样高，队伍在一条线上。只要一处，留一个 create
  *   镜头跟着尺寸走       beside：机位照正在倒的那块的个头写，块越大退得越远、抬得越高，它在画面里总是那么大
- *   落地有分量           createChips（碎块）、jolt（镜头一震）、look 里的 volume（扬尘）
+ *   落地有分量           createChips（碎块）、jolt 和 sink（镜头一震、一沉）、quake（沙纹一抖）、look 里的 volume 和 DUST（尘土贴着地推开一圈）
  *   声音跟着尺寸变       LANDINGS：每块砸到下一块的时刻、多大、多低、响多久，配音直接读它
  */
 import type * as THREE from 'three';
@@ -32,12 +32,14 @@ const PLACES: Place[] = ['desk', 'snow', 'sand'];
 const FIRST = 0.055, GROW = 1.35, GAP = 0.85;
 /** 每处几块，多厚、多宽（按自己的高算） */
 const RUNS: Record<Place, {count: number; thick: number; wide: number}> = {desk: {count: 7, thick: 0.17, wide: 0.52}, snow: {count: 6, thick: 0.075, wide: 0.47}, sand: {count: 6, thick: 0.24, wide: 0.6}};
-/** 第几秒碰倒第一块；一米高的那块多久砸到下一块，别的照高度的平方根放长，四倍高就慢一倍；最后一块倒完再看几秒 */
-const BEGIN = 1.3, PACE = 0.38, REST = 2.2;
+/** 第几秒碰倒第一块；一米高的那块多久砸到下一块，别的照高度的平方根放长，四倍高就慢一倍；最后一块倒完再看几秒，等尘土落 */
+const BEGIN = 1.3, PACE = 0.38, REST = 3.6;
 /** 机位和看哪里，按正在倒的那块的高算：往前、往上、往旁边 */
 const EYE: V3 = [-1.12, 0.8, 1.62], LOOK: V3 = [1.05, 0.88, -0.35], FOV = 48;
 /** 十米的一块砸下来，镜头震多少度 */
 const SHAKE = 0.24;
+/** 最后一块拍在地上：尘土贴着地推出去多远、堆多高（按它的高算），几秒落完；镜头沉多少（也按它的高算） */
+const DUST = {far: 2.1, high: 0.46, lasts: 5}, SINK = 0.03;
 
 /** 整条队伍：在哪一处、第几块、多高、脚尖站在哪（x） */
 const LINE: {run: Place; k: number; tall: number; foot: number}[] = [];
@@ -88,11 +90,14 @@ const air = {haze: 0.0022, veil: 0.9, disc: 1, stars: 0};
 /** 大块落地，镜头跟着地面一震：按尺寸涨，小块几乎没有 */
 const jolt = (t: number) => LANDINGS.reduce((sum, {at, tall}, i) => { const s = t - at; return s < 0 ? sum : sum + SHAKE * (i === LAST ? 1.6 : 0.6) * (tall / 10) ** 1.4 * Math.exp(-s * 6) * Math.sin(s * 34); }, 0);
 
+/** 最后一下，镜头跟着地面往下一沉，再慢慢回来 */
+const sink = (t: number) => { const s = t - LANDINGS[LAST]!.at; return s < 0 ? 0 : SINK * END.tall * (1 - Math.exp(-s * 22)) * Math.exp(-s * 2.2) * Math.cos(s * 5); };
+
 /** 看热闹的人，一米七上下。从第几块碑旁边站，往前、往旁边几米 */
 const coat = (color: string) => wool({color: hex(color), scale: 3});
 const CROWD: {by: number; at: [number, number]; look: ActorLook}[] = [
-  {by: 14, at: [2.2, 2.9], look: {height: 1.72, heads: 6, wear: 'robe', top: coat('#7a3322')}}, {by: 14, at: [3, 3.3], look: {height: 1.62, heads: 5.8, hair: 'bun', wear: 'skirt', top: coat('#2c5a60')}},
-  {by: 16, at: [2.6, 3.5], look: {height: 1.75, heads: 6, wear: 'robe', top: coat('#3a4a6a')}}, {by: 16, at: [3.5, 3.9], look: {height: 1.15, heads: 4.6, top: coat('#c08a2a')}}, {by: 18, at: [20, 1.5], look: {height: 1.75, heads: 6, wear: 'robe', top: coat('#40302a')}}, {by: 18, at: [21.3, 1.1], look: {height: 1.64, heads: 6, hair: 'bun', wear: 'robe', top: coat('#6a4a2a')}},
+  {by: 14, at: [2.2, 3.7], look: {height: 1.72, heads: 6, wear: 'robe', top: coat('#7a3322')}}, {by: 14, at: [3, 4.1], look: {height: 1.62, heads: 5.8, hair: 'bun', wear: 'skirt', top: coat('#2c5a60')}},
+  {by: 16, at: [3.4, 6.2], look: {height: 1.75, heads: 6, wear: 'robe', top: coat('#3a4a6a')}}, {by: 16, at: [4.4, 6.6], look: {height: 1.15, heads: 4.6, top: coat('#c08a2a')}}, {by: 18, at: [13.4, 8.2], look: {height: 1.75, heads: 6, wear: 'robe', top: coat('#40302a')}}, {by: 18, at: [14.7, 8.9], look: {height: 1.64, heads: 6, hair: 'bun', wear: 'robe', top: coat('#6a4a2a')}},
 ];
 type Relay = Path & {road: Road; crowd: ReturnType<typeof createActing>[]};
 const createPath = (timeline: Timeline): Relay => {
@@ -102,12 +107,12 @@ const createPath = (timeline: Timeline): Relay => {
   const road = createRoad(timeline, [
     {in: 'desk', stops: [{...beside(0, [-1.25, 0.8, 1.72], [0.5, 0.74, -0.35]), later: 0, hold: BEGIN - 0.7}, ...inside('desk').slice(1)]}, {by: FRAME},
     {in: 'snow', stops: inside('snow')}, {by: PORTAL},
-    {in: 'sand', stops: [...inside('sand').slice(0, -1), {...beside(LAST, [-1.6, 0.5, 1.62], [0.75, 0.66, -0.35]), hold: 9}]},
+    {in: 'sand', stops: [...inside('sand').slice(0, -1), {...beside(LAST, [-1.48, 0.55, 1.62], [0.75, 0.66, -0.35]), later: HIT.at(LAST) + 0.3, hold: 9, land: 2.4}]},
   ], {places: {desk: {near: 0.006, far: 400}, snow: {near: 0.04, far: 2000}, sand: {near: 0.2, far: 4000}}, hand: 0.5});
   return {
     timeline, road,
-    crowd: CROWD.map(({by, at: [x, z], look}) => { const spot = LINE[by]!, stand: V3 = [spot.foot + x, 0, z], top = (t: number): V3 => { const now = tipped(t); return [now.front, now.tall * 0.8, 0]; }; return createActing(timeline, look, [{beat: 'desk', at: 0, go: stand, turn: [spot.foot - 1, 1, 0], look: top}, {beat: 'desk', at: 0, later: HIT.at(by) - 0.5, go: add(stand, [0.3, 0, Math.sign(z) * 1.6]), mood: 'surprised'}]); }),
-    cameraAt: (t, from) => { const pose = road.cameraAt(t, from), away = Math.hypot(...add(pose.look, scale(pose.eye, -1))); return {...pose, look: add(pose.look, [0, away * Math.tan((jolt(t) * Math.PI) / 180), 0])}; },
+    crowd: CROWD.map(({by, at: [x, z], look}) => { const spot = LINE[by]!, stand: V3 = [spot.foot + x, 0, z], top = (t: number): V3 => { const now = tipped(t); return [now.front, now.tall * 0.8, 0]; }; return createActing(timeline, look, [{beat: 'desk', at: 0, go: stand, turn: [spot.foot - 1, 1, 0], look: top}, ...[1, 2, 3].map(n => ({beat: 'desk', at: 0, later: HIT.at(by) - 1.7 + 1.3 * n, go: add(stand, [0.1 * n, 0, 0.32 * look.height! * n]), mood: 'surprised' as const}))]); }),
+    cameraAt: (t, from) => { const pose = road.cameraAt(t, from), away = Math.hypot(...add(pose.look, scale(pose.eye, -1))); const low: V3 = [0, -sink(t), 0]; return {...pose, eye: add(pose.eye, low), look: add(add(pose.look, low), [0, away * Math.tan((jolt(t) * Math.PI) / 180), 0])}; },
     lightAt: t => LIGHTS[road.at(t).in as Place], lampsAt: t => LAMPS[road.at(t).in as Place],
     subjectAt: t => { const {front, tall} = tipped(t); return [front, tall / 2, 0]; },
   };
@@ -153,9 +158,16 @@ export const world: World<Relay> = {
       volume: createBillow<Relay>(stage, (path, t) => {
         const place = path.road.at(t).in as Place, sand = place === 'sand', wind: V3 = [0.5, 0, 0.35];
         if (place === 'desk') return {wind: [0, 0, 0]};
-        const puff = (i: number, far: number, since: number, big = 1): Plume => { const {foot, tall, run} = LINE[i]!, w = 0.24 * tall * big; return {from: [foot + far * tall, -0.02 * tall, (RUNS[run].wide / 2 + 0.08) * tall], since, until: since + 0.3 * Math.sqrt(tall), width: w, rise: 1.7 * w, spread: 1.2, tint: sand ? [0.19, 0.125, 0.085] : [0.75, 0.8, 0.9], fade: (sand ? 1.7 : 0.9) * Math.sqrt(tall)}; };
+        const puff = (i: number, far: number, since: number, big = 1): Plume => { const {foot, tall, run} = LINE[i]!, w = 0.24 * tall * big; return {from: [foot + far * tall, -0.02 * tall, (RUNS[run].wide / 2 + 0.08) * tall], since, until: since + 0.3 * Math.sqrt(tall), width: w, rise: 1.7 * w, spread: 1.2, tint: sand ? [0.17, 0.122, 0.095] : [0.75, 0.8, 0.9], fade: (sand ? 1.7 : 0.9) * Math.sqrt(tall)}; };
         const down = LANDINGS[LAST]!.at - 0.04;
-        if (t > down) return {wind, plumes: [0.3, 0.7, 1.02].map((far, k) => puff(LAST, far, down + 0.03 * k))};
+        if (t > down) {     // 先从碑底下喷出来，再贴着地面一圈往外推，越推越慢，漫到镜头跟前，慢慢落下去
+          const s = t - down, high = DUST.high * END.tall;
+          return {
+            wind: [0.4, 0, 0.3], plumes: [0.3, 0.7, 1.02].map((far, k) => puff(LAST, far, down + 0.03 * k)),
+            layer: {bottom: -0.15 * high, top: 0.2 * high, puff: 0.5 * high, cover: 0, tint: [0.6, 0.43, 0.33], dense: 0.34 * (1 - ease(0.3 * DUST.lasts, DUST.lasts, s)),
+              ring: {at: [END.foot + END.tall * 0.5, 0, 0], radius: END.tall * (0.42 + DUST.far * (1 - 0.5 * Math.exp(-s * 2.2) - 0.5 * Math.exp(-s * 0.35))), height: high * ease(0, 0.25, s) * (1 - 0.5 * ease(0.8, DUST.lasts, s))}},
+          };
+        }
         const now = Math.floor(HIT.step(t));
         return {wind, plumes: [now, now - 1, now - 2].filter(i => i > 0 && LINE[i]!.run === place).map(i => puff(i, 0.1, HIT.at(i) + 0.02, 0.7))};
       }, {plumes: 3, bursts: 1}),
@@ -402,11 +414,11 @@ function createSnow(stage: Stage) {
 
 // ---------------------------------------------------------------- 沙漠：远处的山；几个人站在旁边抬头看，碑多大看他们
 function createSand(stage: Stage) {
-  const {three} = stage, sky = createSky(three, stage.noise, stage.air), row = createRow(stage, 'sand'), chips = createChips(stage, 'sand', hex('#8f5a38'));
+  const {three} = stage, sky = createSky(three, stage.noise, stage.air), row = createRow(stage, 'sand'), chips = createChips(stage, 'sand', hex('#8f5a38')), quake = {value: 0};
   const floor = createFloor(stage, {
-    color: [1, 1, 1], wet: 0, rough: 1,
+    color: [1, 1, 1], wet: 0, rough: 1, uniforms: {uQuake: quake}, declare: 'uniform float uQuake;',   // 石碑落地，沙纹跟着一抖
     surface: /* glsl */ `
-      vec4 broad = texture2D(uNoise, p*.045); float ripple = sin(p.x*4. + p.y*1.6 + 3.*broad.g + 2.4*sin(p.y*.4 + 4.*broad.r));
+      vec4 broad = texture2D(uNoise, p*.045); float ripple = sin(p.x*4. + p.y*1.6 + uQuake*(1. + broad.b) + 3.*broad.g + 2.4*sin(p.y*.4 + 4.*broad.r));
       albedo = vec3(.56, .31, .165)*(.68 + .3*broad.r + .26*ripple*fadeDetail(vec2(p.x*.7)) + .22*(fine.b - .5)*fadeDetail(p*30.)); wet = 0.; rough = 1.;`,
   });
   const rock = new three.CylinderGeometry(0.7, 1, 1, 72, 40).translate(0, 0.5, 0), points = rock.getAttribute('position');
@@ -424,7 +436,7 @@ function createSand(stage: Stage) {
   shadow.cover(floor, chips.part, ...casters);
   return {
     objects: [shadow.mesh, sky.mesh, floor.mesh, ...crowd.map(one => one.group), ...[...row.parts, chips.part, mesas].map(one => one.mesh)], resize: floor.setSize,
-    update(path: Relay, t: number) { const now = tipped(t); row.update(now); chips.update(t); crowd.forEach((one, i) => one.pose(path.crowd[i]!(t))); shadow.refresh([now.front + 4, 3, 0]); },
+    update(path: Relay, t: number) { const now = tipped(t); quake.value = jolt(t) * 4; row.update(now); chips.update(t); crowd.forEach((one, i) => one.pose(path.crowd[i]!(t))); shadow.refresh([now.front + 4, 3, 0]); },
     dispose() { for (const part of [...all, sky, floor, shadow]) part.dispose(); },
   };
 }
