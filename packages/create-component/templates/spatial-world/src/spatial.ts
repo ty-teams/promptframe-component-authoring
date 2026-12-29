@@ -7,6 +7,7 @@ import {FRONT_LAYER, FRONT_NAME} from './stage/cinema';
 import {frameOf} from './stage/frame';
 import {readModel} from './stage/model';
 import {setPageFrame} from './stage/page';
+import {buildOnDemand} from './stage/sets';
 import {slotsOf} from './stage/slots';
 import {pathFor} from './stage/timeline';
 import type {Path} from './stage/types';
@@ -14,7 +15,8 @@ import {world} from './world';
 
 export const createHdrPass = joined(world);
 
-export const createSpatial = (async ({three, root, assets}, initial) => {
+export const createSpatial = (async ({three, root, assets, onDemand}, initial) => {
+  if (onDemand) buildOnDemand();
   const {story} = world;
   const load = async <T>(files: Record<string, string>, read: (name: string) => Promise<T>) =>
     Object.fromEntries(await Promise.all(Object.keys(files).map(async name => [name, await read(name)] as const)));

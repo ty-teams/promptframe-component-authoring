@@ -33,6 +33,8 @@ export type Attach = {
   scene: THREE.Scene;
   root: THREE.Group;
   signal: AbortSignal;
+  /** 网页预览里是 true：眼前要看的先搭，别的等用到再搭，第一张画面早点出来。导出没有这一项。 */
+  onDemand?: boolean;
   device: {maxAnisotropy: number; floatColorTarget: boolean; maxSamples: number};
   assets: {
     bytes(slot: string): Promise<ArrayBuffer>;

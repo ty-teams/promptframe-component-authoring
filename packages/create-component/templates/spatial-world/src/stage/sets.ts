@@ -1,25 +1,27 @@
 /**
- * 布景多的片子用它：在自己电脑上看一眼，只搭要看的那一个，不用等全片搭完。作品里照旧一开始全搭好，播到换景不会顿。
+ * 布景多的片子用它：看的时候只搭要看的那一个，不用等全片搭完，网页会趁空闲把后面的先搭好。导出时一开始全搭好。
  *   const sets = createSets(stage, {sea: createSea, room: createRoom});      // 每个都写成 stage => ({objects, update, dispose})
  *   objects 里放 sets.group；update 里 sets.show(state.set).update(state, t)，别的布景自动藏起来；dispose 里 sets.dispose()
  */
 import type * as THREE from 'three';
+import {setBuilder} from './maths';
 import type {Stage} from './types';
 
 type Built = {objects: THREE.Object3D[]; resize?(width: number, height: number): void; dispose(): void};
 type Makers = Record<string, (stage: Stage) => Built>;
 
 let ahead = true;
-/** 本地预览和拍图先调一次：轮到哪个布景才搭哪个 */
+/** 网页预览、本地预览和拍图先调一次：轮到哪个布景才搭哪个 */
 export const buildOnDemand = () => { ahead = false; };
 
 export function createSets<M extends Makers>(stage: Stage, makers: M) {
   const group = new stage.three.Group(), made = new Map<keyof M, {set: Built; group: THREE.Group}>();
+  const buildAs = setBuilder();
   let size: [number, number] | undefined;
   const get = (name: keyof M) => {
     let one = made.get(name);
     if (!one) {
-      made.set(name, one = {set: makers[name]!(stage), group: new stage.three.Group()});
+      made.set(name, one = {set: buildAs(String(name), () => makers[name]!(stage)), group: new stage.three.Group()});
       one.group.add(...one.set.objects);
       group.add(one.group);
       if (size) one.set.resize?.(...size);

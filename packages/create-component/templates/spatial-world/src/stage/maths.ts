@@ -22,10 +22,35 @@ export const hex = (color: string): V3 => [1, 3, 5].map(i => {
   return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
 }) as V3;
 
-/** 固定种子的随机数。平台要求同一帧每次画出来都一样，所以不能用 Math.random。 */
+let building = '';
+/** 给 createSets 用：记住自己在哪个布景里，再逐个报出正在搭谁。片子里不用管 */
+export function setBuilder() {
+  const outer = building;
+  return <T>(name: string, build: () => T): T => {
+    const before = building;
+    building = `${outer}/${name}`;
+    try { return build(); } finally { building = before; }
+  };
+}
+
+/**
+ * 固定种子的随机数。平台要求同一帧每次画出来都一样，所以不能用 Math.random。
+ * 几个布景共用一串时，每个布景各从自己的起点数起，先搭谁后搭谁都长得一样。
+ */
 export function seededRandom(seed: number) {
-  let state = seed >>> 0;
+  const states = new Map<string, number>(), home = building;
+  const startOf = (set: string) => {
+    let start = seed;
+    if (set !== home) for (let i = 0; i < set.length; i += 1) start = Math.imul(start ^ set.charCodeAt(i), 0x01000193);
+    return start >>> 0;
+  };
+  let set = home, state = startOf(home);
   return () => {
+    if (set !== building) {
+      states.set(set, state);
+      set = building;
+      state = states.get(set) ?? startOf(set);
+    }
     state = (state + 0x6d2b79f5) >>> 0;
     let t = Math.imul(state ^ (state >>> 15), state | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);

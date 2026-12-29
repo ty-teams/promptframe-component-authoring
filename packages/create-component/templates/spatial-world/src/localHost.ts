@@ -5,7 +5,6 @@
 import * as three from 'three';
 import type {ComponentProps} from './schema';
 import {createHdrPass, createSpatial} from './spatial';
-import {buildOnDemand} from './stage/sets';
 import {slotsOf} from './stage/slots';
 import {world as film} from './world';
 
@@ -93,7 +92,7 @@ export async function createLocalHost(canvas: HTMLCanvasElement | undefined, wid
   };
 
   const host = {
-    three, scene, root, signal: abort.signal,
+    three, scene, root, signal: abort.signal, onDemand: true,
     device: {
       maxAnisotropy: renderer.capabilities.getMaxAnisotropy(),
       floatColorTarget: renderer.extensions.has('EXT_color_buffer_float'),
@@ -101,7 +100,6 @@ export async function createLocalHost(canvas: HTMLCanvasElement | undefined, wid
     },
     assets: {bytes, texture, videoTexture, model, font: unavailable},
   };
-  buildOnDemand();
   const world = await createSpatial(host, initial);
   const pass = createHdrPass(host, initial);
 
