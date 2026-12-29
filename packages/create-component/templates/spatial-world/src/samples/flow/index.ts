@@ -3,14 +3,14 @@
  * 看两件事：镜头跟着“那股东西”走，它走到哪儿，哪儿的东西才动、才亮；三段是同一条路，没有断开重来。
  */
 import type * as THREE from 'three';
-import {cinema, studio} from '../stage/cinema';
-import {createFlow, trace} from '../stage/flow';
-import {add, ease, hex, mix, mix3, scale, seededRandom, softEase, type V3} from '../stage/maths';
-import {createSky} from '../stage/sky';
-import {createShadow, createSolids} from '../stage/solids';
-import {brushed, clay, lacquer, wood} from '../stage/surfaces';
-import {createRig, follow, sunAt} from '../stage/timeline';
-import type {CameraKey, Light, Path, World} from '../stage/types';
+import {cinema, studio} from '../../stage/cinema';
+import {createFlow, trace} from '../../stage/flow';
+import {add, ease, hex, mix, mix3, scale, seededRandom, softEase, type V3} from '../../stage/maths';
+import {createSky} from '../../stage/sky';
+import {createShadow, createSolids} from '../../stage/solids';
+import {brushed, clay, lacquer, wood} from '../../stage/surfaces';
+import {createRig, follow, sunAt} from '../../stage/timeline';
+import type {CameraKey, Light, Path, World} from '../../stage/types';
 
 const HUB: V3 = [-3, 1.5, 0];
 /** 电线：从塔脚贴着桌面绕到灯的背后 */

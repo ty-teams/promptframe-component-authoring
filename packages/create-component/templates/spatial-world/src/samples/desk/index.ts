@@ -67,7 +67,7 @@ export const world: World<Desk> = {
     words: {}, narration: [],
     sound: {
       layers: [{kind: 'air', from: ['coin', 0], to: ['all', 1], gain: 0.35}],
-      hits: [{kind: 'tine', at: ['coin', 0.12], gain: 0.16, note: 1320}, {kind: 'paper', at: ['letter', 0.22], gain: 0.22}, ...Array.from({length: 14}, (_, i) => ({kind: 'click' as const, at: 1 + i, gain: 0.07}))],
+      hits: [{kind: 'tine', at: ['coin', 0.12], gain: 0.16, note: 1320}, {kind: 'paper', at: ['letter', 0.22], gain: 0.22}, ...Array.from({length: 14}, (_, i) => ({kind: 'click' as const, at: ['coin', (1 + i) / 4.4] as [string, number], gain: 0.07}))],
       sprinkles: [], pads: [{from: ['coin', 0], to: ['all', 1], notes: [110, 165, 262], gain: 0.4}],
     },
   },
