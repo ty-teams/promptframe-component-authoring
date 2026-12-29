@@ -89,7 +89,7 @@ export const room: Scene = {
 };
 ```
 
-引用在 `../stage/` 下：billow（`createBillow`）、cinema（`studio`）、eyes（`createEyes`）、floor、flow（`createFlow trace`）、hand（`createHand createReach createCarry`）、maths（`ease hex mix mix3 V3`）、page、scenes（`createFilm`，类型 `Scene`）、sea（`createSea createSwell`）、sky、solids（`createSolids createShadow`）、text、timeline（`createRig follow sunAt createShots createDaylight hourLight`）、types（`Light CameraKey`，用 `import type`）、workshop（`createWorkshop skins`）。
+引用在 `../stage/` 下：cinema（`studio`）、floor、flow（`createFlow trace`）、maths（`ease hex mix mix3 V3`）、page、scenes（`createFilm`，类型 `Scene`）、sky、solids（`createSolids createShadow`）、text、timeline（`createRig follow sunAt createShots createDaylight hourLight`）、types（`Light CameraKey`，用 `import type`）、workshop（`createWorkshop skins`）。
 
 换别的做法：
 
@@ -239,7 +239,7 @@ npx promptframe shot . --at in:0.1:0.9:4,stay:0.2    # 「in」从一成到九�
 常见的毛病：
 
 - 发灰没层次：`zenith`、`horizon` 压暗，`sunColor` 加亮，`haze` 减小。
-- 像塑料：`surface` 里加深浅和起伏。像浮着：给它影子。小东西成百上千时，每个不超过三百个三角面。
+- 像塑料：`surface` 里加深浅和起伏；纸、布、石膏写 `gloss: 0`。像浮着：给它影子。小东西成百上千时，每个不超过三百个三角面。
 
 ## 放进作品
 

@@ -149,6 +149,11 @@ export type Matter = {
   color: V3;
   roughness?: number;
   metal?: number;
+  /**
+   * 面上那层反光留几成，不写是 1，和现实里的漆、木、石头一样。粗糙度写到 1，面上也还蒙着一层淡淡的天光，浅色看不出，深色就发灰。
+   * 卡纸、石膏、棉布、干土写 0：墨色才沉得下去，影子里也干净。金属别写，它全靠反光
+   */
+  gloss?: number;
   surface?: string;
   declare?: string;
   uniforms?: Record<string, {value: unknown}>;
@@ -224,7 +229,7 @@ const GROOVED = /* glsl */ `
 /** 实体和模型共用的材质：光、影子、反射和空气都在这里算。平时不用直接叫它，用 createSolids 或 model.ts 的 createModel */
 export function createMatter({three, air, noise, slope}: Stage, input: Matter & {model?: Record<string, string>; glass?: boolean}) {
   const {geometry} = input;
-  const grooves = /grooved\(/.test(`${input.surface}${input.declare}`);
+  const grooves = /grooved\(/.test(`${input.surface}${input.declare}`), gloss = input.gloss === undefined ? '' : `*${input.gloss.toFixed(3)}`;
   const uniforms: Record<string, {value: unknown}> = {
     ...air.uniforms, uNoise: {value: noise}, uSlope: {value: slope}, uColor: {value: new three.Vector3(...input.color)},
     uRough: {value: input.roughness ?? 0.6}, uMetal: {value: input.metal ?? 0},
@@ -359,7 +364,7 @@ export function createMatter({three, air, noise, slope}: Stage, input: Matter & 
         vec3 face = normalize(gl_FrontFacing ? vNormalW : -vNormalW);   // 影子只看真实的朝向，不看花纹的起伏
         float lit = (nl > 0. ? sunlight(vWorld, face) : 0.)*throughGobo(vWorld);
         if (uShadowOn.z > 0.) lit = calm(lit);
-        vec3 color = uSunColor*nl*lit*(matte*1.7 + min(d*v, 40.)*f*1.7);
+        vec3 color = uSunColor*nl*lit*(matte*1.7 + min(d*v, 40.)*f*1.7${gloss});
         #ifdef USE_THROUGH
         ${input.thin ? 'float leak = max(-dot(n, uSun), 0.)*calm(dot(face, uSun) < 0. ? sunlight(vWorld, -face) : 0.);' : 'float leak = smoothstep(.3, -.7, dot(n, uSun))*calm(exp(-buried(vWorld)/deep));'}
         color += uSunColor*through*leak*(1. + 1.5*pow(max(-dot(view, uSun), 0.), 4.));   // 正对着光看过去最亮
@@ -370,10 +375,10 @@ export function createMatter({three, air, noise, slope}: Stage, input: Matter & 
         vec3 above = mix(skyColor(normalize(vec3(bounce.x, max(bounce.y, 0.), bounce.z))), uHorizon*.7 + uZenith*.9, rough*.8);
         vec3 around = mix(uHorizon*.16 + uZenith*.2, above, smoothstep(-.25 - rough*.5, .15 + rough*.5, bounce.y));
         vec3 shine = base + (max(vec3(1. - rough), base) - base)*pow(1. - nv, 5.);
-        color += around*shine*(1. - rough*.35)*1.6*open + glow;${air.lamps ? `
+        color += around*shine*(1. - rough*.35)*1.6*open${gloss} + glow;${air.lamps ? `
         vec3 lampLit, lampGloss, lampBack, lampRoom;
         studioLight(vWorld, n, face, view, rough, base, lampLit, lampGloss, lampBack, lampRoom);
-        color += (matte*lampLit + lampGloss)*1.7 + base*metal*lampRoom*studioRoom(bounce, rough)*open;
+        color += (matte*lampLit + lampGloss${gloss})*1.7 + base*metal*lampRoom*studioRoom(bounce, rough)*open;
         #ifdef USE_THROUGH
         color += through*lampBack;
         #endif` : ''}
