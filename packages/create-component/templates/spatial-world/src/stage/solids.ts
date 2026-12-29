@@ -401,6 +401,9 @@ export function createMatter({three, air, noise, slope}: Stage, input: Matter & 
   return {material, depth, uniforms};
 }
 
+/** 自己和外面套着的每一层都没藏起来 */
+const shown = (object: THREE.Object3D | null): boolean => !object || (object.visible && shown(object.parent));
+
 /**
  * 主光的影子。center 和 reach 框住要有影子的范围，框得越小影子越细。
  * 返回的 mesh 要一起放进 objects，它不显示，只负责在画面之前先画影子。
@@ -456,7 +459,7 @@ export function createShadow({three, air}: Stage, casters: {mesh: THREE.Mesh<THR
     renderer.setRenderTarget(target);
     renderer.clear();
     for (const one of casters) {
-      if (!one.mesh.visible || !one.mesh.userData.depth) continue; // 玻璃没有 depth，不投影子
+      if (!shown(one.mesh) || !one.mesh.userData.depth) continue; // 玻璃没有 depth，不投影子
       const {parent, children, material: normal} = one.mesh;
       one.mesh.material = one.mesh.userData.depth as THREE.Material;
       one.mesh.children = []; // 模型里网格会套着网格，下面的那些轮到自己时再画
