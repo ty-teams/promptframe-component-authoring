@@ -17,6 +17,7 @@ import type {ComponentProps} from '../schema';
 import {AIR_GLSL, createAir, createNoiseTexture, createSlopeTexture} from './air';
 import {pathFor} from './timeline';
 import {mix, mix3, type V3} from './maths';
+import type {Area} from './road';
 import type {AirSettings, Grade, Lens, Light, Look, Path, Stage, Volume} from './types';
 
 /** 光点所在的图层。主画面不画它，倒影和本文件会画。 */
@@ -57,6 +58,12 @@ float distanceAt(vec2 uv, vec3 ray){
 }
 float hash_(vec2 p){ return fract(52.9829189*fract(dot(p, vec2(.06711056, .00583715)))); }
 `;
+
+/** 往这张画布上画时，只画这一块 */
+export function cropTo(target: THREE.WebGLRenderTarget, area?: Area) {
+  target.scissorTest = Boolean(area);
+  if (area) target.scissor.set(Math.floor(area.x * target.width), Math.floor(area.y * target.height), Math.ceil(area.w * target.width) + 1, Math.ceil(area.h * target.height) + 1);
+}
 
 /** 对焦：焦点有多远，虚化有多强（1 约等于微距，0 是全清楚） */
 export type Focus<P extends Path> = (path: P, t: number) => {distance: number; blur: number};
@@ -409,7 +416,8 @@ export const cinema = <P extends Path>(settings: {
   const forward = new three.Vector3();
 
   return {
-    render({renderer, color, depth, target, camera, width, height, clock}) {
+    /** area 是只要画面里的这一块（门里那一边，见 doors.ts），不写是整幅 */
+    render({renderer, color, depth, target, camera, width, height, clock, area}: Parameters<Awaited<ReturnType<CreateHdrPass<ComponentProps>>>['render']>[0] & {area?: Area}) {
       const lens = camera as THREE.PerspectiveCamera;
       const t = clock.worldFrame / clock.fps;
       const path = pathFor(world, clock.props.beats);
@@ -420,7 +428,13 @@ export const cinema = <P extends Path>(settings: {
       const draw = (material: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget) => {
         quad.material = material;
         renderer.setRenderTarget(to);
+        if (area) {
+          renderer.clear();   // 这一块外面不留上一次画的东西
+          cropTo(to, area);
+          renderer.setRenderTarget(to);
+        }
         renderer.render(scene, flat);
+        to.scissorTest = false;
       };
       const autoClear = renderer.autoClear;
       renderer.autoClear = false;

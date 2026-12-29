@@ -162,10 +162,11 @@ const speed = Array.from({length: total + 1}, (_, f) => {
   const before = poseAt(f / FPS - 1 / 60, f / FPS);
   const after = poseAt(f / FPS + 1 / 60, f / FPS);
   if (before.shot !== after.shot) return 0;
-  const [a, b] = [before.eye, after.eye];
-  return Number((Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * FPS).toFixed(4));
+  const [a, b] = [before.eye, after.eye], {look} = after;
+  const far = path.road ? Math.hypot(look[0] - b[0], look[1] - b[1], look[2] - b[2]) || 1 : 1; // 一条路上各处大小不一样，按看着的东西多远来算快慢
+  return Number(((Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * FPS) / far).toFixed(4));
 });
-// 镜头表里写了接法的地方：at 是换的那一刻，from、to 是动作从哪里起、到哪里停。只是告诉你时刻，要不要配声音自己定
+// 走过一扇门、镜头表里写了接法的地方：at 是换的那一刻，from、to 是动作从哪里起、到哪里停。只是告诉你时刻，要不要配声音自己定
 const poses = Array.from({length: total + 1}, (_, f) => path.cameraAt(f / FPS));
 const moving = pose => Boolean(pose?.join) || pose?.whip > 0.01;
 const joins = poses.flatMap((pose, f) => {
@@ -175,8 +176,9 @@ const joins = poses.flatMap((pose, f) => {
   while (moving(poses[to]) && poses[to].shot === pose.shot) to += 1;
   return [{by: pose.enter, at: f / FPS, from: from / FPS, to: to / FPS}].map(one => Object.fromEntries(Object.entries(one).map(([k, v]) => [k, typeof v === 'number' ? Number(v.toFixed(3)) : v])));
 });
+const passed = (path.road?.crossings ?? []).map(at => ({by: 'door', at: Number(at.toFixed(3))}));
 const cues = {
-  fps: FPS, seconds: timeline.total, speed, joins,
+  fps: FPS, seconds: timeline.total, speed, joins: [...joins, ...passed].sort((a, b) => a.at - b.at),
   sound: Object.fromEntries(Object.entries(made).map(([kind, rows]) => [kind, rows.map(row => ({...row, ...Object.fromEntries(['at', 'from', 'to'].filter(name => typeof row[name]?.[0] === 'number' || row[name]?.[2]).map(name => [name, second(row[name])]))}))])),
   beats: story.beats.map(beat => ({id: beat.id, start: timeline.when(beat.id), seconds: timeline.seconds[beat.id]})),
   narration: lines.map(({start, seconds, text, words}) => ({start, seconds, text, words: words && (recorded[story.voice.findIndex(one => one.words === words)]?.words ?? words)})),
@@ -226,6 +228,7 @@ if (wobbled) problems.push(wobbled);
 const picks = story.beats.map(beat => frame(timeline.when(beat.id, 0.6)));
 console.log(`\n看图先取每段一帧：[${picks.join(', ')}]`);
 const changes = poses.flatMap((pose, f) => f && pose.shot !== poses[f - 1].shot && !pose.enter ? [f] : []);
+if (passed.length) console.log(`走过 ${passed.length} 扇门：${passed.map(({at}) => `${at.toFixed(1)} 秒`).join('、')}。每扇看前一秒、前一帧、后一帧、后一秒，像不像同一个人走过去：\n  npx promptframe shot . --frames ${passed.flatMap(({at}) => { const f = Math.ceil(at * FPS - 1e-3); return [f - 30, f - 1, f, f + 30]; }).filter(f => f >= 0 && f < total).join(',')}`);
 if (joins.length) console.log(`接着换 ${joins.length} 处：${joins.map(({at, by}) => `${at.toFixed(1)} 秒 ${by}`).join('、')}。时刻在 dist/cues.json 的 joins 里`);
 console.log(changes.length ? `直接切 ${changes.length} 处：${changes.map(f => `${(f / FPS).toFixed(1)} 秒`).join('、')}。每处切前一帧、切后一帧并排看，接得上接不上：\n  npx promptframe shot . --frames ${changes.flatMap(f => [f - 1, f]).join(',')}` : '整片没有直接切。');
 const soft = story.beats.slice(1).filter(beat => !changes.some(f => Math.abs(f - frame(timeline.when(beat.id))) <= 1));

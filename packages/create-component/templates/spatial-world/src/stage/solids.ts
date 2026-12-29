@@ -158,6 +158,8 @@ export type Matter = {
   through?: V3;
   /** 实心的东西多厚就透不过来了，和物体同一个单位 */
   deep?: number;
+  /** 这块面是一扇自己画形状的门（road.ts 的 drawn）：surface 里给 door 赋值，1 是看得见另一边，0 是它自己，不写就是整块通透 */
+  door?: boolean;
 };
 
 export function createSolids(stage: Stage, input: Matter & {
@@ -228,6 +230,7 @@ export function createMatter({three, air, noise, slope}: Stage, input: Matter & 
     uRough: {value: input.roughness ?? 0.6}, uMetal: {value: input.metal ?? 0},
     uShadowMap: {value: null as THREE.Texture | null}, uShadowMatrix: {value: new three.Matrix4()}, uShadowOn: {value: new three.Vector3()},
     ...(input.through ? {uThrough: {value: new three.Vector3(...input.through)}, uDeep: {value: input.deep ?? 0.3}} : {}),
+    ...(input.door ? {uDoor: {value: 0}} : {}),
     ...input.uniforms,
   };
   /** 几何体自带的顶点数据，aBark 到了着色器里就是 vBark。没有就一个字都不加 */
@@ -284,7 +287,7 @@ export function createMatter({three, air, noise, slope}: Stage, input: Matter & 
     varying vec4 vPaint;
     #endif
     #endif
-    ${input.declare ?? ''}`;
+    ${input.door ? 'uniform float uDoor;' : ''}${input.declare ?? ''}`;
   const defines: Record<string, string> = {
     ...input.model,
     ...(input.glass ? {USE_GLASS: ''} : {}),
@@ -301,7 +304,7 @@ export function createMatter({three, air, noise, slope}: Stage, input: Matter & 
       #endif
       #ifdef USE_THROUGH
       vec3 through = uThrough; float deep = uDeep;
-      #endif
+      #endif${input.door ? '\n      float door = uDoor;' : ''}
       #ifdef USE_MODEL
       float open = 1., alpha = 1.;   // 缝里能见到多少天光；玻璃挡住多少背后的东西
       #endif
@@ -364,7 +367,7 @@ export function createMatter({three, air, noise, slope}: Stage, input: Matter & 
         #ifdef USE_THROUGH
         color += through*lampBack;
         #endif` : ''}
-        gl_FragColor = vec4(throughAir(color, cameraPosition, vWorld), 1.);
+        gl_FragColor = vec4(throughAir(color, cameraPosition, vWorld), ${input.door ? '1. - clamp(door, 0., 1.)' : '1.'});
         // 倒影里不该看到镜面以下的东西。放在最后：早丢掉，旁边几格求差就会取到没画过的值
         if (uMirror.x > .5 && vWorld.y < uMirror.y) discard;
         #ifdef USE_GLASS

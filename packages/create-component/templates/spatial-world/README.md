@@ -93,14 +93,14 @@ export const world: World = {
 
 换别的做法：
 
-- **镜头表**：`cameraAt: createShots(timeline, [{beat, at, from: {eye, look, fov}, to}])`，坐标是世界坐标，不写 `to` 就锁死。一行里可以加自己的项（哪个布景、几点钟），用 `cameraAt.at(t)` 取回来。
-- **接得住的换画面**：镜头表里那一行加 `enter: 'whip'`，一个词就能接；不写就是硬切，挑合适的地方用。
-  - `whip` 甩过去；`crash` 撞上去；`focus` 虚掉再对上。
-  - `out` 上一个画面变成照片留在新场景里，镜头从照片上退开；`into` 反过来，钻进眼前的照片、窗、屏。两种都要有桌面、纸、墙来放。
-  - `{by: 'match', was: 0.4, now: 60}` 前后两样东西接在同一处、一样大，写各自的半径。
-  - 换在第几秒写在 `dist/cues.json` 的 `joins` 里，配不配声音你定。能调的写在 `../stage/enter.ts` 开头。
-  - 整段的换场照 `samples/transitions/` 改：`screen` 变成新场景里的一块屏，`gap` 穿过缝隙，`line` 压成一线，`fold` 折成纸船落进水里，`tear` 撕开、今昔并排。
-- **布景多**：每个布景写成 `stage => ({objects, update, dispose})`，用 `../stage/sets.ts` 的 `createSets` 装起来，`show(名字)` 换景。看图时只搭要看的那个。
+- **去几个地方**：走一条路最顺手，一个镜头到底。穿过一扇门到下一处，门是两边共有的一块面：窗、图、水滴。照 `src/film/` 写，细处见 `../stage/road.ts` 开头：
+  `createRoad(timeline, [{in: 'room', stops: [{beat, at, eye, look, fov, hold: 3}]}, {by: 门}, {in: 'sky', stops}])`
+  - 走 3 到 7 秒，落定再说要紧话，`hold` 写落定几秒。
+  - 门选画面里本来就有、和下一处有关系的东西，差几千倍也行。
+  - 钻进、退出写法一样；一层层退出来，回头能看见整段路。
+  - 云、雾、黑写 `mist`，撕口写 `drawn`。
+- **镜头表**：`cameraAt: createShots(timeline, [{beat, at, from: {eye, look, fov}, to}])`，世界坐标，不写 `to` 就锁死。行里能加自己的项，用 `cameraAt.at(t)` 取回。不写 `enter` 是硬切，写了就接着换：`whip` 甩过去，`crash` 撞上去，`focus` 虚掉再对上；`out` 上一个画面变成照片留在新场景里，`into` 钻进眼前的照片、屏；`{by: 'match', was: 0.4, now: 60}` 前后两样东西接在同一处，写各自的半径。能调的见 `../stage/enter.ts`，整段的照 `samples/transitions/`。
+- **布景多**：每个布景写成 `stage => ({objects, update, dispose})`，用 `../stage/sets.ts` 的 `createSets` 装起来，`show(名字)` 换景。
 - **拼东西**：`createWorkshop` 有圆角盒、车件、弯管、放样、带洞的板，一把椅子拼好 `build({count: 8})` 摆八把。近看再加铆钉、螺栓、板缝，磨损自带；车件加 `open` 就是剖开。写法在 `../stage/workshop.ts` 开头，样子看 `samples/compressor.ts`。
 - **第一视角**：在找、在跑、在躲时用。`cameraAt: createEyes(timeline, {body, gaze, breath, steps, hits})`，身体走到哪、眼睛看什么分两张表写，身体再颠，眼睛也钉在看着的那样东西上；抖动只来自呼吸、脚步和碰撞，不写就不抖。写法在 `../stage/eyes.ts` 开头，照 `samples/hallway.ts` 改。
 - **光会变**：`lightAt: createDaylight(timeline, keys, 方位角)`，每行 `{beat, at}` 加 `light` 那些项，`sun` 只写高度角。`lightAt` 的返回值里加 `air: {haze: 1/800}`，雾就能起能散。
@@ -110,7 +110,7 @@ export const world: World = {
 - **成像**：`grade` 还能改 `exposure: 1, vignette: .16, rays: 0, tone: .3`，后几项越大越浓。
 - **调色跟着剧情变**：`grade: (t, path) => mixGrade(night, day, ease(4, 6, t))`。`bloomFrom: 1.3` 只让亮处发光（这时 `bloom` 用 .3 到 .7），`contrast: 1.15` 拉开反差，`shadows`、`highlights` 各乘一个颜色。
 - **机身倾斜**：机位表加 `roll: 5`，单位度，往右压。
-- **跨很多倍的镜头**：一口气从桌面拉到星球，或者一层套一层往里钻。用 `zoom.ts`，三步：机位表交给 `createLogRig(timeline, camera)`，往里钻用 `createNest`；`createPath` 里写 `cameraAt: rig.cameraAt`；东西装进一个 Group，`update` 里 `rig.place(t, 组)`。动手前看 `samples/zoom/README.md`。
+- **跨很多倍的镜头**：一口气从桌面拉到星球，用 `zoom.ts` 的 `createLogRig(timeline, camera)`，动手前看 `samples/zoom/README.md`。
 - **倒影**只有地面和水面有，`wet` 越大越清楚。要桌面有倒影，就拿地面当桌面，用 `discard` 裁边。
 - **水面**：湖、河、要看清倒影的水，用 `createWater` 代替 floor，照 `samples/water` 写。开阔的海用 `createSea`，贴着浪尖到几千米高空是同一片，船坐在浪上，身后自己拖航迹，加 `spray: true` 船头翻白浪、甩水花；云接 `createBillow` 的 `layer`，光只写几点钟 `hourLight(17.5, 60)`。写法在 `../stage/sea.ts` 开头，照 `samples/harbor.ts` 改。
 - **云、烟、火**：能钻过去的云层、被风吹弯的烟柱、亮一下再变黑的火球，用 `createBillow`，光跟着 `lightAt` 走。它接在 `cinema` 的 `extras` 里，写法和不合适的地方都在 `../stage/billow.ts` 开头，样子看 `samples/summit.ts`。

@@ -6,6 +6,7 @@
  */
 import type * as THREE from 'three';
 import {FRONT_NAME} from './cinema';
+import {createDoors} from './doors';
 import {sideOf, type Joining} from './enter';
 import {less, dot} from './joins';
 import {pathFor} from './timeline';
@@ -102,7 +103,7 @@ void main(){
 export const joined = <P extends Path>(world: World<P>): ReturnType<Look<P>> => {
   const create = world.look(world);
   return (host, initial) => {
-    const {three, root} = host, look = create(host, initial);
+    const {three, root} = host, look = create(host, initial), doors = createDoors(three, root, look.render);
     const scene = new three.Scene(), flat = new three.OrthographicCamera(-1, 1, 1, -1, 0, 1), quad = new three.Mesh(new three.PlaneGeometry(2, 2));
     quad.frustumCulled = false;
     scene.add(quad);
@@ -138,6 +139,8 @@ export const joined = <P extends Path>(world: World<P>): ReturnType<Look<P>> => 
         const {renderer, target, camera, depth, width, height, clock} = input;
         const t = clock.worldFrame / clock.fps, path = pathFor(world, clock.props.beats), join = path.cameraAt(t).join;
         const painter = root.getObjectByName(FRONT_NAME)?.userData.painter as Painter | undefined;
+        const openings = painter ? (path as Path).road?.openings(t) : undefined;
+        if (openings?.length) return doors.render(input, path, openings, painter!);
         if (!join || !painter || join.sheet?.show === 0) return look.render(input);
 
         const other = join.s < 0 ? join.when : join.when - 1 / clock.fps, key = `${JSON.stringify(clock.props)}/${other}/${width}x${height}`;
@@ -190,6 +193,7 @@ export const joined = <P extends Path>(world: World<P>): ReturnType<Look<P>> => 
       },
       dispose() {
         look.dispose();
+        doors.dispose();
         linear?.dispose();
         for (const one of [live, ...photos.map(photo => photo.target), ...Object.values(materials), quad.geometry]) one.dispose();
       },

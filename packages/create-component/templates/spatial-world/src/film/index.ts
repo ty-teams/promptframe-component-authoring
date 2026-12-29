@@ -1,72 +1,91 @@
-/** 一个主角、几层远近、一盏主光。最少要写哪些东西，看这一个文件和 story.ts 就够。 */
+/** 两个地方各写一套，镜头沿一条路走过去。最少要写哪些东西，看这一个文件和 story.ts 就够。 */
 import {cinema, studio} from '../stage/cinema';
 import {createFloor} from '../stage/floor';
 import {ease, type V3} from '../stage/maths';
 import {createPage} from '../stage/page';
+import type {Road} from '../stage/road';
+import {createSets} from '../stage/sets';
 import {createSky} from '../stage/sky';
 import {createShadow, createSolids} from '../stage/solids';
 import {createText} from '../stage/text';
-import {createDaylight, createRig, follow} from '../stage/timeline';
-import type {Light, Path, World} from '../stage/types';
+import type {Path, Stage, World} from '../stage/types';
 import {createWorkshop, skins} from '../stage/workshop';
-import {air, camera, HERO, light, story, SUN_AZIMUTH} from './story';
+import {air, createRoute, HERO, LIGHTS, story, WINDOW} from './story';
 
-/** 石板：[位置, 大小, 朝向]。第一块是主角的底座，第二块在镜头跟前当遮挡，其余一层比一层远 */
-const SLABS: [V3, V3, number][] = [
-  [[0, 0.36, 0], [2.2, 0.72, 1.4], 0.2],
-  [[-3.4, 2.4, 3.6], [0.9, 4.8, 0.5], 0.3],
-  [[2.7, 3, -1.8], [1.4, 6, 1], 0.35],
-  [[-1.9, 0.16, -4.4], [3.4, 0.32, 1.6], -0.1],
-  [[-4.1, 3.4, -6], [1.8, 6.8, 1.1], 0.5],
-  [[2.2, 3.4, -14], [2.4, 6.8, 1.6], 0.4],
-  [[-6, 5, -24], [3.6, 10, 2.4], 0.5],
-];
+/** 主角两边共用：和周围拉开材质。石头粗糙吃光，它光滑，接得住天光和高光 */
+const createHero = (stage: Stage, [at, radius]: [V3, number]) => {
+  const hero = createSolids(stage, {
+    geometry: new stage.three.SphereGeometry(1, 96, 64), color: [0.62, 0.3, 0.16], metal: 1, roughness: 0.3,
+    surface: /* glsl */ `
+      vec4 g = noiseOn(vLocal*.25, n), f = noiseOn(vLocal*1.25, n);
+      albedo *= .75 + .4*g.r;
+      rough += .3*smoothstep(.5, .8, g.g) + .1*(f.b - .5);
+      n = bumped(n, vLocal*.25, .006);`,
+  });
+  hero.place(0, at, [radius, radius, radius]);
+  hero.commit();
+  return hero;
+};
 
-export const world: World<Path & {lightAt(t: number): Light}> = {
+/** 屋里：石墩、开着窗洞的墙。窗外不用做，走的就是外面那个地方 */
+function createHall(stage: Stage) {
+  const floor = createFloor(stage, {color: [0.07, 0.066, 0.062], wet: 0.45, rough: 0.5}), sky = createSky(stage.three, stage.noise, stage.air);
+  const shop = createWorkshop(stage, {size: 4}), stone = skins.concrete(), {at: [x, y, z], wide, high} = WINDOW;
+  const [left, right, low, top] = [x - wide / 2, x + wide / 2, y - high / 2, y + high / 2];
+  shop.box([2, 0.72, 1.4], stone, {at: [-0.6, 0.36, 0], turn: [0, 0.2, 0], round: 0.03});
+  shop.box([left + 7, 5, 0.4], stone, {at: [(left - 7) / 2, 2.5, z - 0.2]});       // 墙，四块围出一个洞
+  shop.box([7 - right, 5, 0.4], stone, {at: [(right + 7) / 2, 2.5, z - 0.2]});
+  shop.box([wide, low, 0.4], stone, {at: [x, low / 2, z - 0.2]});
+  shop.box([wide, 5 - top, 0.4], stone, {at: [x, (top + 5) / 2, z - 0.2]});
+  const walls = shop.build(), hero = createHero(stage, HERO.hall);
+  const shadow = createShadow(stage, [walls, hero], {center: [0, 1, 0], reach: 9, size: 2048});
+  shadow.cover(floor, walls, hero);
+  return {
+    objects: [shadow.mesh, sky.mesh, floor.mesh, walls.mesh, hero.mesh], resize: floor.setSize,
+    update() { shadow.refresh(); },
+    dispose() { for (const part of [sky, floor, walls, hero, shadow]) part.dispose(); },
+  };
+}
+
+/** 外面：一片湿地，几块一层比一层远的石碑，中间是那颗球 */
+function createField(stage: Stage) {
+  const floor = createFloor(stage, {color: [0.1, 0.085, 0.065], wet: 0.4, rough: 0.35}), sky = createSky(stage.three, stage.noise, stage.air);
+  const shop = createWorkshop(stage, {size: 30});
+  for (const [at, size, turn] of [
+    [[16, 9, -58], [5, 18, 3], 0.35], [[-36, 12, -92], [8, 24, 5], 0.5], [[30, 15, -140], [9, 30, 6], 0.4], [[-70, 22, -210], [14, 44, 9], 0.5], [[60, 26, -300], [16, 52, 10], 0.2],
+  ] as [V3, V3, number][]) shop.box(size, skins.concrete(), {at, turn: [0, turn, 0], round: 0.1});
+  const stones = shop.build(), hero = createHero(stage, HERO.field);
+  const shadow = createShadow(stage, [stones, hero], {center: [0, 8, -80], reach: 90, size: 2048});
+  shadow.cover(floor, stones, hero);
+  return {
+    objects: [shadow.mesh, sky.mesh, floor.mesh, stones.mesh, hero.mesh], resize: floor.setSize,
+    update() { shadow.refresh(); },
+    dispose() { for (const part of [sky, floor, stones, hero, shadow]) part.dispose(); },
+  };
+}
+
+export const world: World<Path & {road: Road}> = {
   story, air,
   look: cinema({grade: studio, air}),
-  createPath: timeline => ({
-    timeline,
-    cameraAt: follow(timeline, createRig(timeline, camera), () => HERO),
-    lightAt: createDaylight(timeline, light, SUN_AZIMUTH),
-    subjectAt: () => HERO,
-  }),
+  createPath(timeline) {
+    const road = createRoute(timeline);
+    return {timeline, road, cameraAt: road.cameraAt, lightAt: t => LIGHTS[road.at(t).in]!, subjectAt: t => HERO[road.at(t).in as 'hall' | 'field'][0]};
+  },
 
   build(stage) {
-    const {three} = stage;
-    const sky = createSky(three, stage.noise, stage.air);
-    const floor = createFloor(stage, {color: [0.07, 0.066, 0.062], wet: 0.45, rough: 0.5});
-    const shop = createWorkshop(stage, {size: 4});                // 屋子、墙、家具、机器都这样拼，一块一行，写法在 workshop.ts 开头
-    for (const [at, size, turn] of SLABS) shop.box(size, skins.concrete(), {at, turn: [0, turn, 0], round: 0.03});
-    const slabs = shop.build();
-    slabs.commit();
-    // 主角：和周围拉开材质。石头粗糙吃光，它光滑，接得住天光和高光
-    const hero = createSolids(stage, {
-      geometry: new three.SphereGeometry(0.5, 96, 64), color: [0.62, 0.3, 0.16], metal: 1, roughness: 0.3,
-      surface: /* glsl */ `
-        vec4 g = noiseOn(vLocal*.5, n), f = noiseOn(vLocal*2.5, n);
-        albedo *= .75 + .4*g.r;
-        rough += .3*smoothstep(.5, .8, g.g) + .1*(f.b - .5);
-        n = bumped(n, vLocal*.5, .006);`,
-    });
-    const shadow = createShadow(stage, [slabs, hero], {center: [0, 1, 0], reach: 9, size: 2048});
-    shadow.cover(floor, slabs, hero);
-    const page = createPage(three);
-    const note = page.add(createText(three, {text: stage.words.note ?? '', size: 34, weight: 500, color: [0.95, 0.92, 0.88]}), 84, 662);
-    const parts = [sky, floor, slabs, hero, shadow, page];
-
+    const sets = createSets(stage, {hall: createHall, field: createField});
+    const page = createPage(stage.three);
+    const note = page.add(createText(stage.three, {text: stage.words.note ?? '', size: 34, weight: 500, color: [0.95, 0.92, 0.88]}), 84, 662);
     return {
-      objects: [shadow.mesh, sky.mesh, floor.mesh, slabs.mesh, hero.mesh, page.group],
+      objects: [sets.group, page.group],
       update(path, t) {
-        hero.place(0, HERO);
-        hero.commit();
-        shadow.refresh();
-        const settled = path.timeline.when('settle', 0.25);
-        note.show(ease(settled, settled + 0.6, t));               // 镜头停稳了字才出来
+        sets.show(path.road.at(t).in as 'hall' | 'field').update();   // 门里那一边也从这里要，所以每次都照 at(t) 摆
+        const settled = path.timeline.when('field', 0.1);
+        note.show(ease(settled, settled + 0.6, t));                    // 镜头落定了字才出来
         page.follow(path.cameraAt(t));
       },
-      resize: floor.setSize,
-      dispose() { for (const part of parts) part.dispose(); },
+      resize: sets.resize,
+      dispose() { sets.dispose(); page.dispose(); },
     };
   },
 };

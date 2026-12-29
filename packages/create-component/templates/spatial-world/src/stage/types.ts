@@ -10,6 +10,7 @@ import type {Air} from './air';
 import type {Frame} from './frame';
 import type {Timeline} from './timeline';
 import type {Enter, Joining} from './enter';
+import type {Road} from './road';
 
 export type {V3};
 
@@ -143,6 +144,8 @@ export type Path = {
   lampsAt?(t: number): Lamp[];
   /** 主角在哪。平台上可以拿它来对齐，没有就不写 */
   subjectAt?(t: number): V3;
+  /** 镜头走的是一条路时把它一起交出来，门里那一边才画得出来，见 road.ts */
+  road?: Pick<Road, 'openings' | 'stand' | 'cornersOf' | 'crossings'>;
 };
 
 export type Stage = {
