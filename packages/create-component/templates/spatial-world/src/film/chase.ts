@@ -93,7 +93,7 @@ function build(stage: Stage) {
       albedo *= 1. - .75*stripe(p.x/13. + .006, .012);`,
   });
   // 铜轨两根，每隔一段一根木柱托着
-  const rail = createWorkshop(stage, {size: 8}), brass = skins.brass(), beech = skins.wood(hex('#c89a62'));
+  const rail = createWorkshop(stage, {size: 8}), brass = {...skins.plain([0.68, 0.43, 0.15], 0.24), metal: true}, beech = skins.wood(hex('#c89a62'));
   for (const side of [-0.62, 0.62]) rail.tube(Array.from({length: 60}, (_, i): V3 => { const [x, y, z] = track((i / 59) * (LONG + 1)); return [x + side, y + 0.14, z]; }), 0.14, brass);
   for (let d = 3; d < LONG; d += 14.5) {
     const [x, y, z] = track(d);

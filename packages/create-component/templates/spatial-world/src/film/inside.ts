@@ -18,7 +18,7 @@ const camera: CameraKey[] = [
   {beat: 'gap', at: 0.6, eye: [-3, 2, -34], look: [0, 6, -74], fov: 58, roll: 4},
   {beat: 'gap', at: 1, eye: [-2, 3, -46], look: [0, 9, -140], fov: 56, roll: 0},
 ];
-const light: Light = {sun: sunAt(16, 14), sunColor: [2.5, 2, 1.3], zenith: [0.006, 0.05, 0.075], horizon: [0.03, 0.17, 0.2], glow: [1.1, 0.75, 0.35], fog: 0};
+const light: Light = {sun: sunAt(16, 14), sunColor: [2.5, 2, 1.3], zenith: [0.006, 0.05, 0.075], horizon: [0.018, 0.12, 0.15], glow: [0.85, 0.52, 0.22], fog: 0};
 
 function build(stage: Stage) {
   const {three} = stage, random = seededRandom(stage.seed + 21), sky = createSky(three, stage.noise, stage.air), ribbons = createRibbons(stage);
@@ -49,7 +49,7 @@ export const inside: Scene = {
     hits: [{kind: 'whoosh', at: ['gap', 0.35], gain: 0.6}], sprinkles: [{kind: 'bubbles', from: ['glide', 0], to: ['gap', 0.7], perSecond: 6, gain: 0.35}],
     pads: [{from: ['glide', 0], to: ['gap', 1], notes: [146.8, 220, 293.7], gain: 0.5}], spaces: [{from: ['glide', 0], kind: 'tube'}],
   },
-  grade: {...studio, bloom: 0.35, bloomFrom: 1.2, contrast: 1.12, saturation: 1.1, vignette: 0.3}, air: {haze: 0.009, veil: 0, disc: 0, stars: 0},
+  grade: {...studio, bloom: 0.35, bloomFrom: 1.2, contrast: 1.2, saturation: 1.12, vignette: 0.3}, air: {haze: 0.005, veil: 0, disc: 0, stars: 0},
   createPath: timeline => ({cameraAt: createRig(timeline, camera) as never, lightAt: () => light, subjectAt: () => HANGING.at}),
   build,
 };

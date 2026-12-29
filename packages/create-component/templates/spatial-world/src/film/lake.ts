@@ -3,8 +3,10 @@
  * 拍法是机位几乎不动，世界自己变：天一点点黑透，星星出来，光从左扫到右，冰面跟着亮。单位是米。
  */
 import {studio} from '../stage/cinema';
+import {createActing, createActor, type ActorLook} from '../stage/actor';
+import {person} from '../stage/figure';
 import {createFloor} from '../stage/floor';
-import {ease, hex, mix, mix3, type V3} from '../stage/maths';
+import {ease, mix, mix3, type V3} from '../stage/maths';
 import {createPage} from '../stage/page';
 import type {Scene} from '../stage/scenes';
 import {createSky} from '../stage/sky';
@@ -12,12 +14,19 @@ import {createShadow, createSolids} from '../stage/solids';
 import {createText} from '../stage/text';
 import {createRig, sunAt, type Timeline} from '../stage/timeline';
 import type {CameraKey, Light, Path, Stage} from '../stage/types';
-import {createWorkshop, skins} from '../stage/workshop';
 import {createRibbons, HANGING} from './ribbons';
 
 /** 上一幕的那处丝带，在这里挂在哪、多大 */
 export const AURORA = {at: [0, 620, -2700] as V3, size: 420};
 const GROW = AURORA.size / HANGING.size, WHO: V3 = [-1.5, 0, -11.5];
+
+/** 冰上那个人，一身红大衣，全片最后一眼看的就是她 */
+const SHE: ActorLook = {...person('woman', {as: 'doctor', height: 1.75, top: '#ea4430', pants: '#23262d', hair: '#2b2220'}), glasses: false};
+const actingOf = (timeline: Timeline) => createActing(timeline, SHE, [
+  {beat: 'arrive', at: 0, go: WHO, turn: 180, look: [-60, 60, -260], left: 'rest', right: 'rest'},
+  {beat: 'watch', at: 0.3, look: [40, 90, -260]},
+  {beat: 'watch', at: 0.5, right: {near: [-0.24, 0.3, 0.3], hand: 'loose'}, takes: 1.6},   // 看着看着，伸手去够
+]);
 
 const camera: CameraKey[] = [
   {beat: 'arrive', at: 0, eye: [5, 34, -150], look: [0, 60, -260], fov: 50},
@@ -46,7 +55,8 @@ function createRange({three}: Stage) {
   return geometry;
 }
 
-function build(stage: Stage) {
+type Lake = Omit<Path, 'timeline'> & {she: ReturnType<typeof createActing>};
+function build(stage: Stage): ReturnType<Scene<Lake>['build']> {
   const {three} = stage, sky = createSky(three, stage.noise, stage.air), ribbons = createRibbons(stage), shine = {value: 0};
   ribbons.mesh.scale.setScalar(GROW);
   ribbons.mesh.position.set(...[0, 1, 2].map(i => AURORA.at[i]! - HANGING.at[i]! * GROW) as V3);
@@ -67,25 +77,16 @@ function build(stage: Stage) {
       albedo = mix(albedo, vec3(.05, .06, .075), smoothstep(.78, .6, n.y + .3*(f.g - .5)));
       glow += albedo*mix(vec3(.02, .20, .10), vec3(.07, .06, .15), smoothstep(-2000., 2500., vWorld.x + 900.*g.r))*uShine*(.2 + .8*max(n.y, 0.));`,
   });
-  // 冰上站着的人：大衣、围巾、毛线帽，背着手抬头看
-  const shop = createWorkshop(stage, {size: 1.7}), coat = skins.cloth(hex('#3a2a26')), red = skins.cloth(hex('#d8342a'));
-  shop.within({at: WHO, turn: [0, 0.25, 0]}, () => {
-    for (const side of [-0.1, 0.1]) { shop.turned([[0.075, 0.05], [0.09, 0.7]], skins.cloth(hex('#1c2026')), {at: [side, 0, 0]}); shop.box([0.12, 0.1, 0.27], skins.plain(hex('#2a1c14')), {at: [side, 0.05, -0.04], round: 0.04}); }
-    shop.turned([[0.29, 0.42], [0.25, 0.75], [0.2, 1.05], [0.23, 1.32], [0.17, 1.46], [0.07, 1.5]], coat);
-    for (const side of [-1, 1]) shop.tube([[side * 0.22, 1.36, 0], [side * 0.31, 1.08, 0.04], [side * 0.27, 0.84, 0.02]], [0.075, 0.06], coat);
-    shop.turned([[0.13, 0], [0.16, 0.05], [0.14, 0.12], [0.1, 0.13]], red, {at: [0, 1.44, 0]});
-    shop.box([0.1, 0.42, 0.04], red, {at: [0.07, 1.24, 0.21], turn: [0.12, 0, 0.1], round: 0.02});
-    shop.within({at: [0, 1.66, 0.02], turn: [0.35, 0, 0]}, () => { shop.add(new three.SphereGeometry(0.115, 32, 24), skins.plain(hex('#c98f6e'), 0.6), {}); shop.turned([[0.128, -0.01], [0.13, 0.05], [0.09, 0.13], [0, 0.155]], red); shop.add(new three.SphereGeometry(0.045, 20, 14), red, {at: [0, 0.17, 0]}); });
-  });
-  const who = shop.build({wear: 0, grime: 0, dust: 0.1}), shadow = createShadow(stage, [who], {center: [WHO[0], 1, WHO[2]], reach: 5, size: 1024});
-  shadow.cover(lake, who);
+  const who = createActor(stage, SHE), shadow = createShadow(stage, who.parts, {center: [WHO[0], 1, WHO[2]], reach: 5, size: 1024});
+  shadow.cover(lake, ...who.parts);
   const page = createPage(three), note = page.add(createText(three, {text: stage.words.note ?? '', size: 34, weight: 500, color: [0.92, 0.95, 0.98]}), page.width * 0.066, page.height * 0.13);
   return {
-    objects: [shadow.mesh, sky.mesh, lake.mesh, snow.mesh, who.mesh, ribbons.mesh, page.group], resize: lake.setSize,
-    update({timeline, cameraAt}: Path, t: number) {
+    objects: [shadow.mesh, sky.mesh, lake.mesh, snow.mesh, who.group, ribbons.mesh, page.group], resize: lake.setSize,
+    update({timeline, cameraAt, she}, t) {
       const born = timeline.when('arrive', 0), full = ease(born, timeline.when('watch', 0.3), t), on = timeline.when('watch', 0.36);
       ribbons.uniforms.uAurora.value = 0.45 + 0.55 * ease(born - 0.4, born + 0.9, t);
       shine.value = 0.5 + 0.9 * full;
+      who.pose(she(t));
       shadow.refresh();
       note.show(ease(on, on + 0.8, t));
       page.follow(cameraAt(t));
@@ -94,7 +95,7 @@ function build(stage: Stage) {
   };
 }
 
-export const lake: Scene = {
+export const lake: Scene<Lake> = {
   beats: [{id: 'arrive', seconds: 1.6, label: '丝带成了极光，下面是结冰的湖'}, {id: 'watch', seconds: 4.4, label: '停下来看，天黑透，星星出来'}],
   words: {note: '从这里开始'},
   sound: {
@@ -103,6 +104,6 @@ export const lake: Scene = {
     pads: [{from: ['arrive', 0], to: ['watch', 1], notes: [110, 164.8, 220, 277.2], gain: 0.6}], spaces: [{from: ['arrive', 0], kind: 'field'}],
   },
   grade: {...studio, bloom: 0.45, bloomFrom: 0.9, contrast: 1.12, saturation: 1.02, vignette: 0.3, tone: 0}, air: {haze: 1 / 16000, veil: 0, disc: 0, stars: 0},
-  createPath: timeline => { const rig = createRig(timeline, camera); return {cameraAt: t => ({...rig(t), up: [0, 1, 0], near: 0.3, far: 12000}), lightAt: lightAt(timeline), subjectAt: () => WHO}; },
+  createPath: timeline => { const rig = createRig(timeline, camera); return {cameraAt: t => ({...rig(t), up: [0, 1, 0], near: 0.3, far: 12000}), lightAt: lightAt(timeline), subjectAt: () => WHO, she: actingOf(timeline)}; },
   build,
 };
