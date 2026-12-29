@@ -18,7 +18,7 @@ import {AIR_GLSL, createAir, createNoiseTexture, createSlopeTexture} from './air
 import {pathFor} from './timeline';
 import {mix, mix3, type V3} from './maths';
 import {DUST_LAYER} from './dust';
-import {PAGE_LAYER} from './page';
+import {layPages} from './page';
 import type {Area} from './road';
 import type {AirSettings, Grade, Lens, Light, Look, Path, Stage, Volume, World} from './types';
 
@@ -432,8 +432,8 @@ export const cinema = <P extends Path>(settings: {
   const forward = new three.Vector3();
 
   return {
-    /** area 是只要画面里的这一块（门里那一边，见 doors.ts），不写是整幅 */
-    render({renderer, color, depth, target, camera, width, height, clock, area}: Parameters<Awaited<ReturnType<CreateHdrPass<ComponentProps>>>['render']>[0] & {area?: Area}) {
+    /** area 是只要画面里的这一块（门里那一边，见 doors.ts），不写是整幅。bare 是版面先不盖，等两边合好再说 */
+    render({renderer, color, depth, target, camera, width, height, clock, area, bare}: Parameters<Awaited<ReturnType<CreateHdrPass<ComponentProps>>>['render']>[0] & {area?: Area; bare?: boolean}) {
       const lens = camera as THREE.PerspectiveCamera;
       const t = clock.worldFrame / clock.fps;
       const path = pathFor(world, clock.props.beats);
@@ -563,8 +563,8 @@ export const cinema = <P extends Path>(settings: {
       lensPass.uniforms.uOwn!.value.set(...(bead?.light ?? [0, 0, 0]));
       draw(lensPass, lensed);
 
-      // 4 光点和版面。它们在单独的图层，主画面没画，这里补上
-      over(lensed, FRONT_LAYER, PAGE_LAYER);
+      // 4 光点。它在单独的图层，主画面没画，这里补上
+      over(lensed, FRONT_LAYER);
 
       // 5 泛光：逐级缩小再逐级放大
       let source: THREE.Texture = lensed.texture;
@@ -617,6 +617,13 @@ export const cinema = <P extends Path>(settings: {
       gradePass.uniforms.uHighlights!.value.set(...(GRADE.highlights ?? [1, 1, 1]));
       gradePass.uniforms.uAspect!.value = width / height;
       draw(gradePass, target);
+
+      // 7 版面
+      if (!bare) {
+        cropTo(target, area);
+        layPages(renderer, root, lens, target, Math.min(1, GRADE.exposure * 4));
+        target.scissorTest = false;
+      }
       renderer.autoClear = autoClear;
     },
     dispose() {

@@ -211,7 +211,7 @@ export type Lens<P extends Path> = (path: P, t: number) => {position: V3; radii:
 export type AirSettings = {haze: number; veil: number; disc: number; stars: number; thick?: number};
 /** 成像：场景画完之后怎么变成最后的画面。现成的有 plain.ts（不加任何东西）和 cinema.ts（电影感），也可以自己写一个 */
 type Pass = CreateHdrPass<ComponentProps>;
-export type Look<P extends Path> = ((world: World<P>) => (...input: Parameters<Pass>) => Awaited<ReturnType<Pass>>) & {/** 贴在镜头上的版面由它最后补画，字才不会跟着背后的景糊掉。cinema 是；自己写的成像不写，版面就和世界里的东西一起画 */ pages?: boolean};
+export type Look<P extends Path> = ((world: World<P>) => (...input: Parameters<Pass>) => Awaited<ReturnType<Pass>>) & {/** 贴在镜头上的版面由它最后盖上去，字才清楚、颜色才准。cinema、plain 都是；自己写的成像调一次 layPages（page.ts）再写上，不写，版面就和世界里的东西一起画 */ pages?: boolean};
 
 export type World<P extends Path = Path> = {
   story: Story;

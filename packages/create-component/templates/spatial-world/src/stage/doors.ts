@@ -7,15 +7,16 @@
 import type * as THREE from 'three';
 import {boardsAt, createBoards} from './boards';
 import type {Painter} from './changes';
-import {cropTo} from './cinema';
+import {cropTo, FRONT_LAYER} from './cinema';
 import {less} from './joins';
+import {layPages} from './page';
 import type {Area, Opening} from './road';
 import {createPrint} from './print';
 import {createSlam, fallingAt} from './slam';
 import type {Look, Path} from './types';
 
 type Input = Parameters<Awaited<ReturnType<ReturnType<Look<Path>>>>['render']>[0];
-type Render = (input: Input & {area?: Area}) => void;
+type Render = (input: Input & {area?: Area; bare?: boolean}) => void;
 
 const GLSL = /* glsl */ `varying vec2 vUv; uniform sampler2D uNow; uniform sampler2D uRaw; uniform sampler2D uDepth; uniform sampler2D uPage; uniform vec2 uClip; uniform vec2 uPixel; uniform float uDeep; uniform float uPaged;
 uniform sampler2D uFar0; uniform sampler2D uFar1; uniform int uCount; uniform vec3 uAt[2]; uniform vec3 uX[2]; uniform vec3 uY[2]; uniform float uShow[2]; uniform vec4 uKind[2];   // 圆的（小数是边有多软）、自己画的、没有形状的（2 是亮处先换）、门多高
@@ -159,22 +160,23 @@ export function createDoors(three: typeof THREE, root: THREE.Object3D, render: R
       painter.follow(input.camera);
       const here = list.length ? canvas('here', width, height, flatOne) : target;
       const flying = whole?.slam && t >= whole.slam.hit;   // 前一幕正在碎开，墙脚那点暗看不出来，省下来
-      if (!landed && (!flipping || flipping.front)) render({...input, target: here, ...(flipping ? {area: flipping.front} : {}), ...(flying ? {depth: undefined} : {})});
+      if (!landed && (!flipping || flipping.front)) render({...input, target: here, bare: list.length > 0, ...(flipping ? {area: flipping.front} : {}), ...(flying ? {depth: undefined} : {})});
       if (list.length) {
         const pages: THREE.Object3D[] = [];
-        root.traverseVisible(object => { if (object.userData.page) pages.push(object); });
+        root.traverseVisible(object => { if (object.userData.page && object.children.some(one => one.layers.isEnabled(FRONT_LAYER))) pages.push(object); });   // 会发光的字已经调在画面里了，记下它盖住哪儿
         const page = pages.length ? canvas('page', width, height, flatOne) : undefined;
         if (page) {
           const clear = renderer.autoClear, {layers} = input.camera, mask = layers.mask;
           renderer.setRenderTarget(page);
           renderer.clear();
           renderer.autoClear = false;
-          layers.enableAll();
+          layers.set(FRONT_LAYER);
           for (const one of pages) renderer.render(one as THREE.Group, input.camera);
           layers.mask = mask;
           renderer.autoClear = clear;
         }
         compose(here.texture, input.color, input.depth, input.camera as THREE.PerspectiveCamera, list, far, target, undefined, page?.texture);
+        layPages(renderer, root, input.camera, target);
       }
       if (whole?.slam) (slam ??= createSlam(three)).render(renderer, target.texture, back!, canvases.get('raw')!.depthTexture, camera!, whole.slam, t, width, height, input.target, clock.fps);
       if (inked) (print ??= createPrint(three)).render(renderer, back ?? target.texture, inked, path.cameraAt(t), t, width, height, input.target);

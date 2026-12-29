@@ -1,7 +1,8 @@
 /** 最朴素的成像：场景是什么颜色，画面就是什么颜色。不调色、不加泛光、暗角、颗粒和运动模糊。 */
+import {layPages} from './page';
 import type {Look, Path} from './types';
 
-export const plain = <P extends Path>(): Look<P> => () => ({three}) => {
+export const plain = <P extends Path>(): Look<P> => Object.assign(() => (({three, root}) => {
   const scene = new three.Scene();
   const flat = new three.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const material = new three.ShaderMaterial({
@@ -15,14 +16,15 @@ export const plain = <P extends Path>(): Look<P> => () => ({three}) => {
   quad.frustumCulled = false;
   scene.add(quad);
   return {
-    render({renderer, color, target}) {
+    render({renderer, color, target, camera, bare}: Parameters<ReturnType<ReturnType<Look<P>>>['render']>[0] & {bare?: boolean}) {
       material.uniforms.uScene!.value = color;
       const autoClear = renderer.autoClear;
       renderer.autoClear = false;
       renderer.setRenderTarget(target);
       renderer.render(scene, flat);
+      if (!bare) layPages(renderer, root, camera, target);
       renderer.autoClear = autoClear;
     },
     dispose() { material.dispose(); quad.geometry.dispose(); },
   };
-};
+}) satisfies ReturnType<Look<P>>, {pages: true});

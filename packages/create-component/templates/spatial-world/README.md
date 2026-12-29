@@ -66,7 +66,7 @@ export const room: Scene = {
     const box = shop.build();   // 并成一件。不动的全拼在一件里，会动的各拼一件
     const shadow = createShadow(stage, [box], {center: [0, 0, 0], reach: 9, size: 1536});   // 前两项必填，reach 是从中心往四周多远
     shadow.cover(floor, box);   // 谁接影子
-    const page = createPage(three);   // 贴在画面上的版面，横屏按 1280×720 像素写
+    const page = createPage(three);   // 版面，调完色才盖上去，颜色写多少是多少。横屏按 1280×720 像素写
     const title = page.add(createText(three, {
       text: words.title ?? '', size: 88, color: hex('#ffffff'),  // 这三项必填
       family: 'title',   // 自带的特粗宋体，换文件就换字。不写是黑体，还有 serif，粗细写 weight
@@ -199,7 +199,7 @@ createSolids(stage, {geometry: new three.BoxGeometry(1, 1, 1), color: hex('#ffff
 - `atlas` 10 秒横屏，海图上船站起来，等高线长成山。图纸变实景在 `../stage/chart.ts`。
 - `water` 长镜头，云和透镜；`cannae` 一镜到底，跟着骑兵绕战场一圈；`zoom/nest` 穿过六个世界，`zoom/pull` 从一盏灯拉远百万倍。
 
-**对焦**：主角实、前后虚。给这一幕加一项，`distance` 是镜头到主角多远，`blur` 是虚多少（1 约等于微距，0 全清楚）；拉到全景时收小。版面上的字不会跟着虚。换焦点看 `samples/dew/path.ts` 的 `focusAt`。
+**对焦**：主角实、前后虚。给这一幕加一项，`distance` 是镜头到主角多远，`blur` 是虚多少（1 约等于微距，0 全清楚）；拉到全景时收小。换焦点看 `samples/dew/path.ts` 的 `focusAt`。
 
 ```ts
 focus: (path, t) => {
