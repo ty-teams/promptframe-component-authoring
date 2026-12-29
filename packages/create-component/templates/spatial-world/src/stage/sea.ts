@@ -151,7 +151,7 @@ const LAMPS = 4;
 
 export function createSea(stage: Stage, input: {
   swell: Swell;
-  /** 同时最多几条船 */
+  /** 同时最多几条船，空海面不用写 */
   boats?: number;
   /** 海面上要不要云影。写了，update 里就把 billow 那张表也交进来 */
   clouds?: boolean;
@@ -163,7 +163,8 @@ export function createSea(stage: Stage, input: {
   spray?: boolean;
 }) {
   const {three, air, noise, seed} = stage;
-  const {swell, boats = 1, clouds = false, deep = [0.0024, 0.018, 0.04], under = false, spray = false} = input;
+  const {swell, clouds = false, deep = [0.0024, 0.018, 0.04], under = false, spray = false} = input;
+  const boats = Math.max(1, input.boats ?? 1);                            // 空海面写 0 也行：留一个空位，着色器里的数组不能是 0 长
   const waves = createWaveTexture(three, seed + 5);
   waves.anisotropy = 8;
   // 一圈圈往外放大的网格，跟着镜头走，从半米铺到两百多公里。y 里存这一圈有多稀
