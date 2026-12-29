@@ -59,12 +59,13 @@ export const world: World<Sky> = {
     title: '只看身边六七只', description: '几万只椋鸟怎么不撞上：没有谁在指挥，每只只看身边六七只。',
     beats: [{id: 'flock', seconds: 3, label: '几万只，揉成一团'}, {id: 'into', seconds: 3.5, label: '扎进鸟群'}, {id: 'seven', seconds: 2.4, label: '停住：一只，和身边七只'}, {id: 'wave', seconds: 5.1, label: '它一拐，一浪传遍整群'}],
     words: {ask: '几万只，怎么不撞上？', seven: '每一只，\n只看身边六七只', last: '没有谁在指挥'}, narration: [],
-    sound: {spaces: [{from: ['flock', 0], kind: 'field'}], layers: [   // 远听是叫声，钻进去是翅膀；时间一停，翅膀往下一沉就没了，只剩很远的一点叫声；一放开，整群扑过来
+    sound: {spaces: [{from: ['flock', 0], kind: 'field'}], layers: [   // 远听是叫声，钻进去是翅膀；时间一停，翅膀往下一沉就没了，风退下去，只剩很远的一点叫声，连线时不配声；一放开，整群扑过来
         {kind: 'starlings', from: ['flock', 0], to: ['into', 0.7], gain: [0.7, 0.35]}, {kind: 'starlings', from: ['into', 0.6], to: ['seven', 1], gain: 0.07}, {kind: 'starlings', from: ['wave', 0.12], to: ['wave', 1], gain: [0.3, 0.6]},
         {kind: 'wings', from: ['flock', 0], to: ['into', 0.35], gain: [0.1, 0.35]}, {kind: 'wings', from: ['into', 0.15], to: ['seven', 0, 0.3], gain: [0.5, 1.4], pitch: [[['into', 0.2], 1.05], [['into', 0.6], 1], [['into', 1], 0.4]]},
         {kind: 'wings', from: ['wave', 0], to: ['wave', 0.45], gain: [1.5, 0.5], pitch: [[['wave', 0], 0.7], [['wave', 0.1], 1.1], [['wave', 0.45], 1]]}, {kind: 'wings', from: ['wave', 0.35], to: ['wave', 1], gain: [0.5, 0.12]},
+        {kind: 'breeze', from: ['into', 0.8], to: ['seven', 0.8], gain: [0.3, 0.04]},
         {kind: 'breeze', from: ['wave', 0], to: ['wave', 0.55], gain: [0.55, 0.04], pitch: [[['wave', 0], 1.5], [['wave', 0.2], 2], [['wave', 0.55], 1.6]]},   // 那道浪带起来的一阵风
-      ], hits: [...NEAR.map((_, i) => ({kind: 'tine' as const, at: ['seven', 0, 0.45 + i * 0.17] as const, gain: 0.3, note: [293.7, 329.6, 370, 440, 493.9, 587.3, 659.3][i]!})), ...[[0.42, 0.45], [0.56, 0.7], [0.66, 0.9], [0.77, 0.7], [0.89, 0.45]].map(([at, gain]) => ({kind: 'flit' as const, at: ['into', at!] as const, gain: gain!})), {kind: 'flit', at: ['wave', 0, 0.15], gain: 0.9}, {kind: 'flit', at: ['wave', 0, 0.45], gain: 0.6}], sprinkles: [], pads: [{from: ['seven', 0], to: ['wave', 0.1], notes: [146.8, 220], gain: 0.22}]},
+      ], hits: [...[[0.42, 0.45], [0.56, 0.7], [0.66, 0.9], [0.77, 0.7], [0.89, 0.45]].map(([at, gain]) => ({kind: 'flit' as const, at: ['into', at!] as const, gain: gain!})), {kind: 'flit', at: ['wave', 0, 0.15], gain: 0.9}, {kind: 'flit', at: ['wave', 0, 0.45], gain: 0.6}], sprinkles: [], pads: []},
   },
   air, createPath,
   look: cinema<Sky>({grade: {...studio, exposure: 1.05, bloomFrom: 1.2, bloom: 0.34, contrast: 1.1, vignette: 0.12, saturation: 1.05, shutter: 0.4, contact: 0, grain: 0.02}, air,
