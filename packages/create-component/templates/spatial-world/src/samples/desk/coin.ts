@@ -28,7 +28,7 @@ function createRelief(size: number, layers: Layer[]) {
     let k = 0;
     feet[0] = 0; walls[0] = -1e9; walls[1] = 1e9;
     for (let q = 1; q < size; q += 1) {
-      let s = 0;
+      let s: number;
       do { const p = feet[k]!; s = (row[q]! + q * q - row[p]! - p * p) / (2 * (q - p)); } while (s <= walls[k]! && (k -= 1) >= 0);
       k += 1; feet[k] = q; walls[k] = s; walls[k + 1] = 1e9;
     }
