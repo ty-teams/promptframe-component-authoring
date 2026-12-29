@@ -1,4 +1,4 @@
-骨牌、书、门、石头、沙石、滚珠、风、酒杯、水花、大鼓和几样乐器单音的录音，都切自 Freesound 用户以 CC0 1.0（公有领域）发布的原件，可以随片子和工程自由分发。原件取自公开数据集 FSD50K（https://zenodo.org/record/4060432，数据集整体 CC BY 4.0）。切短、去掉太低太高的部分、同类调到一样响一样厚以后存成单声道，16 到 32 kHz。
+骨牌、书、门、石头、沙石、滚珠、风、酒杯、水花、大鼓、厨房和几样乐器单音的录音，都切自 Freesound 用户以 CC0 1.0（公有领域）发布的原件，可以随片子和工程自由分发。原件取自公开数据集 FSD50K（https://zenodo.org/record/4060432，数据集整体 CC BY 4.0）。切短、去掉太低太高的部分、同类调到一样响一样厚以后存成单声道，16 到 32 kHz。
 
 tile-1                          hit - wooden 05.wav         Anthousai        https://freesound.org/s/406277/
 tile-2                          hit - wooden 07.wav         Anthousai        https://freesound.org/s/406275/
@@ -88,5 +88,11 @@ push-2                          Wood_Scrape_Soft_Close.aif  RutgerMuller     htt
 wood-1                          hit - wooden 09.wav         Anthousai        https://freesound.org/s/406278/
 wood-2                          wood on wood taps.flac      arseniiv         https://freesound.org/s/327817/
 mallet-1                        1.WAV（大鼓，软槌）                stomachache      https://freesound.org/s/136413/
+boil-1                          Boiling water 3.aif         Piero            https://freesound.org/s/36267/
+sizzle-1                        sizzling_frypan.WAV         beatmad          https://freesound.org/s/201936/
+pour-1                          Coffee_Pour_4-7s.wav        stereostory      https://freesound.org/s/351757/
+chop-1 chop-2 chop-3            snijden_champignons_1.wav   dutchlady        https://freesound.org/s/360795/
+dish-1                          Cup set Down                aldenroth2       https://freesound.org/s/272022/
+dish-2                          hrnek položení.wav          13GPanska_Nalevajko_Filip  https://freesound.org/s/377500/
 
 CC0 1.0：https://creativecommons.org/publicdomain/zero/1.0/

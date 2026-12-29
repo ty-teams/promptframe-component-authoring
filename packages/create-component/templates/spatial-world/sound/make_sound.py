@@ -237,7 +237,7 @@ def crowd(kind, a, b, gain, along, fade):
         tape_layer(name, a, b, lambda t: share * level(t) * (1 + 0.42 * turn(t)), lambda t: quick * (1 + 0.08 * math.sin(0.41 * t / quick + 9 * quick) + 0.05 * turn(t + 1)), skips, 0.02, cutoff=lambda t: 7000 * 0.07 ** far(t), pan=side)
 
 
-def going(name, much, wide):
+def going(name, much, wide, own=0.85, rise=0.8):
     """一直响着的真录音。follow 大于 0 时，镜头越快越响，调子也往上走一点；写了 pitch，调子就照它走，越高也越响。
     写了 along，响度就照沿途那几刻的 gain 起伏，越响越亮、越轻越闷，风一浪一浪过来就靠它。wide 是左右耳错开几秒：水和风错开才开阔；发动机是一样东西，错开就糊，写 0"""
     def play(a, b, gain, follow, pitch, along=None):
@@ -246,8 +246,8 @@ def going(name, much, wide):
         if along:
             swell, top = ease_along(along, 'gain', 1), max(one.get('gain', 1) for one in along)
             loud, cutoff = lambda t: steady(t) * swell(t), lambda t: 3200 + 6800 * (swell(t) / top) ** 1.4
-        turn = ease_along([{'at': moment, 'pitch': times} for moment, times in pitch], 'pitch', 1) if pitch else lambda t: 0.85 + 0.25 * push(t)
-        tape_layer(name, a, b, lambda t: much * loud(t) * (turn(t) if pitch else 1) * (1 - 0.6 * min(1, follow) + push(t)) * window(a, b, t), turn, (a, a + wide), 0.05, cutoff)
+        turn = ease_along([{'at': moment, 'pitch': times} for moment, times in pitch], 'pitch', 1) if pitch else lambda t: own + 0.25 * push(t)
+        tape_layer(name, a, b, lambda t: much * loud(t) * (turn(t) if pitch else 1) * (1 - 0.6 * min(1, follow) + push(t)) * window(a, b, t, rise), turn, (a, a + wide), 0.05, cutoff)
     return play
 
 
@@ -274,7 +274,7 @@ def dread(a, b, gain, follow, pitch, along=None):
 
 
 REAL = {'roll': roll, 'dread': dread, 'breeze': going('breeze-1', 0.4, 3.3), 'sea': going('sea-1', 0.5, 2.3), 'deep': going('deep-1', 0.9, 2.5), 'gurgle': going('gurgle-1', 0.6, 1.9), 'engine': going('engine-1', 0.5, 0), 'rapids': going('rapids-1', 0.5, 1.5), 'pen': going('pen-1', 0.5, 0), 'room': going('room-1', 0.5, 1.5), 'grass': going('grass-1', 0.5, 2.6), 'valley': going('valley-1', 0.5, 2.7), 'leaves': going('leaves-1', 0.5, 2.2),
-        'wings': going('wings-1', 0.6, 1.7), 'starlings': going('starlings-1', 0.5, 2.9), 'birds': going('birds-1', 0.5, 0.012), 'flutter': going('flutter-1', 0.6, 0.02), 'taut': going('taut-1', 0.6, 0.012)}
+        'wings': going('wings-1', 0.6, 1.7), 'starlings': going('starlings-1', 0.5, 2.9), 'boil': going('boil-1', 0.42, 0, 1), 'sizzle': going('sizzle-1', 0.6, 0, 1, 0.05), 'birds': going('birds-1', 0.5, 0.012), 'flutter': going('flutter-1', 0.6, 0.02), 'taut': going('taut-1', 0.6, 0.012)}
 for layer in SOUND['layers']:
     if layer['kind'] in REAL:
         REAL[layer['kind']](at(layer['from']), at(layer['to']), layer['gain'], layer.get('follow', 0), layer.get('pitch'), *([layer['along']] if 'along' in layer else []))
@@ -713,6 +713,9 @@ HITS = {
     'snort': lambda t, g: tape(one_of('snort'), t, 0.4 * g, 1, 0.35),
     'neigh': lambda t, g: tape('neigh-1', t, 0.4 * g, 1, 0.4, send=0.3),
     'creak': creak,
+    'pour': lambda t, g: tape('pour-1', t, 0.5 * g, 1, rng.uniform(0.44, 0.56), send=0.06, edge=0.02),  # 厨房这几样都原速放，一变调就像玩具
+    'chop': lambda t, g: tape(one_of('chop'), t - 0.31, 0.65 * g, 1, rng.uniform(0.46, 0.54), send=0.06),  # 刀刃过菜、0.31 秒落到砧板上、再抽刀
+    'dish': lambda t, g: tape(one_of('dish'), t, 0.7 * g, 1, rng.uniform(0.44, 0.56), send=0.08, edge=0.001),
     'smooth': lambda t, g: tape(one_of('smooth'), t, g, 1, rng.uniform(0.42, 0.58), send=0.06),  # 一张薄纸折过去、压平。原速放，一变调就像玩具叫
     'squeeze': lambda t, g: tape('squeeze-1', t, 1.0 * g, rng.uniform(0.95, 1.05), rng.uniform(0.42, 0.58), send=0.06),  # 揉纸，放慢、压闷
     'groan': lambda t, g: tape(one_of('groan'), t, 0.8 * g, rng.uniform(0.94, 1.04), rng.uniform(0.35, 0.65), send=0.15, born=HAND),  # 老地板，放慢一半
