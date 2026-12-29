@@ -26,6 +26,24 @@ createSolids(stage, {geometry, ...wood({color: hex('#5a3420'), scale: 0.1, along
 - **`velvet` 绒、苔藓、远看的草**：边缘比中间亮。放在硬亮的东西旁边，两边都更像真的。近看的草要用一根根的实例。
 - **`frost` 磨砂玻璃、冰、蜡、玉**：一定放在背光或侧光里，正面打光看不出透。全透明的珠子用 `cinema` 的 `lens`，见 `samples/water`。
 
+## 动物的皮
+
+都在 `../stage/hide`，先捏好、磨圆身子（`../stage/sculpt`）或者放模型文件，再套上去：
+
+```ts
+import {fur, hide, scales} from '../stage/hide';
+createSolids(stage, {geometry, ...hide({color: hex('#33414d'), belly: hex('#b9bcb6'), folds: .25, scars: .8, growth: .5, wet: .75})});   // 鲸
+createSolids(stage, {geometry, ...hide({color: hex('#7a6f66'), folds: 1, scars: .25, wet: 0})});                                    // 大象
+createSolids(stage, {geometry, ...scales({color: hex('#4b4a2c'), size: .08, head: .46})});                                          // 鱼、蛇
+createSolids(stage, fur(three, geometry, {color: hex('#8a6a4c'), belly: hex('#e6d9c4'), length: .05}));                             // 兔、熊、狗
+```
+
+- 近看像不像，先看花纹大小：`hide` 的 `scale` 按身子约 1 个单位粗定的 1，粗 5 倍就写 .2；`scales` 的 `size`、`fur` 的 `length` 写模型自己的单位。
+- `hide` 靠侧光。从镜头这边正着打，裂纹和伤疤都看不见。水里的写 `wet: .7` 以上，亮的只有挂着水的地方，不会整只发亮。
+- 藤壶 `growth` 一丛丛长，写 .3 到 .6 就够；眼睛、嘴、耳朵的形状还是要捏出来，材质替不了。
+- `fur` 只有一圈短毛，长毛的狮子、长发的狗不合适。鼻头、眼眶用 `trim` 写短；逆光时毛边最亮。
+- 每帧比黏土多花几毫秒（1280×720，一只）：占满画面时鲸、象约 2.5，鱼约 1，短毛约 4；整只入画、占四分之一时鲸约 1，象、鱼约 .5，短毛约 2。一群短毛的放远处，`layers` 写 4。
+
 ## 让它像打了光
 
 - **亮面暖、影子冷**：`sunColor` 红的是蓝的两倍上下，`zenith`、`horizon` 偏蓝。同一样东西，亮面和影子的亮度差三四成才有精神；白东西的亮面该是奶油色，成了纯白就把 `exposure` 降到 .5。
