@@ -46,7 +46,10 @@ const createPath = (timeline: Path['timeline']): Bell => {
       {beat: 'wake', at: 0.8, eye: [0.02, 1.53, 1.75], look: [0, 1.52, 0.9], fov: 38},
     ]},
     {by: RELIEF},
-    {in: 'dawn', stops: [{beat: 'dawn', at: 0.42, eye: [1.5, 20.5, 25], look: [-1.5, 18.6, -30], fov: 42, hold: 2.2}]},
+    {in: 'dawn', stops: [
+      {beat: 'dawn', at: 0.4, eye: [2, 20.5, 25], look: [-1.5, 18.6, -30], fov: 42},
+      {beat: 'dawn', at: 1, eye: [3.5, 16.6, -2], look: [-9, 17.4, -60], fov: 42, hold: 4},      // 贴着云往前漂，从亭子边上过去，到最后一帧也不停
+    ]},
   ], {places: {dawn: {near: 0.3, far: 3000}}});
   return {
     timeline, road, hit, cameraAt: road.cameraAt,
@@ -83,13 +86,20 @@ const shelf = (stage: Stage) => {
 };
 const box = (three: typeof THREE, x = 1, y = 1, z = 1) => new three.BoxGeometry(x, y, z);
 
-// ---------------------------------------------------------------- 山：同一座，转个方向、换个大小
-const RANGE: [x: number, z: number, wide: number, tall: number][] = [
-  [-9.5, -22, 15, 30.6], [21, -62, 26, 40], [40, -44, 22, 30], [-46, -78, 34, 46], [3, -128, 34, 36], [-26, -160, 46, 50], [60, -120, 44, 50], [-84, -140, 52, 60], [34, -190, 54, 48], [100, -190, 60, 66], [-56, -230, 66, 60], [-126, -230, 70, 76], [10, -290, 80, 56], [140, -290, 80, 84],
+// ---------------------------------------------------------------- 山：三种样子，再转方向、换大小
+/** 每种山有几个峰：[离正中多远 x、z，多高，坡多陡]。孤峰；歪着的大山带一道肩；连着的几个头 */
+const SHAPES: [x: number, z: number, high: number, steep: number][][] = [
+  [[0, 0, 1, 2.1]],
+  [[0.12, 0.05, 1, 1.75], [-0.3, 0.1, 0.6, 1.9], [0.36, -0.2, 0.44, 2.2], [-0.05, 0.42, 0.42, 2]],
+  [[-0.26, 0, 0.86, 2.3], [0.1, -0.08, 1, 2.6], [0.4, 0.06, 0.62, 2.4], [-0.02, 0.36, 0.5, 2.2], [-0.52, -0.14, 0.4, 2.4]],
 ];
-const PEAKS = RANGE.map(([x, z, wide, tall], i): [V3, V3, V3] => [[x, -18.5, z], [wide, tall, wide], [0, i * 1.9, 0]]);
-function createPeak({three, seed}: Stage, around: number, down: number) {
-  const random = seededRandom(seed), lattice = Array.from({length: 4096}, random);
+const RANGE: [x: number, z: number, wide: number, tall: number, shape: number, turn: number][] = [
+  [-9.5, -22, 30, 30.6, 0, 0], [24, -60, 30, 33, 2, 0.5], [44, -40, 25, 31, 1, 2.6], [-50, -78, 48, 52, 1, 0.3], [10, -150, 44, 34, 2, 3.4], [-24, -170, 40, 60, 1, 5.2], [66, -130, 40, 74, 0, 1.2],
+  [-92, -130, 62, 46, 2, 1.1], [40, -210, 74, 44, 1, 4], [112, -190, 80, 62, 2, 0.2], [-62, -250, 60, 84, 2, 2.2], [-140, -230, 80, 92, 1, 3.6], [4, -310, 110, 52, 2, 5.6], [150, -290, 90, 104, 1, 0.9],
+];
+const PEAKS = RANGE.map(([x, z, wide, tall, , turn]): Spot => [[x, -18.5, z], [wide, tall, wide], [0, turn, 0]]);
+function createPeak({three, seed}: Stage, shape: number, around: number, down: number) {
+  const random = seededRandom(seed + shape), lattice = Array.from({length: 4096}, random);
   const value = (x: number, y: number) => {
     const [i, j] = [Math.floor(x), Math.floor(y)], [u, v] = [ease(0, 1, x - i), ease(0, 1, y - j)];
     const at = (a: number, b: number) => lattice[(((a % 64) + 64) % 64) * 64 + (((b % 64) + 64) % 64)]!;
@@ -101,10 +111,20 @@ function createPeak({three, seed}: Stage, around: number, down: number) {
     for (let k = 0; k < 6; k += 1) { sum += much * (1 - Math.abs(value(x * 2 ** k + k * 7.3, y * 2 ** k + k * 3.1) * 2 - 1)); much *= 0.52; }
     return sum;
   };
+  /** 一个峰一个峰地叠：从峰顶往下劈出几道棱，棱和棱之间是一整面坡，光才分得出明暗 */
+  const height = (x: number, z: number) => {
+    let top = 0;
+    SHAPES[shape]!.forEach(([a, b, high, steep], k) => {
+      const [dx, dz] = [x - a, z - b], far = Math.hypot(dx, dz), turn = Math.atan2(dz, dx) + 1.3 * value(x * 3 + k * 5, z * 3) + far * 0.9;
+      const rib = 1 - Math.abs((((turn * (5 + k % 2)) / Math.PI / 2 % 1) + 1) % 1 * 2 - 1);        // 0 在沟底，1 在棱上
+      top = Math.max(top, high * Math.max(0, 1 - far * mix(1.24, 0.84, rib * ease(0, 0.12, far)) / (0.5 + 0.5 * high)) ** steep);
+    });
+    return top;
+  };
   const rock: number[] = [], faces: number[] = [];
   for (let j = 0; j <= down; j += 1) for (let i = 0; i <= around; i += 1) {
     const r = (j / down) ** 1.3, a = ((i % around) / around) * Math.PI * 2, [x, z] = [Math.cos(a) * r, Math.sin(a) * r];
-    rock.push(x, (1 - r ** 1.15) ** 1.7 * mix(1, 0.35 + 0.95 * ridges(x * 2.6 + 9, z * 2.6 + 4), ease(0.03, 0.25, r)), z);
+    rock.push(x, height(x, z) * mix(1, 0.36 + 0.9 * ridges(x * 2.6 + 9, z * 2.6 + 4), ease(0.03, 0.25, r)), z);
     if (i < around && j < down) { const k = j * (around + 1) + i; faces.push(k, k + 1, k + around + 1, k + 1, k + around + 2, k + around + 1); }
   }
   const peak = new three.BufferGeometry();
@@ -136,8 +156,8 @@ function flatten(stage: Stage) {
     }
     for (const id of Array.from(geometry.getIndex()!.array)) faces.push(first + id);
   };
-  const peak = createPeak(stage, 200, 80), ball = new three.SphereGeometry(1, 40, 28);
-  for (const one of PEAKS) press(peak, 1, one);
+  const ball = new three.SphereGeometry(1, 40, 28);
+  SHAPES.forEach((_, shape) => { const peak = createPeak(stage, shape, 200, 80); PEAKS.forEach((one, i) => { if (RANGE[i]![4] === shape) press(peak, 1, one); }); });
   for (let far = 105; far < 330; far *= 1.2) for (let x = -0.3; x < 0.3; x += 0.066) {
     const r = far * (0.036 + 0.02 * random());
     press(ball, 2, [[eye[0] + (x + 0.03 * random()) * far, -9 + 6 * random(), eye[2] - far], [r * 1.15, r * 0.8, r]]);
@@ -242,7 +262,7 @@ function createHall(stage: Stage) {
   const near = [...parts];
   put({geometry: new three.LatheGeometry(new three.SplineCurve([[0.08, -0.24], [0.17, -0.2], [0.23, -0.08], [0.23, 0.08], [0.17, 0.2], [0.08, 0.24]].map(([x, y]) => new three.Vector2(x, y))).getPoints(30), 128), thin: true, color: hex('#c98b4a'),
     surface: 'float rib = stripe(atan(vLocal.z, vLocal.x)*2.55, .08); glow = vec3(3.2, 1.5, .5)*(1. - .55*rib)*(.55 + .6*exp(-vLocal.y*vLocal.y*30.));'}, [[1.75, 2.62, 2.05]], [[-1.75, 2.62, -1.4], [0.9, 0.9, 0.9]], [[1.75, 2.62, -1.4], [0.9, 0.9, 0.9]]);
-  put({geometry: createPeak(stage, 200, 80), ...cliff}, ...PEAKS.slice(1).map(([[x, , z], [w, h], turn]): Spot => [[x + 8, -110, z - 30], [w, h * 1.5 + 64, w], turn]));   // 亭子外头，天没亮时的远山，山脚在画面外
+  SHAPES.forEach((_, shape) => put({geometry: createPeak(stage, shape, 200, 80), ...cliff}, ...RANGE.slice(1).filter(one => one[4] === shape).map(([x, z, w, h, , turn]): Spot => [[x + 8, -110, z - 30], [w * 1.3, h * 1.5 + 64, w * 1.3], [0, turn, 0]])));   // 亭子外头，天没亮时的远山，山脚在画面外
   const shadow = createShadow(stage, near, {center: [0, 1.5, 0], reach: 5, size: 1536, soft: 0.05});
   shadow.cover(...near);
   return {
@@ -272,13 +292,14 @@ const cliff = {
   surface: /* glsl */ `{
     vec4 g = noiseOn(vWorld*.035, n), s = noiseOn(vWorld*.16, n);
     albedo *= .5 + .9*g.g; albedo = mix(albedo, vec3(.022, .045, .026)*(.6 + s.g), smoothstep(.5, .72, n.y + (s.g - .5)*.6));     // 缓的地方长松树
-    n = bumped(n, vWorld*.16, .45);
+    vec3 face = n; n = bumped(n, vWorld*.16, .4);
+    glow = albedo*uSunColor*.2*pow(max(dot(normalize(face + n*.4), normalize(vec3(-.8, .35, .1))), 0.), 1.5);            // 左半边天先亮：朝左的坡暖，背过去的那面沉在冷影里
   }`,
 };
 
 function createDawn(stage: Stage) {
   const {three} = stage, random = seededRandom(stage.seed), {parts, add: put} = shelf(stage), sky = createSky(three, stage.noise, stage.air), [x, y, z] = HOME;
-  const mountains = put({geometry: createPeak(stage, 260, 120), ...cliff}, ...PEAKS);
+  const mountains = SHAPES.map((_, shape) => put({geometry: createPeak(stage, shape, 320, 150), ...cliff}, ...PEAKS.filter((__, i) => RANGE[i]![4] === shape)));
   // 山尖上的钟亭：柱子、翘檐、里头一点灯
   const eave = new three.ConeGeometry(1, 1, 4, 14).rotateY(Math.PI / 4), roof = eave.getAttribute('position');
   for (let i = 0; i < roof.count; i += 1) { const [a, b, c] = [roof.getX(i), roof.getY(i), roof.getZ(i)]; const far = Math.max(Math.abs(a), Math.abs(c)) / 0.707, corner = Math.min(Math.abs(a), Math.abs(c)) / 0.707; roof.setY(i, b - 0.22 * Math.sin(Math.PI * far) + 0.2 * corner ** 3); }
@@ -294,7 +315,7 @@ function createDawn(stage: Stage) {
   wing.computeVertexNormals();
   const flock = Array.from({length: 34}, () => ({late: random() * 0.5, way: random() * 1.7 - 0.45, up: 2.4 + 3.4 * random(), fast: 8 + 7 * random(), beat: 13 + 5 * random(), size: 0.5 + 0.3 * random(), off: [random() * 5 - 2.5, random() * 2, random() * 5 - 2.5] as V3}));
   const wings = put({geometry: wing, thin: true, color: [0.03, 0.028, 0.03], roughness: 0.9}, ...flock.flatMap((): Spot[] => [[[0, 0, 0]], [[0, 0, 0]]]));
-  const shadow = createShadow(stage, [mountains, tiles, posts], {center: [x, y, z], reach: 12, size: 1024, soft: 0.02});
+  const shadow = createShadow(stage, [...mountains, tiles, posts], {center: [x, y, z], reach: 12, size: 1024, soft: 0.02});
   shadow.cover(tiles, posts);
   return {
     objects: [shadow.mesh, sky.mesh, ...parts.map(one => one.mesh)],
@@ -335,7 +356,7 @@ export const world: World<Bell> = {
       volume: createBillow<Bell>(stage, (path, t) => {
         if (path.road.at(t).in === 'hall') return {wind: [0, 0, 0]};
         const s = Math.max(0, t - path.hit - 1.4);
-        return {wind: [-1.6, 0, 0.5], layer: {
+        return {wind: [-3.4, 0, 2.6], layer: {
           bottom: -16, top: 6, cover: 0.82, puff: 8, shift: [150, 40],
           ring: {at: HOME, radius: 4 + 26 * s, height: 8 * ease(0, 0.6, s) * (1 - 0.6 * ease(1.6, 3.6, s))},   // 钟声：一圈云从亭子往外推
         }};
