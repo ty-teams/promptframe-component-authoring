@@ -106,8 +106,8 @@ export const room: Scene = {
 - **逐个亮起**：`createSolids` 加 `pick: i => [i, 0, 0, 0], declare: 'uniform float uLit;', uniforms: {uLit: {value: 0}}`，surface 写 `glow += vec3(1., .6, .2)*clamp(uLit - vPick.x, 0., 1.);`，update 里把 `box.uniforms.uLit.value` 从 0 加到个数。
 - **一个接一个**（骨牌、灯一盏盏亮、产量一年年翻）：`../stage/chain.ts` 里 `createChain` 排好每一下在第几秒，`chainSound` 照它配出整条声音，越大越沉，`createChase` 跟着越来越大的那个拍。样子看 `samples/transitions/relay.ts`。
 - **平面版面**：幕表里写 `look: plain()`（文件 plain），颜色原样显示。底色：`const back = createPage(three, {behind: true})`，`back.block(颜色, 0, 0, 1280, 720)`，也要 `follow`。
-- **成像**：`grade` 还能改 `exposure: 1, vignette: .16, rays: 0, tone: .3`，后几项越大越浓。白东西照亮了该是奶油色，成了死白就把 `exposure` 降到 .5。
-- **树影、窗影**：光里加 `gobo: {by: 'leaves', size: 0.3}` 或 `{by: 'window', size: 1}`，画外不用真有树和窗。空墙、空地一下就有了内容。
+- **成像**：`grade` 还能改 `exposure: 1, vignette: .16, rays: 0, tone: .3`，后几项越大越浓。白东西成了死白就把 `exposure` 降到 .5。
+- **树影、窗影**：光里加 `gobo: {by: 'leaves', size: 0.3}` 或 `{by: 'window', size: 1}`，画外不用真有树和窗。
 - **调色跟着剧情变**：`grade: (t, path) => mixGrade(night, day, ease(4, 6, t))`。`bloomFrom: 1.3` 只让亮处发光（这时 `bloom` 用 .3 到 .7），`contrast: 1.15` 拉开反差，`shadows`、`highlights` 各乘一个颜色。
 - **机身倾斜**：机位表加 `roll: 5`，单位度，往右压。
 - **跨很多倍的镜头**：一口气从桌面拉到星球，用 `zoom.ts` 的 `createLogRig(timeline, camera)`，动手前看 `samples/zoom/README.md`。
@@ -125,7 +125,7 @@ export const room: Scene = {
 - **材质和打光**：纸、陶、木、漆、石、绒、冰、织物、砖、金属的现成材质在 `../stage/surfaces`，写法 `createSolids(stage, {geometry, ...clay()})`。旧船壳、油罐、集装箱用 `weathered`；不锈钢盘子、锅用 `brushed({along: 'round'})`；旧金属加 `old`。选哪种、影子软硬、怎么透光，看 `samples/surfaces.md`。
 - 没有 three 的灯，`MeshStandardMaterial` 会全黑；`.glb` 模型用 `createModel` 放进来就正常。颜色是线性值。
 
-声音默认要有：先铺底噪或长音，再给关键动作配短声；用户要静音才不交。layers：wind breeze stream waves rumble hum rain air roll；hits：splash drop thud chime click whoosh knock slide drum paper fold crease rip tile book door stone slump boom creak riser pluck tine glass（各是什么声音见 `types.ts`；骨牌、书、门、石头撞上用同名的那个，breeze 风、roll 滚珠、glass 酒杯，都是真录音；creak、riser 之后紧接 slump 或 boom 砸下来，最有劲）。短声都能写 `size`，多高的东西在响，单位米：门 2，石碑 12，越大越沉、拖得越长，一样东西有多大，观众是听出来的；sprinkles（多一项 `perSecond`）：sparkle bubbles ticks rip（撕纸的小粒，平时用上面那个完整的一声）。`spaces` 写从哪一刻起人在哪里，回声跟着变；单个短声响在别处，另写 `space`。脚步、动物这类一听就知道真假的，现成录音多半更像，另外放进作品的声音里。
+声音默认要有：先铺底噪或长音，再给关键动作配短声；用户要静音才不交。layers：wind breeze stream waves rumble hum rain air roll；hits：splash drop thud chime click whoosh knock slide drum paper fold crease rip tile book door stone slump boom creak riser pluck tine glass（各是什么见 `types.ts`，tile book door stone slump breeze roll glass 是真录音；creak、riser 后紧接 slump 或 boom，最有劲）。短声都能写 `size`，多高的东西在响，单位米：门 2，石碑 12，越大越沉、拖得越长；sprinkles（多一项 `perSecond`）：sparkle bubbles ticks rip（撕纸的小粒）。`spaces` 写从哪一刻起人在哪里，回声跟着变；单个短声响在别处，另写 `space`。脚步、动物这类用现成录音更像，另外放进作品的声音里。
 
 ## 跟着旁白的字走
 
@@ -177,19 +177,19 @@ createSolids(stage, {geometry: new three.BoxGeometry(1, 1, 1), color: hex('#ffff
 
 ## 样片
 
-用来看水准和拆做法，不要照搬。改 `src/world.ts` 的路径就能看；没用到的不会打进组件。`createPath`、`build` 和一幕里的写法一样，`extras` 那几项搬过来直接写在幕里。整片在 `samples/`：
+拆做法用，不要照搬。改 `src/world.ts` 的路径就能看；`createPath`、`build` 和一幕里的写法一样，`extras` 那几项搬过来直接写在幕里。整片在 `samples/`：
 
 - **`dew` 拍竖屏先看它**：57 秒跟着一颗水汽，从冰箱门边到清晨的叶子。`tale` 68 秒钻进三层世界再倒带回来。
-- **`musicbox` 讲东西里面怎么工作先看它**：42 秒竖屏，掀开八音盒钻进去看零件怎么动。咬合的齿轮和抛光金属可以直接拿走。
-- 这三部各有一页 `README.md`，讲整片怎么想、怎么做。
-- `flow` 13 秒，风吹动叶片，电顺着线跑进灯。讲因果、讲原理时看它。
-- `toycar` 10 秒，一辆现成的模型车：灯管从车头扫到车尾。用模型、拍漆面和金属时看它。
-- `handover` 10 秒，一只手拿起杯子，递到另一只小手里。画面里有人在做事时看它。
-- `waiting` 12 秒，男孩等妈妈回家，起身递上热饮。片里有人物、要演戏时看它。
-- `downpour` 24 秒横屏，街上突然下雨，一群人反应各不相同，最后落到一张脸上。画面里有一群人、要让人群有戏时看它。
-- `hallway` 13 秒，第一视角追着一只皮球跑过走廊。要让观众身在其中时看它。
+- **`musicbox` 讲东西里面怎么工作先看它**：42 秒竖屏，掀开八音盒钻进去看零件怎么动。齿轮和抛光金属可以直接拿走。
+- 这三部各有一页 `README.md` 讲做法。
+- `flow` 17 秒，风推叶片，电进灯，光成彩虹。讲原理时看它。
+- `toycar` 10 秒，一辆模型车：灯管从车头扫到车尾。用模型、拍漆面和金属时看它。
+- `handover` 10 秒，一只手拿起杯子，递到另一只小手里。有人在做事时看它。
+- `waiting` 12 秒，男孩等妈妈回家，起身递上热饮。有人物要演戏时看它。
+- `downpour` 24 秒横屏，街上突然下雨，一群人反应各不相同，最后落到一张脸上。要让人群有戏时看它。
+- `hallway` 13 秒，第一视角追着一只皮球跑过走廊。要身在其中时看它。
 - `harbor` 9.7 秒横屏，雾里的小渔船，镜头从浪尖一路升到云上。要大海、高空、远景时看它。
-- `freighter` 10 秒横屏，一艘旧货轮，近、中、远三个机位。要漆和锈、船头浪花、远处的水汽时看它。
+- `freighter` 10 秒横屏，一艘旧货轮。要漆和锈、船头浪花时看它。
 - `summit` 13 秒，热气球从云里升出来，远处山顶炸开。要云、烟、火时看它。
 - `dive` 9.2 秒横屏，水上飞机贴着瀑布扎进峡湾。机位由 `../stage/flight.ts` 从一条路线算出来。
 - `dolphin` 8.6 秒横屏，海豚扎进水里，穿过鱼群。水下的颜色、光柱、水花、气泡在 `../stage/underwater.ts`。
