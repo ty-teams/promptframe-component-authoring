@@ -29,7 +29,7 @@ export type Beat = {id: string; seconds: number; label: string};
  * 连续镜头的一个机位：在哪一段的百分之几，眼睛和视线相对「主角」偏多少，视角多大。
  * 机位之间速度连续，写了 hold 的一行到了就停下。配 timeline.ts 的 createRig 用。
  */
-export type CameraKey = When & Hold & {eye: V3; look: V3; fov: number; /** 机身往右压多少度，不写是 0 */ roll?: number};
+export type CameraKey = When & Hold & {eye: V3; /** 看着哪、视角多大。不写就照上一行；头一行也不写，是看着主角、35 度 */ look?: V3; fov?: number; /** 机身往右压多少度，不写是 0 */ roll?: number};
 /** 停和收，几张机位表都能写。停的是镜头，不是画面：这几秒里主角接着动，字在这时候出 */
 export type Hold = {/** 停几秒，要紧话在这时候说，常用 4 到 6 */ hold?: number; /** 停下来之前几秒刹住。不写就是顺的：在一个地方里走，后六成慢慢收；过门、分镜头，最后 1.6 秒才刹。.8 是猛地收住 */ land?: number};
 

@@ -36,10 +36,11 @@ export const world = createFilm({title: '片名', description: '一句话', voic
 
 ```ts
 const HERO: V3 = [0, 0.5, 0];
-const camera: CameraKey[] = [  // 相对主角写，按主角一米大定。贴着细处起，一口气绕开、拉远，斜着二三十度停稳再出字。hold 停几秒，land 几秒收稳，fov 竖直视角
-  {beat: 'in', at: 0, eye: [-1.1, 0.75, 0.25], look: [0, 0.2, 0], fov: 30, hold: 2},
-  {beat: 'stay', at: 0, eye: [1.8, 0.4, 3.7], look: [0, 0.1, 0], fov: 34, hold: 5, land: 1.6},
-  {beat: 'stay', at: 1.1, eye: [3.4, 0.9, 1.6], look: [0, 0.1, 0], fov: 34},  // 过了 1，收尾不停死
+const camera: CameraKey[] = [  // 相对主角写，按主角一米大定，竖屏退远三成。贴着细处起，一口气拉远，斜着停稳再出字。hold 停几秒，land 几秒收稳，look、fov 不写照上一行
+  {beat: 'in', at: 0, eye: [-1, 0.7, 0.2], look: [0, 0.15, 0], fov: 34, hold: 2},
+  {beat: 'stay', at: 0, eye: [1.3, 0.9, 2.6], look: [0, -0.05, 0], hold: 2.4, land: 1.6},
+  {beat: 'stay', at: 0.55, eye: [-2, 1.3, 2.1], hold: 2},
+  {beat: 'stay', at: 1.1, eye: [-2.9, 0.8, 0.7]},  // 过了 1，收尾不停死
 ];
 // sunAt(高度角, 方位角)，方位角 0 在正前方 -z，往右为正。太阳暖、影子里的光（shade）冷，才分得开
 const light: Light = {sun: sunAt(42, -60), sunColor: [3, 2.7, 2.3], zenith: [1.05, 1.1, 1.15], horizon: [1.45, 1.4, 1.35], glow: [0.1, 0.08, 0.06], fog: 0, shade: [0.5, 0.5, 0.56]};
@@ -65,7 +66,7 @@ export const room: Scene = {
     const floor = createFloor(stage, {color: [0.62, 0.59, 0.54] /* 必填 */, wet: 0.12, rough: 0.4, height: 0});  // 夜里 [.07, .07, .07]，wet .5
     const shop = createWorkshop(stage, {size: 1});  // 屋子、墙、桌椅、机器都用它拼，一块一行。size 是整件多大
     shop.box([1, 1, 1], skins.wood(), {at: [0, 0, 0]});  // 料还有 paint iron steel brass copper concrete cloth plain，括号里写颜色
-    const box = shop.build();  // 并成一件。不动的全拼在一件里，会动的各拼一件
+    const box = shop.build();  // 不动的全拼在一件里，会动的各拼一件
     const shadow = createShadow(stage, [box], {center: [0, 0, 0], reach: 9, size: 1536});  // 前两项必填，reach 是从中心往四周多远
     shadow.cover(floor, box);  // 谁接影子
     const page = createPage(three);  // 版面，调完色才盖上去，颜色写多少是多少。横屏按 1280×720 像素写
@@ -73,16 +74,16 @@ export const room: Scene = {
       text: words.title ?? '', color: hex('#111111'),  // 必填。字号不写是标题；整屏一个年份写 size: 'big'，小注 'small'，或写数字
       family: 'title',  // 自带的特粗宋体，换文件就换字。不写是黑体，还有 serif，粗细写 weight
       align: 'left', spacing: 0, lineHeight: 1.25, sharp: 2, fit: page.width - 168,  // fit 最宽多少，长了自动缩
-    }), 84, page.height * 0.2);  // 左端 x、基线 y
+    }), 84, page.height * 0.16);  // 左端 x、基线 y
     const parts = [sky, floor, box, shadow, page];
     return {
       objects: [shadow.mesh, sky.mesh, floor.mesh, box.mesh, page.group],
       update(path, t) {
-        const on = path.timeline.when('stay', 0.05);  // 这一刻是第几秒
-        box.place(0, HERO, [1, 1, 1], [0, t * 0.3, 0]);  // 第几个、位置、大小、转角。不动的在 build 里摆一次就行
+        const on = path.timeline.when('stay', 0.05);  // 第几秒
+        box.place(0, HERO, [1, 1, 1], [0, -t * 0.05, 0]);  // 第几个、位置、大小、转角。不动的在 build 里摆一次
         box.commit();
         shadow.refresh();
-        page.follow(path.cameraAt(t));  // 漏了，字就不在画面里
+        page.follow(path.cameraAt(t));  // 漏了就没有字
         title.rise((t - on) / 1.6);  // 1.6 秒里逐字升起来。还有 melt 由虚变实、show 透明度、wipe 从左往右露
       },
       resize: floor.setSize,  // 漏了，倒影会糊

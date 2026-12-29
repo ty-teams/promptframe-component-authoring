@@ -27,7 +27,7 @@
  * watch 是领着眼睛过去的那样东西：一段时间里镜头跟着它转，它过门，镜头就跟着过门。
  */
 import {clamp01, curve, ease, mix, type V3} from './maths';
-import {DRIFT, keyTimes, pauses, type Timeline} from './timeline';
+import {DRIFT, filled, keyTimes, pauses, type Timeline} from './timeline';
 import {frameOf} from './frame';
 import type {Turning} from './boards';
 import type {Printing} from './print';
@@ -183,7 +183,7 @@ export function createRoad<S = object>(timeline: Timeline, rows: (Leg<S> | {by: 
   const local = world.map(undo);
 
   const alone = legs.length === 1 && legs[0]!.stops.length === 1;      // 只有一站，就是一直停着
-  const passed = legs.flatMap((leg, i) => leg.stops.map(stop => ({...stop, leg: i, hold: stop.hold || (alone ? timeline.total : 0)}))), when = keyTimes(timeline, passed, '一条路');
+  const passed = legs.flatMap((leg, i) => filled(leg.stops).map(stop => ({...stop, leg: i, hold: stop.hold || (alone ? timeline.total : 0)}))), when = keyTimes(timeline, passed, '一条路');
   // 停的一站拆成两站：刚到，和漂到要走的时候
   const {rows: rests, at, pace} = pauses(when, passed.map((stop, i) => ({...stop, rush: passed[i - 1]?.leg !== stop.leg})), timeline.total), stops = rests.map(one => passed[one.key]!);
   const far = stops.map(stop => Math.hypot(...less(stop.look, stop.eye)) * world[stop.leg]!.s), placed = passed.map(stop => move(world[stop.leg]!, stop.eye));

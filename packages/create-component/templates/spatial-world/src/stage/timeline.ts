@@ -75,6 +75,12 @@ export const keyTimes = (timeline: Timeline, keys: When[], name: string) => {
   return list;
 };
 
+/** 机位表里没写 look、fov 的，照上一行补齐 */
+export function filled<K extends CameraKey>(keys: K[]) {
+  let last = {look: [0, 0, 0] as V3, fov: 35};
+  return keys.map(key => ({...key, ...(last = {look: key.look ?? last.look, fov: key.fov ?? last.fov})}));
+}
+
 /** 镜头停着时每秒还漂多少：看着的东西有多远，就漂那么远的千分之四。再多像在慢慢滑，一点不漂又像死机了 */
 export const DRIFT = 0.004;
 /** 走一截路，u 是时间过了几成，返回路走了几成：先一路加快，最后 land 成刹住，快慢是一个鼓包，没有匀速推的那一截。start 是起步时的快慢，0 是从停着起步，1 是顺着上一截的速度走 */
@@ -112,8 +118,8 @@ export function pauses(when: number[], keys: {hold?: number; land?: number; rush
  * 一口气从针尖拉到全身，远近差十倍以上时加 {times: true}：远近按倍数走，拉起来才匀，不会一下子就远了。差上千倍用 zoom.ts 的 createLogRig。
  * 机位想写成“看哪、离多远、从哪边、多高”：eye: add(look, scale(sunAt(多高, 哪边), 多远))，哪边 180 是正前方，150 是往画面右边绕 30 度
  */
-export function createRig(timeline: Timeline, keys: CameraKey[], {times = false} = {}) {
-  const {rows, at, pace} = pauses(keyTimes(timeline, keys, '机位表'), keys, timeline.total);
+export function createRig(timeline: Timeline, table: CameraKey[], {times = false} = {}) {
+  const keys = filled(table), {rows, at, pace} = pauses(keyTimes(timeline, keys, '机位表'), keys, timeline.total);
   const eyes = rows.map(({key, late}) => late ? add(keys[key]!.eye, scale(driftOf(keys, key), late)) : keys[key]!.eye);
   const look = curve3(at, rows.map(({key}) => keys[key]!.look));
   const byTimes = () => {
