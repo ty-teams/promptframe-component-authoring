@@ -8,7 +8,7 @@
  *   四面都照的灯     lampsAt 里不写 aim；光晕是 lampHaze
  *   一盏马灯         lantern.ts
  */
-import {cinema, studio} from '../../stage/cinema';
+import {cinema, grades} from '../../stage/cinema';
 import {createGrass, windAt, type Wind} from '../../stage/grass';
 import {lampHaze} from '../../stage/lamps';
 import {hex, seededRandom, type V3} from '../../stage/maths';
@@ -97,7 +97,7 @@ export const meadow = (frame: 'landscape' | 'portrait'): World<Path> => ({
     };
   },
   look: cinema({
-    grade: {...studio, exposure: 1.1, bloom: 0.4, bloomFrom: 0.7, contrast: 1.06, saturation: 1.05, highlights: [1.04, 1, 0.94], vignette: 0.25, contact: 0.35, tone: 0.35, grain: 0.02},
+    grade: grades.night,
     extras: () => ({volume: lampHaze(0.0055), focus: () => ({distance: 2.25, blur: 0.06})}),
   }),
 });
