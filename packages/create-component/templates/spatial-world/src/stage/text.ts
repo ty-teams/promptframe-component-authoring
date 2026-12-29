@@ -1,11 +1,14 @@
 /**
  * 排版用的字：清楚、平整，颜色是多少就显示多少，不发光、不吃光。
  *
- *   const title = createText(three, {text: '标题', size: 88, family: 'title', color: hex('#ffffff')});
+ *   const title = createText(three, {text: '标题', family: 'title', color: hex('#ffffff')});
  *   title.mesh.position.set(80, -120, 0);     // 原点是第一行的左端（align 决定左、中、右）、基线
  *   title.rise((t - 2)/1.6, (t - 9)/.6);      // 一个字接一个字从线底下升起来；第二个是往上收走。都是走到几成，早了晚了自己收住
  *   title.melt((t - 2)/1.8, (t - 9)/.8);      // 一个字接一个字由虚变实，夜里、慢的地方用
  *   title.show(1);  title.wipe(.5);           // 透明度；从左到右露出多少
+ *
+ * 字号不写，就是一行标题那么大；'big' 是整屏只放它一个，一个年份、一个数、两三个字；'small' 是旁边的一行小注。横屏、竖屏各有一套，数在下面的 SIZES。
+ * 想要别的大小就写数字，写多少是多少。
  *
  * 标题字（family: 'title'）是随工程带的一款特粗宋体：横细竖粗、有笔锋，放大了像书名、像碑刻。文件是 public/title.woff2，幕表里的 fonts 写着它。
  * 看片的手机、电脑上不会有这款字，跟着片子走，预览和成片才一样。简体八千多字、常用繁体两千字、西文和数字都有，标点只占半个字宽。
@@ -15,7 +18,11 @@
  * 印在世界里的东西上时，把 mesh 放进一个缩小、转好方向的 Group。
  */
 import type * as THREE from 'three';
+import {pageFrame} from './page';
 import type {V3} from './types';
+
+/** 现成的三档字号，按 720p 的像素。竖屏窄了一半，又是拿在手里看，同一档要再大一点；方的画面和竖屏一样宽，跟竖屏走 */
+const SIZES = {wide: {title: 60, big: 120, small: 24}, narrow: {title: 72, big: 140, small: 26}};
 
 /** 渲染环境装有 Noto CJK；后面几个是本地没有时的替补 */
 const FAMILY = {
@@ -34,7 +41,8 @@ const HAN = '\\u3040-\\u30ff\\u3400-\\u9fff\\uac00-\\ud7af', WORDS = new RegExp(
 export function createText(three: typeof THREE, input: {
   /** 换行用 \n */
   text: string;
-  size: number;
+  /** 不写是一行标题的大小，'big' 整屏只放它一个，'small' 小注，或者写数字 */
+  size?: number | 'big' | 'small';
   color: V3;
   weight?: number;
   /** 'sans' 黑体、'serif' 宋体、'title' 标题字，或者自带的别的字的文件名。自带的字一个文件一种粗细，写 weight 不起作用 */
@@ -50,7 +58,8 @@ export function createText(three: typeof THREE, input: {
   /** 贴图精度：画面上放得越大越要调高 */
   sharp?: number;
 }) {
-  const sharp = input.sharp ?? 2;
+  const sharp = input.sharp ?? 2, page = pageFrame(), asked = input.size ?? 'title';
+  const tall = typeof asked === 'number' ? asked : SIZES[page.width > page.height ? 'wide' : 'narrow'][asked];
   const align = input.align ?? 'left', family = input.family ?? 'sans';
   const own = brought[family], stack = FAMILY[family as keyof typeof FAMILY] ?? `"${family}",${FAMILY.sans}`, face = own ? `"${own}",${stack}` : stack;
   const weight = own ? 'normal' : input.weight ?? (family === 'title' ? 900 : 400);   // 自带的字再报粗细，浏览器会自己描粗一圈，笔画就糊了
@@ -58,13 +67,13 @@ export function createText(three: typeof THREE, input: {
   const probe = new OffscreenCanvas(1, 1).getContext('2d')!;
   const style = (pen: OffscreenCanvasRenderingContext2D, size: number) => {
     pen.font = `${weight} ${size}px ${face}`;
-    pen.letterSpacing = `${(input.spacing ?? 0) * sharp * (size / (input.size * sharp))}px`;
+    pen.letterSpacing = `${(input.spacing ?? 0) * sharp * (size / (tall * sharp))}px`;
     pen.fontKerning = 'normal';
   };
-  style(probe, input.size * sharp);
+  style(probe, tall * sharp);
   const widest = Math.max(1, ...lines.map(line => probe.measureText(line).width));
   const shrink = Math.min(1, ((input.fit ?? Infinity) * sharp) / widest);
-  const size = input.size * sharp * shrink;
+  const size = tall * sharp * shrink;
   const leading = size * (input.lineHeight ?? 1.25);
   const pad = Math.ceil(size * 0.25);
   const width = Math.ceil(widest * shrink) + pad * 2;

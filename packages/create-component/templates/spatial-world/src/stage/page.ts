@@ -20,6 +20,8 @@ export const PAGE_LAYER = 2;
 let size: {width: number; height: number} = FRAMES.landscape, apart = false;
 /** spatial.ts 建世界之前按 story.frame 定版面大小，并说好版面由不由成像补画，片子里不用管 */
 export function setPageFrame(frame: {width: number; height: number}, pages = false) { size = frame; apart = pages; }
+/** 版面现在多大。text.ts 照它挑字号 */
+export const pageFrame = () => size;
 
 const laying = {value: 0}, fade = {value: 1};
 /** 成像的最后一步：把版面盖到调好色的画面上。shown 是露几成，画面淡到黑的时候字跟着淡 */
