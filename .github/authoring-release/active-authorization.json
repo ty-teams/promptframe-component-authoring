@@ -1,26 +1,26 @@
 {
   "schemaVersion": "promptframe-authoring-release-authorization/v2",
   "state": "publish_ready",
-  "releaseId": "authoring-release-2026-12-29.4",
-  "releaseTag": "authoring-release-2026-12-29.4",
-  "artifactTag": "authoring-candidate-2026-12-29.4",
-  "sourceCommit": "29cad9024aea9d0f1d3b031ca190e2e1f5ae5b03",
-  "candidateManifestDigest": "sha256:f487e02238b883bdfb43fc69f45208398c2fd0309ea77289d8e3c2e6dc7bb802",
-  "platformGateDigest": "sha256:ee98ce926f10d0702fe097a3613216438d4be3ade33a7ee9772587829e5d53aa",
-  "releaseDigest": "sha256:f911e3d3566aaea03918d6a6db805aaa46db4db183b6e9d83df35caad362b18b",
-  "createdAt": "2026-12-29T14:03:35.468Z",
-  "expiresAt": "2027-01-02T13:57:00.324Z",
+  "releaseId": "authoring-release-2026-12-30.2",
+  "releaseTag": "authoring-release-2026-12-30.2",
+  "artifactTag": "authoring-candidate-2026-12-30.2",
+  "sourceCommit": "d5e4269b039fb1c014fdd626c1e7aaa14ee7b559",
+  "candidateManifestDigest": "sha256:01eb8cd45ad0ce00e66b9914f3a8e06c361c04f46e46ea3a22347fd39a9d0ee0",
+  "platformGateDigest": "sha256:229b40ffdc3d16b9d745674c22c181d957997c021e1ec36220c4f26fdeb8c1b0",
+  "releaseDigest": "sha256:9d314d8a5d773be7daef72621457dd5cac1f4ce884c7472f7ee1d8c65a2f19a1",
+  "createdAt": "2026-12-29T17:28:51.180Z",
+  "expiresAt": "2027-01-02T17:18:47.367Z",
   "packages": [
     {
       "name": "@promptframe/cli",
-      "version": "0.1.140",
-      "integrity": "sha512-yGLpfXfNW4HHGKgajSPvLt8VubE014Sl99v/80JoLImZOqeBdHmnSDUGa8vmCRliiQEDVI1JSX6ZeSVYASffJA=="
+      "version": "0.1.141",
+      "integrity": "sha512-RQWUK601wAVP7c/kPJ4ZIvuktIL1V1uFpmVxrT7wtGCmy20oh6NHiODdlEISFBNUG+79jAPRLNsbm/xAX7hnGA=="
     },
     {
       "name": "create-promptframe-component",
-      "version": "0.1.118",
-      "integrity": "sha512-fUu26A1TDy/6j7yzjfI6UWM1FEH1zlFgjA7NP50Jb7zAXFi6fW0sN5UDy6WPQG9adj/5xoE9/2/wOGxAxv7rFQ=="
+      "version": "0.1.119",
+      "integrity": "sha512-AB1tWOjqwUngecfEywmI097WrT8bIHF5jnAumpZyGfQJYf8HVdruDR1qS53tgOCG/u0MlfAm/jgLq2rz/7Wttw=="
     }
   ],
-  "authorizationDigest": "sha256:bd82e05cad3d8bec59bd7060b1d2dd079b6745c045b330bec4bb667ca07f152d"
+  "authorizationDigest": "sha256:47e8f4b92a36b75e9c47e59ae4ff70b34f30c54f98e98e02949809db32fdf718"
 }
