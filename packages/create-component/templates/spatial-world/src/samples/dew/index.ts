@@ -73,8 +73,8 @@ export const world: World<DewPath> = {
     const pipe = page.add(createText(three, {text: words.pipe ?? '', size: 58, color: hex('#ffd9a8'), weight: 600, align: 'center', spacing: 10, fit: 500}), 360, 300);
 
     return {
-      objects: [shadow.mesh, ...room.objects, floor.mesh, sky.mesh],
-      front: [dust.points, friends.points, page.group], // 字和浮尘不进景深，浮尘自己算虚化
+      objects: [shadow.mesh, ...room.objects, floor.mesh, sky.mesh, page.group],
+      front: [dust.points, friends.points], // 浮尘不进景深，自己算虚化
       update(path, t, height) {
         const {when} = path.timeline;
         const on = (a: number, b: number) => ease(a, b, t);

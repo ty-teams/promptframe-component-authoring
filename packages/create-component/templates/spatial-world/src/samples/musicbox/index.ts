@@ -33,8 +33,7 @@ export const world: World<BoxPath> = {
       text: words.title ?? '', size: 72, color: hex('#fff1d8'), weight: 700, align: 'center', lineHeight: 1.32, spacing: 2, fit: 620,
     }), 360, 210);
     return {
-      objects: [shadow.mesh, sky.mesh, table.mesh, ...parts.objects],
-      front: [page.group], // 字不进景深
+      objects: [shadow.mesh, sky.mesh, table.mesh, ...parts.objects, page.group],
       update(path, t) {
         const {when} = path.timeline;
         parts.update(path, t);
