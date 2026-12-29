@@ -19,14 +19,16 @@
  * face 朝着站在外面看它的人。从 of 往 to 是钻进去，反过来是退出来，写法一样；同一扇门可以进去再出来，一层层退就能回头看见走过的整段路。
  * 门里每一帧都是活的，前面有东西照样挡住它。窗洞、门洞、纸面都不用挖，照尺寸自己露；要不规则的边（撕开的口子、窗上的雨）见 drawn。
  *
- * 节奏是冲、停成对：两站之间走 3 到 7 秒，要紧话落在写了 hold 的那一站，hold: 3 是落定三秒。
- * 落定也不会死，顺着来的方向接着漂一点点。不写 hold 的站是路过，pace 小了走得慢，大了冲过去。
+ * 节奏是冲、停成对：两站之间走 2 到 6 秒，一路加快，最后一秒多刹住；停在写了 hold 的那一站，hold: 5 是停五秒，要紧话在这时候说。
+ * 停的是镜头，不是画面：这五秒里主角在动、字在出、声音在响，眼睛才看得进去。镜头和主角一起停下，就成了定格，比走得慢还闷。
+ * 要更有劲写 land: .8，最后 0.8 秒猛地收住；要慢慢滑停写大一点。停下也不会死，顺着来的方向漂一点点。
+ * 不写 hold 的站是路过，pace 小了走得慢，大了冲过去。
  * watch 是领着眼睛过去的那样东西：一段时间里镜头跟着它转，它过门，镜头就跟着过门。
  */
 import {clamp01, curve, ease, type V3} from './maths';
-import {keyTimes, type Timeline} from './timeline';
+import {DRIFT, keyTimes, pauses, type Timeline} from './timeline';
 import {frameOf} from './frame';
-import type {CameraPose, When} from './types';
+import type {CameraKey, CameraPose, When} from './types';
 
 /** 门的一面：中心、朝着镜头过来的那边、哪边是上、多高 */
 export type Side = {at: V3; face: V3; up?: V3; high: number};
@@ -40,7 +42,7 @@ export type Door = {
   /** 门是慢慢张开的：张开几成，1 是整个地方都换过来了 */ grown?: (t: number) => number;
   /** 走近几成时，这块面自己的画面化进另一边，[开始, 完全]。不写是一直通透 */ melt?: [number, number];
 };
-export type Stop = When & {eye: V3; look: V3; fov: number; /** 机身往右压多少度 */ roll?: number; /** 过这一站的快慢，1 是顺着走，小了是放慢看 */ pace?: number; /** 落定几秒：几乎停住，还在漂。要紧话放这里说 */ hold?: number; /** 虚化多强 */ blur?: number};
+export type Stop = CameraKey & {/** 过这一站的快慢，1 是顺着走，小了是放慢看 */ pace?: number; /** 虚化多强 */ blur?: number};
 export type Leg<S> = S & {in: string; stops: Stop[]};
 export type Place = {/** 最近、最远看到哪，不写照站的远近算 */ near?: number; far?: number; /** 这个地方自己在动（船、车）：机位都相对它写 */ origin?: (t: number) => V3; /** 镜头在这里不能低于哪 */ floor?: (eye: V3, t: number) => number};
 export type Watch = {/** 第几个地方，从 0 数 */ in: number; from: When; to: When; /** 几秒转过去、几秒放开 */ ease?: number; at: (t: number) => V3; hold?: number};
@@ -131,18 +133,12 @@ export function createRoad<S = object>(timeline: Timeline, rows: (Leg<S> | {by: 
   const local = world.map(undo);
 
   const passed = legs.flatMap((leg, i) => leg.stops.map(stop => ({...stop, leg: i}))), when = keyTimes(timeline, passed, '一条路');
-  // 落定的一站拆成两站：刚到，和漂到要走的时候
-  const DRIFT = 0.012, placed = passed.map(stop => move(world[stop.leg]!, stop.eye)), rests: {stop: typeof passed[number]; at: number; eye: V3; drift?: V3}[] = [];
-  passed.forEach((stop, i) => {
-    const eye = placed[i]!, from = placed[i - 1] ?? plus(eye, less(eye, placed[i + 1] ?? eye));
-    if (!stop.hold) { rests.push({stop, at: when[i]!, eye}); return; }
-    const stay = Math.min(stop.hold, (when[i + 1] ?? timeline.total + 0.2) - when[i]! - (i + 1 < passed.length ? 0.4 : 0)), drift = times(unit(less(eye, from)), DRIFT * Math.hypot(...less(stop.look, stop.eye)) * world[stop.leg]!.s);
-    rests.push({stop, at: when[i]!, eye, drift}, {stop, at: when[i]! + stay, eye: plus(eye, times(drift, stay)), drift});
-  });
-  const stops = rests.map(one => one.stop), at = rests.map(one => one.at);
-  const far = stops.map(stop => Math.hypot(...less(stop.look, stop.eye)) * world[stop.leg]!.s);
+  // 停的一站拆成两站：刚到，和漂到要走的时候
+  const {rows: rests, at, pace} = pauses(when, passed, timeline.total), stops = rests.map(one => passed[one.key]!);
+  const far = stops.map(stop => Math.hypot(...less(stop.look, stop.eye)) * world[stop.leg]!.s), placed = passed.map(stop => move(world[stop.leg]!, stop.eye));
+  const drifts = rests.map(({key}, i) => passed[key]!.hold ? times(unit(placed[key - 1] ? less(placed[key]!, placed[key - 1]!) : less(placed[key + 1] ?? placed[key]!, placed[key]!)), DRIFT * far[i]!) : undefined);
   const track = {at, far, pace: stops.map(stop => stop.pace ?? 1)}, even = {at, far: stops.map(() => 1), pace: track.pace.map(v => Math.min(1.2, Math.max(0.5, v)))};
-  const eyes = smooth(track, rests.map(one => one.eye), rests.map(one => one.drift));
+  const eyes = smooth(track, rests.map(({key, late}, i) => plus(placed[key]!, times(drifts[i] ?? [0, 0, 0], late))), drifts);
   const turns: Q[] = [];
   for (const stop of stops) {
     const ahead = unit(less(stop.look, stop.eye)), side = unit(cross(ahead, Math.abs(ahead[1]) > 0.9995 ? [0, 0, -1] : [0, 1, 0])), over = cross(side, ahead), a = ((stop.roll ?? 0) * Math.PI) / 180;
@@ -150,7 +146,7 @@ export function createRoad<S = object>(timeline: Timeline, rows: (Leg<S> | {by: 
     const q = twice(world[stop.leg]!.q, quat(x, y, times(ahead, -1))), last = turns[turns.length - 1];
     turns.push(last && q.reduce((sum, v, i) => sum + v * last[i]!, 0) < 0 ? q.map(v => -v) as Q : q);
   }
-  const facing = smooth(even, turns, rests.map(one => one.drift && [0, 0, 0, 0])), reach = curve(at, far.map(Math.log)), wide = curve(at, stops.map(stop => Math.log(Math.tan((stop.fov * Math.PI) / 360)))), blur = curve(at, stops.map(stop => stop.blur ?? 0));
+  const facing = smooth(even, turns, drifts.map(one => one && [0, 0, 0, 0])), reach = curve(at, far.map(Math.log)), wide = curve(at, stops.map(stop => Math.log(Math.tan((stop.fov * Math.PI) / 360)))), blur = curve(at, stops.map(stop => stop.blur ?? 0));
 
   /** 最近、最远看到哪：没写就照这个地方每一站离看的东西多远来定 */
   const sight = legs.map(({in: name}) => {
@@ -164,9 +160,9 @@ export function createRoad<S = object>(timeline: Timeline, rows: (Leg<S> | {by: 
     const key = Math.round(exact * 1e6), t = key / 1e6, seen = kept.get(key);
     if (seen) return seen;
     let eye: V3 = [0, 0, 0], q = [0, 0, 0, 0], all = 0;
-    const near = facing(t);
+    const near = facing(pace(t));
     for (let i = -4; i <= 4; i += 1) {
-      const w = Math.exp((-i * i) / 6), s = t + i * 0.05, one = facing(s), sign = one.reduce((sum, v, k) => sum + v * near[k]!, 0) < 0 ? -1 : 1;
+      const w = Math.exp((-i * i) / 6), s = pace(t + i * 0.05), one = facing(s), sign = one.reduce((sum, v, k) => sum + v * near[k]!, 0) < 0 ? -1 : 1;
       eye = plus(eye, times(eyes(s), w));
       q = q.map((v, k) => v + one[k]! * w * sign);
       all += w;
@@ -185,7 +181,7 @@ export function createRoad<S = object>(timeline: Timeline, rows: (Leg<S> | {by: 
       const [a, b, c] = [sway(1, 0.4), sway(0.83, 2.2), sway(0.71, 5.1)].map(v => (v * hand * 0.22 * Math.PI) / 360);
       turn = whole(twice(turn, [b!, a!, c!, 1]));
     }
-    const pose = {eye, q: turn, far: Math.exp(reach(t)), fov: (Math.atan(Math.exp(wide(t))) * 360) / Math.PI};
+    const pose = {eye, q: turn, far: Math.exp(reach(pace(t))), fov: (Math.atan(Math.exp(wide(pace(t)))) * 360) / Math.PI};
     if (kept.size > 400) kept.clear();
     kept.set(key, pose);
     return pose;
@@ -277,7 +273,7 @@ export function createRoad<S = object>(timeline: Timeline, rows: (Leg<S> | {by: 
     cameraAt: (t: number, seenFrom = t): CameraPose => poseIn(standing ?? legAt(seenFrom), t),
     at(t: number): RoadNow<S> {
       const leg = standing ?? legAt(t), long = end[leg]! - begin[leg]!, age = t - begin[leg]!;
-      return {...legs[leg]!, leg, age, left: end[leg]! - t, u: clamp01(age / long), blur: blur(t)};
+      return {...legs[leg]!, leg, age, left: end[leg]! - t, u: clamp01(age / long), blur: blur(pace(t))};
     },
     openings,
     /** drawn 的门这一刻开没开：交给那块材质的 uDoor */

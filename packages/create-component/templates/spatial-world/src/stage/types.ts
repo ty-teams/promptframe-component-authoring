@@ -27,17 +27,19 @@ export type Beat = {id: string; seconds: number; label: string};
 
 /**
  * 连续镜头的一个机位：在哪一段的百分之几，眼睛和视线相对「主角」偏多少，视角多大。
- * 机位之间速度连续；两行写成一样的值就是停住。配 timeline.ts 的 createRig 用。
+ * 机位之间速度连续，写了 hold 的一行到了就停下。配 timeline.ts 的 createRig 用。
  */
-export type CameraKey = When & {eye: V3; look: V3; fov: number; /** 机身往右压多少度，不写是 0 */ roll?: number};
+export type CameraKey = When & Hold & {eye: V3; look: V3; fov: number; /** 机身往右压多少度，不写是 0 */ roll?: number};
+/** 停和收，几张机位表都能写。停的是镜头，不是画面：这几秒里主角接着动，字在这时候出 */
+export type Hold = {/** 停几秒，要紧话在这时候说，常用 4 到 6 */ hold?: number; /** 停下来之前几秒刹住，不写是 1.6 以内。.8 是猛地收住，写大是慢慢滑停 */ land?: number};
 
 /**
- * 镜头表的一条：从哪一刻换进来，一直用到下一条。写了 to 就从 from 匀速走到 to，不写就是锁死。
+ * 镜头表的一条：从哪一刻换进来，一直用到下一条。写了 to 就从 from 匀速走到 to，不写就是锁死；再写 hold: 3，就是早三秒走到，停住。
  * enter 是怎么换进来：'whip' 甩、'crash' 撞、'into' 钻进去、'out' 退出来，都在 enter.ts。不写是硬切。
  * 配 timeline.ts 的 createShots 用。
  */
 export type Framing = {eye: V3; look: V3; fov: number; /** 画面的上方朝哪，不写就是正上方 */ up?: V3; /** 机身往右压多少度 */ roll?: number; /** 最近、最远能看到哪，照 from 的 */ near?: number; far?: number};
-export type Shot = When & {from: Framing; to?: Framing; /** 画面的上方朝哪，正俯视时要写 */ up?: V3; /** 怎么换进来，不写是硬切 */ enter?: Enter; /** 起步和收尾放软几成，0 是匀速，1 是全程缓入缓出 */ soft?: number};
+export type Shot = When & Hold & {from: Framing; to?: Framing; /** 画面的上方朝哪，正俯视时要写 */ up?: V3; /** 怎么换进来，不写是硬切 */ enter?: Enter; /** 起步和收尾放软几成，0 是匀速，1 是全程缓入缓出 */ soft?: number};
 
 /** 某一刻的天光，中间平滑过渡。颜色是线性值，可以大于 1。 */
 export type LightKey = When & {

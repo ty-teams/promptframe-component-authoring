@@ -11,7 +11,7 @@
  */
 import type * as THREE from 'three';
 import {add, curve, curve3, scale, type V3} from './maths';
-import {keyTimes, tilted, type Timeline} from './timeline';
+import {DRIFT, keyTimes, pauses, tilted, type Timeline} from './timeline';
 import type {CameraKey, CameraPose, Framing} from './types';
 
 const less = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -25,13 +25,14 @@ const less = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
  * 摆好以后，看着的那一点在原点，镜头离它永远是 1。影子的 reach、空气的 haze 都按这个大小写。
  */
 export function createLogRig(timeline: Timeline, keys: CameraKey[]) {
-  const at = keyTimes(timeline, keys, '机位表');
-  const away = keys.map(key => less(key.eye, key.look));
-  const far = curve(at, away.map(v => Math.log(Math.hypot(...v))));
-  const side = curve3(at, away.map(v => scale(v, 1 / Math.hypot(...v))));
-  const look = curve3(at, keys.map(key => key.look));
-  const fov = curve(at, keys.map(key => key.fov));
-  const roll = curve(at, keys.map(key => key.roll ?? 0));
+  const {rows, at, pace} = pauses(keyTimes(timeline, keys, '机位表'), keys, timeline.total);
+  const line = (values: number[]) => { const go = curve(at, values); return (t: number) => go(pace(t)); }, line3 = (values: V3[]) => { const go = curve3(at, values); return (t: number) => go(pace(t)); };
+  const away = keys.map(key => less(key.eye, key.look)), log = away.map(v => Math.log(Math.hypot(...v)));
+  const far = line(rows.map(({key, late}) => log[key]! + Math.sign(log[key]! - (log[key - 1] ?? log[key]!)) * DRIFT * late));
+  const side = line3(rows.map(({key}) => scale(away[key]!, 1 / Math.hypot(...away[key]!))));
+  const look = line3(rows.map(({key}) => keys[key]!.look));
+  const fov = line(rows.map(({key}) => keys[key]!.fov));
+  const roll = line(rows.map(({key}) => keys[key]!.roll ?? 0));
   /** 这一刻镜头离看着的那一点有多远，真实大小 */
   const distanceAt = (t: number) => Math.exp(far(t));
   return {

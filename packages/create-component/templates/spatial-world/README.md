@@ -42,7 +42,7 @@ export const story: Story = {
 
 ```ts
 const HERO: V3 = [0, 0.5, 0];
-const camera: CameraKey[] = [   // 相对主角写。两行之间平滑走过，两行一样就是停住。fov 是竖直视角
+const camera: CameraKey[] = [   // 相对主角写。两行之间平滑走过，加 hold: 4 是到了停四秒。fov 是竖直视角
   {beat: 'in', at: 0, eye: [-3, 1, 8], look: [0, 0, 0], fov: 34},
   {beat: 'stay', at: 0, eye: [0, 0.6, 5], look: [0, 0.2, 0], fov: 34},
 ];
@@ -94,12 +94,12 @@ export const world: World = {
 换别的做法：
 
 - **去几个地方**：走一条路最顺手，一个镜头到底。穿过一扇门到下一处，门是两边共有的一块面：窗、图、水滴。照 `src/film/` 写，细处见 `../stage/road.ts` 开头：
-  `createRoad(timeline, [{in: 'room', stops: [{beat, at, eye, look, fov, hold: 3}]}, {by: 门}, {in: 'sky', stops}])`
-  - 走 3 到 7 秒，落定再说要紧话，`hold` 写落定几秒。
+  `createRoad(timeline, [{in: 'room', stops: [{beat, at, eye, look, fov, hold: 5}]}, {by: 门}, {in: 'sky', stops}])`
+  - 走 2 到 6 秒，停下来再说要紧话，`hold: 5` 是停五秒。停的是镜头，不是画面：主角接着动，字这时候出。
   - 门选画面里本来就有、和下一处有关系的东西，差几千倍也行。
   - 钻进、退出写法一样；一层层退出来，回头能看见整段路。
   - 云、雾、黑写 `mist`，撕口写 `drawn`。
-- **镜头表**：`cameraAt: createShots(timeline, [{beat, at, from: {eye, look, fov}, to}])`，世界坐标，不写 `to` 就锁死。行里能加自己的项，用 `cameraAt.at(t)` 取回。不写 `enter` 是硬切，写了就接着换：`whip` 甩过去，`crash` 撞上去；`out` 上一个画面变成照片留在新场景里，`into` 钻进眼前的照片、屏；`{by: 'match', was: 0.4, now: 60}` 前后两样东西接在同一处，写各自的半径。能调的见 `../stage/enter.ts`，整段的照 `samples/transitions/`。
+- **镜头表**：`cameraAt: createShots(timeline, [{beat, at, from: {eye, look, fov}, to}])`，世界坐标，不写 `to` 就锁死，加 `hold: 2` 是早两秒走到停住。行里能加自己的项，用 `cameraAt.at(t)` 取回。不写 `enter` 是硬切，写了就接着换：`whip` 甩过去，`crash` 撞上去；`out` 上一个画面变成照片留在新场景里，`into` 钻进眼前的照片、屏；`{by: 'match', was: 0.4, now: 60}` 前后两样东西接在同一处，写各自的半径。能调的见 `../stage/enter.ts`，整段的照 `samples/transitions/`。
 - **布景多**：每个布景写成 `stage => ({objects, update, dispose})`，用 `../stage/sets.ts` 的 `createSets` 装起来，`show(名字)` 换景。
 - **拼东西**：`createWorkshop` 有圆角盒、车件、弯管、放样、带洞的板，一把椅子拼好 `build({count: 8})` 摆八把。近看再加铆钉、螺栓、板缝，磨损自带；车件加 `open` 就是剖开。写法在 `../stage/workshop.ts` 开头，样子看 `samples/compressor.ts`。
 - **第一视角**：在找、在跑、在躲时用。`cameraAt: createEyes(timeline, {body, gaze, breath, steps, hits})`，身体走到哪、眼睛看什么分两张表写，身体再颠，眼睛也钉在看着的那样东西上；抖动只来自呼吸、脚步和碰撞，不写就不抖。写法在 `../stage/eyes.ts` 开头，照 `samples/hallway.ts` 改。

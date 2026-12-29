@@ -69,15 +69,55 @@ export const keyTimes = (timeline: Timeline, keys: When[], name: string) => {
   return list;
 };
 
-/** 连续镜头：过每个机位，速度不断 */
+/** 镜头停着时每秒还漂多少：看着的东西有多远，就漂那么远的千分之四。再多像在慢慢滑，一点不漂又像死机了 */
+export const DRIFT = 0.004;
+/**
+ * 走一截路，u 是时间过了几成，返回路走了几成：一路加快，最后 land 成才刹住。start 是起步时的快慢，0 是从停着起步，1 是顺着上一截的速度走。
+ * 刹得短，人才觉得镜头有分量；拖着慢慢滑到头，是最容易显得闷的走法。
+ */
+export function glide(u: number, land: number, start = 0) {
+  const top = 2 - start * (1 - land), half = (x: number) => x * x * x * (1 - x / 2), x = u / (1 - land);
+  return x < 1 ? (1 - land) * (start * x + (top - start) * half(x)) : 1 - top * land * half(clamp01((1 - u) / land));
+}
+/** 刹住占这一截的几成。不写 land 时，短的一截对半开，长的最后 1.6 秒刹住 */
+const landing = (land: number | undefined, long: number, start: number) => Math.min(Math.max(0.2, land ?? Math.min(1.6, long / 2)) / long, start ? 0.65 : 0.85);
+/**
+ * 停得住、收得急，几张机位表都用它。写了 hold 的一行拆成「到了」和「该走了」两刻，曲线照 rows 排；
+ * 去问曲线之前先过一遍 pace(t)：路线不变，只是走到停的那一行时，最后 land 秒收完。
+ */
+export function pauses(when: number[], keys: {hold?: number; land?: number}[], total: number) {
+  const rows = keys.flatMap((key, i) => {
+    const here = {key: i, at: when[i]!, late: 0}, next = when[i + 1];
+    const stay = Math.min(key.hold ?? 0, next === undefined ? total + 0.2 - here.at : next - here.at - 0.4);   // 至少留 0.4 秒去走下一截
+    return stay > 0 ? [here, {key: i, at: here.at + stay, late: stay}] : [here];
+  });
+  const pace = (t: number) => {
+    const i = rows.findIndex(row => t < row.at), to = rows[i], from = rows[i - 1];
+    if (!to || !from || to.late || rows[i + 1]?.key !== to.key) return t;
+    const long = to.at - from.at, start = from.late ? 0 : 1;
+    // 曲线自己走到头也会慢下来，倒推回去：要走到这么多，照它原来的走法是几成
+    const want = glide((t - from.at) / long, landing(keys[to.key]!.land, long, start), start);
+    let [a, b] = [0, 1];
+    for (let k = 0; k < 40; k += 1) { const x = (a + b) / 2; if (start * x * (1 - x) ** 2 + x * x * (3 - 2 * x) < want) a = x; else b = x; }
+    return from.at + a * long;
+  };
+  return {rows, at: rows.map(row => row.at), pace};
+}
+
+/** 连续镜头：过每个机位，速度不断；写了 hold 的那一行停几秒再走 */
 export function createRig(timeline: Timeline, keys: CameraKey[]) {
-  const at = keyTimes(timeline, keys, '机位表');
-  const eye = curve3(at, keys.map(key => key.eye));
-  const look = curve3(at, keys.map(key => key.look));
-  const fov = curve(at, keys.map(key => key.fov));
-  if (!keys.some(key => key.roll)) return (t: number): Framing => ({eye: eye(t), look: look(t), fov: fov(t)});
-  const roll = curve(at, keys.map(key => key.roll ?? 0));
-  return (t: number): Framing => ({eye: eye(t), look: look(t), fov: fov(t), up: tilted(eye(t), look(t), roll(t))});
+  const {rows, at, pace} = pauses(keyTimes(timeline, keys, '机位表'), keys, timeline.total);
+  const eye = curve3(at, rows.map(({key, late}) => late ? add(keys[key]!.eye, scale(driftOf(keys, key), late)) : keys[key]!.eye));
+  const look = curve3(at, rows.map(({key}) => keys[key]!.look));
+  const fov = curve(at, rows.map(({key}) => keys[key]!.fov));
+  if (!keys.some(key => key.roll)) return (exact: number): Framing => { const t = pace(exact); return {eye: eye(t), look: look(t), fov: fov(t)}; };
+  const roll = curve(at, rows.map(({key}) => keys[key]!.roll ?? 0));
+  return (exact: number): Framing => { const t = pace(exact); return {eye: eye(t), look: look(t), fov: fov(t), up: tilted(eye(t), look(t), roll(t))}; };
+}
+/** 停下以后顺着来的方向每秒漂多少；第一行就停的，朝下一行漂 */
+function driftOf(keys: {eye: V3; look: V3}[], i: number): V3 {
+  const {eye, look} = keys[i]!, way = keys[i - 1] ? less(eye, keys[i - 1]!.eye) : less(keys[i + 1]?.eye ?? eye, eye);
+  return scale(way, (DRIFT * Math.hypot(...less(look, eye))) / (Math.hypot(...way) || 1));
 }
 
 /** 机身往右压 degrees 度时，画面的上方朝哪 */
@@ -116,8 +156,9 @@ export function createShots<S extends Shot>(timeline: Timeline, shots: S[], fps 
   };
   const frames = shots.map(({from, to}) => ({from, to: to ?? from})), {width, height} = frameOf(timeline.story);
   const raw = (shot: number, t: number): CameraPose => {
-    const {from, to} = frames[shot]!, {up = [0, 1, 0], soft = 0} = shots[shot]!;
-    const even = clamp01((t - at[shot]!) / long(shot)), u = soft ? mix(even, ease(0, 1, even), soft) : even;
+    const {from, to} = frames[shot]!, {up = [0, 1, 0], soft = 0, hold = 0, land} = shots[shot]!;
+    const go = hold ? Math.max(0.4, long(shot) - hold) : long(shot), gone = t - at[shot]!, even = clamp01(gone / go), way = Math.hypot(...less(to.eye, from.eye));
+    const u = hold ? glide(even, landing(land, go, 1 - soft), 1 - soft) + (way ? (Math.max(0, gone - go) * DRIFT * Math.hypot(...less(to.look, to.eye))) / way : 0) : soft ? mix(even, ease(0, 1, even), soft) : even;
     const pose: CameraPose = {eye: mix3(from.eye, to.eye, u), look: mix3(from.look, to.look, u), fov: mix(from.fov, to.fov, u), up, shot};
     if (from.roll || to.roll) pose.up = tilted(pose.eye, pose.look, mix(from.roll ?? 0, to.roll ?? 0, u));
     if (from.near) pose.near = from.near;
