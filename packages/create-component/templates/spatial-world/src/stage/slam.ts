@@ -3,6 +3,9 @@
  * 幕表里写 enter: {slam: t => ({at: 它在哪, size: 多大})}，见 scenes.ts。它怎么掉、怎么弹两下，用下面的 dropped。
  *
  * 两边每一帧都现画：掉下来的是真的那样东西，光、影子都是后一幕的；碎块上贴的是前一幕这一刻的画面。
+ *
+ * 分量是这几样一起给的，先后别乱：前一幕朝落点压过来、糊开，四周暗下去；影子比东西先到；落地画面一沉、一弹；
+ * 一圈波从落点推开，后一幕跟着扭一下；尘土和细屑跟在波后面，碎块的影子扫过地面。一秒多全收干净。
  */
 import type * as THREE from 'three';
 import {cross, dot} from './joins';
@@ -37,6 +40,9 @@ export function dropped(s: number, {from, takes = 0.5, bounce = 0.02, rock = 0.0
   return {up: 0, rock: rock * Math.exp(-3.4 * s) * Math.sin(s * 15)};
 }
 
+/** 落地前压过来的那一下，几秒；前一幕放大几倍，u 从 0 到 1 */
+const PRESS = 0.54, pressed = (u: number) => 1 + 0.16 * u * u + 0.42 * u ** 4;
+
 const HEAD = /* glsl */ `
 vec3 plain_(vec3 c){ return pow(max(c, 0.), vec3(2.2)); }
 vec3 shown_(vec3 c){ return pow(max(c, 0.), vec3(1./2.2)); }`;
@@ -61,17 +67,17 @@ float inside(vec2 uv){   // 这一点是不是掉下来的那样东西
   return step(length(p - uThing.xyz), uThing.w)*step(uFloor, p.y);
 }
 `;
-/** 落地之前：后一幕里只取那样东西，沿着它掉下来的方向拖开，叠在前一幕上；快到了，画面先暗下去一圈 */
-const FALLING = /* glsl */ `${THING} uniform sampler2D uOld; uniform vec2 uGo; uniform vec3 uPoint; uniform float uAspect;
+/** 落地之前：后一幕里只取那样东西，沿着它掉下来的方向拖开，叠在前一幕上。前一幕朝落点压过来，四周的光被挤出去，影子先到 */
+const FALLING = /* glsl */ `${THING} uniform sampler2D uOld; uniform vec2 uGo; uniform vec4 uPoint; uniform float uWide; uniform float uAspect;   // uPoint：落点、压到几成、放大几倍
 void main(){
-  float shift = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))), a = 0.; vec3 sum = vec3(0.);
+  float shift = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))), a = 0., k3 = uPoint.z*uPoint.z*uPoint.z; vec3 sum = vec3(0.), old = vec3(0.); vec2 from = vUv - uPoint.xy;
   for (int i = 0; i < 16; i++) {
-    float u = (float(i) + shift)/16.; vec2 uv = vUv + uGo*(u - .5) + (vec2(u, fract(float(i)*.618 + shift)) - .5)*uPixel;
+    float u = (float(i) + shift)/16.; old += plain_(texture2D(uOld, uPoint.xy + from/(uPoint.w*(1. + .16*k3*(u - .5)))).rgb); vec2 uv = vUv + uGo*(u - .5) + (vec2(u, fract(float(i)*.618 + shift)) - .5)*uPixel;
     float k = inside(uv); a += k; if (k > 0.) sum += plain_(texture2D(uNew, uv).rgb);
   }
-  float near = length((vUv - uPoint.xy)*vec2(uAspect, 1.));
-  vec3 old = plain_(texture2D(uOld, vUv).rgb)*(1. - uPoint.z*(.35 + .5*exp(-near*near*3.)));
-  gl_FragColor = vec4(shown_(old*(1. - a/16.) + sum/16.), 1.);
+  float far = length(from*vec2(uAspect, 1.6)), rim = smoothstep(.25, .75, length(from*vec2(1., .8)));
+  old *= (1. - .6*smoothstep(0., 1., uPoint.z)*rim)*(1. - .72*uPoint.z*exp(-max(far - uWide, 0.)*(14. - 6.*uPoint.z)));
+  gl_FragColor = vec4(shown_(old/16.*(1. - a/16.) + sum/16.), 1.);
 }`;
 const FLAT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 
@@ -82,20 +88,37 @@ export function createSlam(three: typeof THREE) {
   const pass = (uniforms: Record<string, {value: unknown}>, fragmentShader: string, more: Partial<THREE.ShaderMaterialParameters> = {}) => new three.ShaderMaterial({uniforms, vertexShader: FLAT, fragmentShader, depthTest: false, depthWrite: false, toneMapped: false, ...more});
   const f = {
     uOld: {value: null as THREE.Texture | null}, uNew: {value: null as THREE.Texture | null}, uDepth: {value: null as THREE.Texture | null}, uClip: {value: new three.Vector2()}, uThing: {value: new three.Vector4()}, uFloor: {value: 0}, uGo: {value: new three.Vector2()}, uPixel: {value: new three.Vector2()},
-    uAhead: {value: new three.Vector3()}, uAcross: {value: new three.Vector3()}, uAbove: {value: new three.Vector3()}, uPoint: {value: new three.Vector3()}, uAspect: {value: 1},
+    uAhead: {value: new three.Vector3()}, uAcross: {value: new three.Vector3()}, uAbove: {value: new three.Vector3()}, uPoint: {value: new three.Vector4()}, uWide: {value: 0}, uAspect: {value: 1},
   };
   const falling = pass(f, FALLING);
   const add = pass({uOne: {value: null}, uShare: {value: 1}}, 'varying vec2 vUv; uniform sampler2D uOne; uniform float uShare; void main(){ gl_FragColor = texture2D(uOne, vUv)*uShare; }', {blending: three.CustomBlending, blendSrc: three.OneFactor, blendDst: three.OneFactor, blendSrcAlpha: three.OneFactor, blendDstAlpha: three.OneFactor, transparent: true});
-  // 落地以后：碎块盖在后一幕上，砸下来的那样东西在它们前面，头几帧一直看得见
-  const over = pass({...f, uBits: {value: null}, uFront: {value: 0}}, `${THING} uniform sampler2D uBits; uniform float uFront;
+  // 落地以后：碎块盖在后一幕上，砸下来的那样东西在它们前面，头几帧一直看得见。一圈波推过后一幕，尘土跟在它后面
+  const over = pass({...f, uBits: {value: null}, uFront: {value: 0}, uSince: {value: 0}, uDust: {value: new three.Vector3()}}, `${THING} uniform sampler2D uBits; uniform float uFront; uniform vec4 uPoint; uniform float uAspect; uniform float uSince; uniform vec3 uDust;
+    float dice_(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)))*43758.5453); }
+    float puff_(vec2 p){
+      float sum = 0., big = .55;
+      for (int i = 0; i < 4; i++) { vec2 c = floor(p), f = fract(p); f *= f*(3. - 2.*f); sum += big*mix(mix(dice_(c), dice_(c + vec2(1., 0.)), f.x), mix(dice_(c + vec2(0., 1.)), dice_(c + 1.), f.x), f.y); p = p*2.13 + 7.; big *= .5; }
+      return sum;
+    }
     void main(){
+      vec2 wide = vec2(uAspect, 1.), q = (vUv - uPoint.xy)*wide; float r = length(q), t = uSince; vec2 way = q/max(r, 1e-4);
+      // 波：越走越慢，越走越弱
+      float x = r - .06 - 1.75*(1. - exp(-2.3*t)), swell = exp(-38.*x*x - 2.6*t), slope = (cos(34.*x) - 2.24*x*sin(34.*x))*swell;
+      vec3 now = plain_(texture2D(uNew, clamp(vUv - way*slope*.0085/wide, 0., 1.)).rgb)*(1. + .16*slope*dot(way, vec2(-.51, .86)))*(1. - .1*exp(-5.*t)*smoothstep(.2, 1.2, r));
+      // 碎块投在后一幕上的影子，离得越远越淡
+      float dark = 0.; for (int i = 0; i < 4; i++) dark += texture2D(uBits, vUv + (vec2(-.010, .021) + .006*vec2(float(i & 1) - .5, float(i >> 1) - .5))*(1. + 1.6*t)).a;
+      now *= 1. - .13*dark*exp(-1.6*t);
       vec4 b = texture2D(uBits, vUv); float k = 0.;
       if (uFront > 0.) for (int i = 0; i < 8; i++) k += inside(vUv + (vec2(float(i) + .5, mod(float(i)*5., 8.) + .5)/8. - .5)*uPixel)/8.;
-      gl_FragColor = vec4(shown_(plain_(texture2D(uNew, vUv).rgb)*(1. - b.a*(1. - k*uFront)) + b.rgb*(1. - k*uFront)), 1.);
+      if (k > 0.) now = mix(now, plain_(texture2D(uNew, vUv).rgb), k*uFront);
+      now = now*(1. - b.a*(1. - k*uFront)) + b.rgb*(1. - k*uFront);
+      float ring = (r*(.86 + .3*puff_(way*1.7 + 3.)) - .16 - 1.5*(1. - exp(-2.4*t)))/(.1 + .34*t), much = exp(-ring*ring*(ring > 0. ? 3.2 : 1.1) - 2.7*t);
+      if (much > .006) { vec2 roll = q - way*(1.1*(1. - exp(-2.4*t))); float cloud = .6*puff_(roll*4.5 + way*.8) + .4*puff_(roll*13. - way*t); now = mix(now, uDust*(.6 + .8*cloud), min(.9*much*smoothstep(.02, .1, t)*smoothstep(.3, .7, cloud), .8)*(1. - .8*k*uFront)); }
+      gl_FragColor = vec4(shown_(now), 1.);
     }`);
 
   // ---------------------------------------------------------------- 碎块：围着落点，近处碎、远处大
-  const u = {uOld: {value: null as THREE.Texture | null}, uTime: {value: 0}, uForce: {value: 1}, uHalf: {value: new three.Vector2()}, uHit: {value: new three.Vector2()}, uEdge: {value: new three.Vector3()}};
+  const u = {uOld: {value: null as THREE.Texture | null}, uTime: {value: 0}, uForce: {value: 1}, uHalf: {value: new three.Vector2()}, uHit: {value: new three.Vector2()}, uNear: {value: pressed(1)}, uEdge: {value: new three.Vector3()}};
   const bits = new three.ShaderMaterial({
     uniforms: u, side: three.DoubleSide, toneMapped: false,
     vertexShader: /* glsl */ `attribute vec2 aHome; attribute vec4 aLuck; attribute float aKind; uniform float uTime; uniform float uForce; uniform vec2 uHit; uniform vec2 uHalf; varying vec2 vAt; varying vec3 vN; varying float vKind; varying vec3 vP;
@@ -108,16 +131,17 @@ export function createSlam(three: typeof THREE) {
         vec3 mid = vec3(aHome, 0.) + go*run - vec3(0., 3.4*s*s, 0.);
         vec3 axis = normalize(vec3(-way.y, way.x, 0.) + (aLuck.yzw - .5)*1.3);
         float spin = (1.6*hard + 1.4*aLuck.w)*run*1.7;
-        vec3 p = mid + turn(position, axis, spin);
+        vec3 p = mid + turn(position, axis, spin); if (aKind > 2.5) p += go*exp(-drag*s)*.0042*step(1e-4, s)*sign(position.x);   // 细屑飞得快，顺着去向拉长
         vAt = aHome + position.xy; vN = turn(normal, axis, spin); vKind = aKind; vP = p;
         gl_Position = projectionMatrix*viewMatrix*vec4(p, 1.);
       }`,
-    fragmentShader: /* glsl */ `uniform sampler2D uOld; uniform vec2 uHalf; uniform vec3 uEdge; varying vec2 vAt; varying vec3 vN; varying float vKind; varying vec3 vP; ${HEAD}
+    fragmentShader: /* glsl */ `uniform sampler2D uOld; uniform vec2 uHalf; uniform vec2 uHit; uniform float uNear; uniform float uTime; uniform vec3 uEdge; varying vec2 vAt; varying vec3 vN; varying float vKind; varying vec3 vP; ${HEAD}
       const vec3 SUN = vec3(-.46, .53, .71), WARM = vec3(1.16, 1.02, .84), COOL = vec3(.25, .31, .43);
       void main(){
         vec3 n = normalize(vN); if (dot(n, vec3(0., 0., 3.4) - vP) < 0.) n = -n;
         vec3 light = (WARM*max(dot(n, SUN), 0.) + COOL)/(WARM*SUN.z + COOL);
-        vec3 c = vKind < .5 ? plain_(texture2D(uOld, vAt/uHalf*.5 + .5).rgb) : uEdge*(vKind > 1.5 ? .42 + .16*sin(vAt.y*70. + 6.*sin(vAt.x*3.)) + .1*sin(vAt.y*190. + 9.*sin(vAt.x*2.)) : 1.);
+        vec3 c = vKind < .5 ? plain_(texture2D(uOld, (uHit + (vAt - uHit)/uNear)/uHalf*.5 + .5).rgb) : uEdge*(vKind > 1.5 && vKind < 2.5 ? .42 + .16*sin(vAt.y*70. + 6.*sin(vAt.x*3.)) + .1*sin(vAt.y*190. + 9.*sin(vAt.x*2.)) : 1.);
+        light *= 1. - .6*smoothstep(.5, 1.5, length((vAt - uHit)/uHalf*vec2(1., .8)))*exp(-uTime*7.);   // 落地前暗下去的四周，再慢慢亮回来
         gl_FragColor = vec4(c*light, 1.);
       }`,
   });
@@ -154,12 +178,17 @@ export function createSlam(three: typeof THREE) {
         put([[...a, 0], [...a, -THICK], [...b, 0], [...b, 0], [...a, -THICK], [...b, -THICK]], n, 1);
       });
     }
+    // 细屑：又小又快，从落点附近崩出来，大块还没动它们已经到了边上
+    for (let i = 0; i < CHIPS; i += 1) {
+      const a = random() * 6.283, far = 0.03 + 0.3 * random(), size = 0.007 + 0.026 * random() ** 3, own = [random(), 0.35 + 0.8 * random(), 0.3 + 0.7 * random(), random()], corners = [0, 1, 2].map((k): V3 => { const b = k * 2.1 + random(); return [Math.cos(b) * size, Math.sin(b) * size * (0.35 + 0.5 * random()), 0]; });
+      for (const [list, z] of [[corners, 1], [[...corners].reverse(), -1]] as const) for (const [x, y] of list) { position.push(x, y, z * size * 0.2); normal.push(0, 0, z); home.push(hx + Math.cos(a) * far, hy + Math.sin(a) * far); luck.push(...own); kind.push(3); }
+    }
     pieces.geometry.dispose();
     pieces.geometry = new three.BufferGeometry();
     for (const [name, list, size] of [['position', position, 3], ['normal', normal, 3], ['aHome', home, 2], ['aLuck', luck, 4], ['aKind', kind, 1]] as const) pieces.geometry.setAttribute(name, new three.Float32BufferAttribute(list, size));
   };
   const one = new three.WebGLRenderTarget(2, 2, {type: three.HalfFloatType}), all = new three.WebGLRenderTarget(2, 2, {type: three.HalfFloatType, depthBuffer: false});
-  const spot = new three.Vector3(), TIMES = 5;
+  const spot = new three.Vector3(), TIMES = 5, CHIPS = 98;
 
   return {
     /** old 是前一幕的画面，now 是后一幕的，depth、camera 是画后一幕时的深度和镜头，before 是前一瞬间 */
@@ -170,6 +199,7 @@ export function createSlam(three: typeof THREE) {
       renderer.autoClear = false;
       // 那样东西在画面的哪些像素上：照深度算出每个像素在世界里的位置，落在 at、size 那个球里、又在地面以上的就是
       const {at: middle, size, floor = middle[1] - size} = slam(t), eye = camera.position, tall = Math.tan((camera.fov * Math.PI) / 360);
+      f.uAspect.value = aspect;
       f.uNew.value = now;
       f.uDepth.value = depth;
       f.uClip.value.set(camera.near, camera.far);
@@ -183,8 +213,9 @@ export function createSlam(three: typeof THREE) {
         const [a, b] = [where(t), where(t - 0.55 / fps)], land = where(hit);
         f.uOld.value = old;
         f.uGo.value.set(a[0] - b[0], a[1] - b[1]);
-        f.uPoint.value.set(...land, clamp01(1 + (t - hit) / 0.32) ** 2);
-        f.uAspect.value = aspect;
+        const u = clamp01(1 + (t - hit) / PRESS);
+        f.uPoint.value.set(...land, u, pressed(u));
+        f.uWide.value = (size / (Math.max(spot.set(...middle).distanceTo(eye), size) * tall)) * 0.5 * (1.35 - 0.35 * u);
         draw(falling, target);
       } else {
         const [x, y] = where(hit), at: [number, number] = [Math.max(-0.8, Math.min(0.8, x * 2 - 1)) * aspect, Math.max(-0.8, Math.min(0.8, y * 2 - 1))];
@@ -215,6 +246,9 @@ export function createSlam(three: typeof THREE) {
         renderer.setClearColor(color, alpha);
         over.uniforms.uFront!.value = 1 - ease(0.22, 0.5, t - hit);
         over.uniforms.uBits!.value = all.texture;
+        over.uniforms.uSince!.value = t - hit;
+        (over.uniforms.uDust!.value as THREE.Vector3).set(0.44, 0.36, 0.27).lerp(u.uEdge.value, 0.3);   // 尘土灰扑扑的，带一点断口的颜色
+        f.uPoint.value.set(x, y, 0, 1);
         draw(over, target);
       }
       renderer.autoClear = clear;

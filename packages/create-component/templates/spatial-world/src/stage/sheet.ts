@@ -4,13 +4,15 @@
  *   const sheet = createSheet(stage, {size: [1000, 1400], pins: [[160, 0], [840, 0]], draw: pen => {…}, puffs: [{shape: BALLOON, tall: 260, seams: GORES}]});
  *   objects: [...sheet.objects]
  *   sheet.put([0, 2, 0], 1.6, [0, .2, 0]);                                   // 放在哪、几米高、怎么转
- *   sheet.blow(t, {wind: .3, belly: .2, corners: [.4, .7], puffs: [blown(t - 3)], free: 0});   // 每帧调用
+ *   sheet.blow(t, {wind: .3, belly: .2, corners: [.4, .7], puffs: [blown(t - 3)], shake: jolted(t - 2)});   // 每帧调用
  *
  * draw 和 shape 用同一套坐标：左上角 [0, 0]，size 就是宽和高，跟在画布上画画一样。shape 是一个 Path2D（在 build 里造，外面没有画布），画的时候拿它描边、填色，鼓的时候也照它鼓，两边一定对得上。
  *
  * 好看在哪：
  *   先让人把它当成一张纸读完一行字，再鼓。鼓之前纸先被风兜一下，鼓的时候冲过头再回来（blown），旁边的纸跟着起皱，印上去的线一起被撑弯。
- *   光要从侧面或者背后斜着来，和纸面差不到 40 度：鼓起来的一侧亮、一侧暗，纸薄的地方透着光。正对着照就看不出鼓了。
+ *   光要从侧面或者背后斜着来，和纸面差 28 度上下：鼓起来的一侧亮、一侧暗，纸薄的地方透着光。正对着照就看不出鼓了。
+ *   光里再有点树叶、窗格的影子（lightAt 的 gobo），影子跟着鼓面弯过去，一眼就知道它是圆的。
+ *   来风、松手、有东西撞上来的那一下，整张纸先发一阵抖（jolted），抖完才慢慢飘。鼓着的东西一直在轻轻呼吸。
  *   镜头绕到侧面去看一眼，才知道是真的立起来了。
  * 换成别的：地图上的山、课本里的心脏、菜单上的面包、日历上的一格。没有 puffs 就是一张会飘的海报。
  * 不合适：要折、要撕、要卷，用 paper.ts；图上长出能走进去的世界，用 chart.ts。
@@ -40,6 +42,9 @@ export function blown(s: number, takes = 0.8) {
   const u = clamp01(s / takes), rest = Math.max(0, s - takes);
   return u < 1 ? 1.09 * u * u * (3 - 2 * u) : 1 + 0.09 * Math.cos(rest * 9) * Math.exp(-rest * 3.2);
 }
+
+/** 猛地来一下以后的那阵抖：s 是过了几秒，一秒多就没了。传给 blow 的 shake */
+export const jolted = (s: number) => s <= 0 ? 0 : Math.min(1, s * 8) * Math.exp(-s * 2.6);
 
 /** 照轮廓算出每个格子鼓多高：里面撑满气的一层皮，边上贴着纸，中间最高 */
 function inflate(three: typeof THREE, [wide, high]: Point, puffs: Puff[], pins: Point[]) {
@@ -118,6 +123,7 @@ const MOVE = {
       // 风：大的一鼓一鼓，小的一道道往下走
       float gust = textureLod(uNoise, vec2(t*.09, .37) + q*.11, 0.).a - .5;
       p.z += loose*(uBlow.z*(1. - .5*u.y)*(4.*u.y*(1. - .55*u.y)) + uBlow.y*(.075*sin(q.y*5.2 + t*4.1 + q.x*1.4) + .03*sin(q.y*11. + t*7.3 - q.x*4.) + .16*gust));
+      p.z += loose*uBlow.w*(.036*sin(q.x*20. - t*31.) + .018*sin(q.y*11. + t*24.));           // 发抖：又快又密
       p.x += loose*uBlow.y*.05*sin(t*1.7 + q.y*2.);
       p.y += .5*loose*(uBlow.z*.35*(.5 - q.y)*.6);                                             // 兜了风，底边就提上来一点
       lifted(p, q, vec2(-.5, -.5)*uSize, uCorner.x); lifted(p, q, vec2(.5, -.5)*uSize, uCorner.y); lifted(p, q, vec2(-.5, .5)*uSize, uCorner.z); lifted(p, q, vec2(.5, .5)*uSize, uCorner.w);
@@ -131,6 +137,16 @@ const MOVE = {
   main: /* glsl */ `{
       ivec2 cell = ivec2(vec2(aSheet.x, 1. - aSheet.y)*vec2(textureSize(uPuffs, 0) - 1) + .5);
       at = bent(cell); facing = normalize(cross(bent(cell + ivec2(1, 0)) - bent(cell - ivec2(1, 0)), bent(cell - ivec2(0, 1)) - bent(cell + ivec2(0, 1))));
+    }`,
+};
+
+/** 鼓起来的东西和纸挨着的那一圈，光照不进去 */
+const ROOT = {
+  declare: `uniform sampler2D uPuffs; uniform vec4 uMid[${MOST}]; uniform float uGrown[${MOST}];`,
+  surface: /* glsl */ `{
+      vec2 q = vec2(vSheet.x, 1. - vSheet.y); vec4 puff = texture2D(uPuffs, q); int id = int(texelFetch(uPuffs, ivec2(q*vec2(textureSize(uPuffs, 0) - 1) + .5), 0).y + .5);
+      float up = puff.x/uMid[id].z, grown = clamp(uGrown[id], 0., 1.);
+      seen *= 1. - grown*min(.62, .95*puff.z + .4*smoothstep(.34, .02, up)*step(.004, up));
     }`,
 };
 
@@ -159,6 +175,7 @@ export function createSheet(stage: Stage, {size, draw, puffs = [], pins = [], ba
 
   const {nx, ny, data, middles} = inflate(three, size, puffs.slice(0, MOST), pins);
   const baked = new three.DataTexture(data, nx, ny, three.RGBAFormat, three.FloatType);
+  baked.minFilter = baked.magFilter = three.LinearFilter;
   baked.needsUpdate = true;
   const flat = new three.PlaneGeometry(wide / high, 1, nx - 1, ny - 1), geometry = new three.BufferGeometry();
   geometry.setAttribute('position', flat.getAttribute('position'));
@@ -169,14 +186,14 @@ export function createSheet(stage: Stage, {size, draw, puffs = [], pins = [], ba
     uPuffs: {value: baked}, uMid: {value: Array.from({length: MOST}, (_, i) => middles[i] ?? new three.Vector4(0, 0, 1, 0))}, uGrown: {value: new Array<number>(MOST).fill(0)},
     uBlow: {value: new three.Vector4()}, uCorner: {value: new three.Vector4()}, uFree: {value: 0},
   };
-  const paper = createPaper(stage, picture, {geometry, size: [wide / high, 1], back, through, lamp: sun, reach, soft: 0.03, uniforms, move: MOVE});
+  const paper = createPaper(stage, picture, {geometry, size: [wide / high, 1], back, through, lamp: sun, reach, soft: 0.03, uniforms, move: MOVE, ...ROOT});
   return {
     objects: paper.objects, matrix: paper.matrix,
     /** 放在哪、几米高、怎么转 */
     put: (at: V3, tall = 1, turn: V3 = [0, 0, 0]) => paper.put(at, tall, turn),
-    /** 每帧调用。wind 是抖得多厉害，belly 是整张被风兜出去多远，corners 是左下、右下、左上、右上四个角翘多少弧度（负的往后），puffs 是每样鼓到几成，free 是夹子松了几成 */
-    blow(t: number, {wind = 0.2, belly = 0, corners = [], puffs: grown = [], free = 0}: {wind?: number; belly?: number; corners?: number[]; puffs?: number[]; free?: number}) {
-      uniforms.uBlow.value.set(t, wind, belly, 0);
+    /** 每帧调用。wind 是抖得多厉害，belly 是整张被风兜出去多远，corners 是左下、右下、左上、右上四个角翘多少弧度（负的往后），puffs 是每样鼓到几成，shake 是抖得多狠（用 jolted），free 是夹子松了几成 */
+    blow(t: number, {wind = 0.2, belly = 0, corners = [], puffs: grown = [], shake = 0, free = 0}: {wind?: number; belly?: number; corners?: number[]; puffs?: number[]; shake?: number; free?: number}) {
+      uniforms.uBlow.value.set(t, wind, belly, shake);
       uniforms.uCorner.value.set(corners[0] ?? 0, corners[1] ?? 0, corners[2] ?? 0, corners[3] ?? 0);
       uniforms.uFree.value = free;
       for (let i = 0; i < MOST; i += 1) uniforms.uGrown.value[i] = grown[i] ?? 0;

@@ -1,5 +1,5 @@
 /**
- * 纸上起飞：绳上夹着一张旧海报，印着人头一回飞上天的那只气球。风一兜，印着的气球一瓣瓣鼓成真的，挣开夹子，提着自己那张纸飞走了。
+ * 纸上起飞：绳上夹着一张旧海报，印着人头一回飞上天的那只气球。风一兜，印着的气球一瓣瓣鼓成真的，挣开夹子，提着自己那张纸飞走了；镜头跟着抬头，天上早已飞满了它的后代。
  *
  * 适合：旧报纸、课本、海报里讲的事活过来；一个念头成了真。别用：要念长段文字的地方，纸一直在动。
  *
@@ -7,10 +7,10 @@
  *   会鼓的纸         stage/sheet.ts。鼓几样、多高、几条缝，写在下面的 PUFFS
  *   画和鼓用同一个轮廓  poster 里的 BALLOON、CLOUDS，描边、填色、鼓起来都是它，改一处三样一起变
  *   挣开夹子的先后     LETGO：左边先松，纸斜着荡一下，右边才松
- *   背着光           太阳在纸的侧后方，鼓起来的一侧亮，薄的地方透光
+ *   斜着的光         和纸面只差二十来度，一侧亮一侧暗；旁边一棵树的影子落在纸上，气球一鼓，影子跟着弯
  */
 import {cinema, studio} from '../stage/cinema';
-import {blown, createSheet, type Puff} from '../stage/sheet';
+import {blown, createSheet, jolted, type Puff} from '../stage/sheet';
 import {clamp01, curve, ease, hex, mix, type V3} from '../stage/maths';
 import {createSky} from '../stage/sky';
 import {createShadow, createSolids} from '../stage/solids';
@@ -119,15 +119,17 @@ function poster() {
 
 // ------------------------------------------------------------ 光、镜头、纸怎么飞
 const air = {haze: 1 / 300, veil: 0.5, disc: 0, stars: 0, thick: 300};
-const light: Light = {sun: SUN, sunColor: [4.6, 3.2, 1.75], zenith: [0.085, 0.145, 0.27], horizon: [0.56, 0.47, 0.4], glow: [0.4, 0.24, 0.1], fog: 0, bounce: [0.2, 0.17, 0.14]};
+const light: Light = {sun: SUN, sunColor: [7.4, 5.3, 3], zenith: [0.085, 0.145, 0.27], horizon: [0.56, 0.47, 0.4], glow: [0.4, 0.24, 0.1], fog: 0, bounce: [0.2, 0.17, 0.14], gobo: {by: 'leaves', size: 0.15, much: 0.75, soft: 0.4}};
 const HANG: V3 = [0, 0, 0];
+/** 天上那一片：往右多少度、抬头多少度、多远、多大 */
+const FLEET: [way: number, lift: number, far: number, size: number][] = [[58, 21, 30, 3.1], [2, 30, 38, 3.2], [36, 12, 62, 3.6], [14, 15, 78, 3.4], [47, 33, 55, 3.4], [66, 38, 44, 3], [22, 44, 60, 3.6], [73, 14, 80, 3.8], [-6, 13, 96, 3.6], [28, 24, 120, 4], [52, 11, 130, 4], [8, 23, 140, 4.2], [40, 20, 170, 4.4], [64, 27, 150, 4.2], [18, 9, 190, 4.4], [-12, 25, 160, 4.2], [57, 7, 210, 4.6], [33, 7, 230, 4.6], [45, 45, 100, 3.6], [78, 25, 120, 4]];
 type Flying = {at: V3; turn: V3; free: number};
 type Liftoff = Path & {flying: (t: number) => Flying};
 
 export const world: World<Liftoff> = {
   story: {
     title: '纸上起飞', description: '绳上一张旧海报，印着的气球鼓成真的，挣开夹子，提着纸飞走了。',
-    beats: [{id: 'read', seconds: 2.7, label: '一张旧海报，风来了'}, {id: 'swell', seconds: 3.8, label: '印着的气球鼓成真的'}, {id: 'rise', seconds: 3.5, label: '挣开夹子，提着纸飞走'}],
+    beats: [{id: 'read', seconds: 2.7, label: '一张旧海报，风来了'}, {id: 'swell', seconds: 3.8, label: '印着的气球鼓成真的'}, {id: 'rise', seconds: 4.3, label: '挣开夹子，提着纸飞走'}],
     words: {}, narration: [],
     sound: {
       spaces: [{from: ['read', 0], kind: 'field'}],
@@ -137,14 +139,14 @@ export const world: World<Liftoff> = {
     },
   },
   air,
-  look: cinema({grade: {...studio, contrast: 1.12, bloomFrom: 1.3, bloom: 0.24, vignette: 0.24, saturation: 1.04}, air}),
+  look: cinema({grade: {...studio, contrast: 1.12, bloomFrom: 1.3, bloom: 0.24, vignette: 0.24, saturation: 1.04, exposure: 1.1}, air}),
   createPath(timeline) {
-    const up = curve([LETGO[1] - 0.1, LETGO[1] + 0.8, LETGO[1] + 1.8, LETGO[1] + 3], [0, 0.3, 1.05, 1.95]), rig = createRig(timeline, [
+    const up = curve([LETGO[1] - 0.1, LETGO[1] + 0.8, LETGO[1] + 1.8, LETGO[1] + 3, LETGO[1] + 4], [0, 0.3, 1.05, 2, 2.75]), rig = createRig(timeline, [
       {beat: 'read', at: 0, eye: [0.14, 0.3, 1.35], look: [0.02, 0.3, 0], fov: 38},
-      {beat: 'read', at: 1, eye: [0.02, 0.06, 2.5], look: [0, 0, 0], fov: 38},
-      {beat: 'swell', at: 0.3, eye: [-0.35, -0.02, 2.5], look: [0, 0, 0], fov: 38},
-      {beat: 'swell', at: 1, eye: [-1.66, -0.2, 1.5], look: [0.03, 0.02, 0.08], fov: 38},
-      {beat: 'rise', at: 1, eye: [-1.25, 0.95, 1.95], look: [0.2, 1.72, -0.15], fov: 42},
+      {beat: 'read', at: 1, eye: [0.04, 0.08, 2.25], look: [0, 0.02, 0], fov: 38},
+      {beat: 'swell', at: 0.3, eye: [-0.3, 0.04, 1.72], look: [0, 0.05, 0], fov: 38},
+      {beat: 'swell', at: 1, eye: [-1.34, -0.16, 1.12], look: [0.02, 0.06, 0.1], fov: 38},
+      {beat: 'rise', at: 1, eye: [-1.5, 0.75, 2.5], look: [0.55, 2.35, -0.6], fov: 54},
     ]);
     return {
       timeline, lightAt: () => light, cameraAt: t => ({...rig(t), up: [0, 1, 0]}),
@@ -176,17 +178,25 @@ export const world: World<Liftoff> = {
       for (const s of [0, 1]) chimneys.place(i * 2 + s, [x + (s - 0.5) * wide * 0.72, top + 2.7, z + 1.5 * Math.sin(i + s)], [0.7, 2.2 + 0.7 * Math.sin(i * 2.2 + s), 1.6], [0, turn, 0]);
     }
     for (const one of [cord, springs, walls, roofs, chimneys]) one.commit();
+    // 后来的那些：一片远远近近的气球，先藏在屋顶后面、画面上头，纸一飞起来就全露出来
+    const skin = new three.LatheGeometry(new three.SplineCurve([[0.16, -1.42], [0.34, -1.12], [0.72, -0.6], [0.97, -0.12], [0.98, 0.3], [0.74, 0.74], [0.36, 0.98], [0.001, 1.04]].map(([x, y]) => new three.Vector2(x, y))).getPoints(40), 48);
+    const balloons = createSolids(stage, {geometry: skin, count: FLEET.length, thin: true, through: [0.1, 0.07, 0.035], color: [0.6, 0.4, 0.2], roughness: 0.75, surface: /* glsl */ `{
+      float turn = atan(vLocal.z, vLocal.x)/6.2832*16., rib = abs(fract(turn) - .5); vec3 a = mix(vec3(.40, .20, .032), vec3(.34, .045, .02), step(.55, vPick.x)), b = mix(vec3(.028, .062, .125), vec3(.36, .31, .23), step(.5, vPick.y));
+      albedo = mix(a, b, step(.5, fract(turn*.5))); albedo = mix(albedo, mix(b, a, step(.4, vPick.z)), step(abs(vLocal.y + .28 + .3*vPick.z), .11)); albedo *= .72 + .28*smoothstep(0., .12, .5 - rib);
+    }`});
+    const baskets = createSolids(stage, {geometry: new three.BoxGeometry(0.3, 0.2, 0.3), count: FLEET.length, color: [0.13, 0.075, 0.035], roughness: 0.95});
     const shadow = createShadow(stage, [pegs, cord], {center: [0, 0.4, 0], reach: 1.6, size: 1024, soft: 0.02});
     shadow.cover(pegs, cord);
     return {
-      objects: [shadow.mesh, sky.mesh, walls.mesh, roofs.mesh, chimneys.mesh, cord.mesh, pegs.mesh, springs.mesh, ...sheet.objects],
+      objects: [shadow.mesh, sky.mesh, walls.mesh, roofs.mesh, chimneys.mesh, balloons.mesh, baskets.mesh, cord.mesh, pegs.mesh, springs.mesh, ...sheet.objects],
       update(path, t) {
         const {at, turn, free} = path.flying(t), gust = ease(GUST, GUST + 0.7, t), after = 1 - 0.45 * ease(SWELL + 0.6, SWELL + 2, t), pulled = ease(LETGO[0] - 0.7, LETGO[0], t) * (1 - free);
         sheet.put(at, TALL, turn);
         sheet.blow(t, {
           wind: mix(0.12, 0.6, gust * after) + 0.12 * pulled + 0.25 * free, belly: (0.2 * gust * after + 0.05 * pulled) * (1 - free),
           corners: [mix(0.25, 1.35 + 0.5 * Math.sin(t * 5.1), gust) * (1 - 0.35 * free), mix(0.1, 0.95 + 0.6 * Math.sin(t * 6.3 + 1), gust), -0.55 * ease(LETGO[0], LETGO[0] + 0.4, t) * (1 + 0.3 * Math.sin(t * 7)), -0.5 * free * (1 + 0.3 * Math.sin(t * 6.1 + 2))],
-          puffs: [blown(t - SWELL, 1.05) * (1 + 0.02 * Math.sin(t * 2.3)), blown(t - SWELL - 0.55, 0.6), blown(t - SWELL - 0.8, 0.6)], free,
+          puffs: [1.05, 0.6, 0.6].map((takes, i) => blown(t - SWELL - [0, 0.55, 0.8][i]!, takes) * (1 + 0.05 * Math.sin(t * 1.7 - i))), free,
+          shake: 0.75 * jolted(t - GUST) + 0.4 * jolted(t - SWELL - 0.25) + 0.8 * jolted(t - LETGO[0]) + 0.6 * jolted(t - LETGO[1]),
         });
         PEGS.forEach(([x, y], i) => {
           const s = t - LETGO[i]!, open = s < 0 ? 0 : clamp01(s / 0.05), sway = s < 0 ? 0.02 * Math.sin(t * 2 + i) : 0.5 * Math.exp(-s * 1.7) * Math.sin(s * 13) + 0.05 * Math.sin(t * 2.4 + i), px = ((x / WIDE - 0.5) * WIDE * TALL) / HIGH, py = TALL / 2 - (y / HIGH) * TALL;
@@ -194,11 +204,15 @@ export const world: World<Liftoff> = {
           pegs.place(i * 2 + 1, [px, py, -0.018 - 0.004 * open], [1, 1, 1], [sway - 0.16 * open, 0, 0.04 * (i ? 1 : -1)]);
           springs.place(i, [px, py + 0.012, 0], [1, 1, 1], [sway, 0, 0]);
         });
-        pegs.commit();
-        springs.commit();
+        FLEET.forEach(([way, lift, far, size], i) => {
+          const a = (way * Math.PI) / 180, high = far * Math.tan((lift * Math.PI) / 180), rise = lift > 27 ? 0 : 1 - ease(LETGO[1] - 1.2 + 0.05 * i, LETGO[1] + 4.4, t), y = high - rise * (high + 14 + far * 0.24) + 0.3 * (t - 9), x = Math.sin(a) * far + 0.35 * (t - 9), z = -Math.cos(a) * far, sway = 0.03 * Math.sin(t * 0.8 + i * 2);
+          balloons.place(i, [x, y, z], [size, size, size], [sway, i, sway]);
+          baskets.place(i, [x, y - size * 1.75, z], [size, size, size], [sway, i, sway]);
+        });
+        for (const one of [pegs, springs, balloons, baskets]) one.commit();
         shadow.refresh();
       },
-      dispose() { for (const part of [sheet, sky, cord, pegs, springs, walls, roofs, chimneys, shadow]) part.dispose(); },
+      dispose() { for (const part of [sheet, sky, cord, pegs, springs, walls, roofs, chimneys, balloons, baskets, shadow]) part.dispose(); },
     };
   },
 };

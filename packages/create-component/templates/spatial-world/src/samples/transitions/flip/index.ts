@@ -163,6 +163,6 @@ export const world = createFilm({
   scenes: [
     {scene: sea},
     {scene: dry, enter: {flip: 'left', takes: 1.9}},                                                  // 整块翻过去
-    {scene: back, enter: {flip: {way: 'up', across: [16, 9], from: [0, 0.3]}, takes: 2.6}},           // 从船头那边一浪浪翻过去
+    {scene: back, enter: {flip: {split: true, from: [0, 0.6]}}},                                      // 翻牌屏：从船头那边一格格翻回来
   ],
 });

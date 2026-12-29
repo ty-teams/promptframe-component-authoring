@@ -25,7 +25,7 @@ import {BALL, createSiege} from './wall';
 
 // ------------------------------------------------------------ 可以调的
 /** 两幕各几秒；白后第几秒起步、滑几秒 */
-const QUIET = 4.4, AFTER = 5.6, MOVE = 1.5, SLIDE = 1.5;
+const QUIET = 4.4, AFTER = 5.2, MOVE = 1.5, SLIDE = 1.5;
 /** 石弹从多高掉下来 */
 const DROP = {from: 4.2, takes: 0.75, bounce: 0.012, rock: 0.07};
 
@@ -74,18 +74,18 @@ const breach: Scene = {
   createPath: timeline => ({
     cameraAt: rig(timeline, [
       {beat: 'breach', at: 0, eye: [0.6, 0.8, 3.9], look: [0.03, 0.72, 0], fov: 38},
-      {beat: 'breach', at: 0.22, eye: [0.6, 0.8, 3.9], look: [0.03, 0.72, 0], fov: 38},
-      {beat: 'breach', at: 1, eye: [1.55, 0.5, 4.5], look: [0.05, 2.5, -6], fov: 46},
+      {beat: 'breach', at: 0.11, eye: [0.6, 0.8, 3.9], look: [0.03, 0.72, 0], fov: 38},
+      {beat: 'breach', at: 1, eye: [3.4, 2.5, 13.5], look: [0.2, 5.2, -9], fov: 50},   // 尘还没落就往后退，一直退到看得见整道墙
     ]),
-    lightAt: () => ({sun: sunAt(15, -112), sunColor: [4.1, 2.35, 1.12], zenith: [0.05, 0.075, 0.135], horizon: [0.36, 0.3, 0.27], glow: [0.4, 0.22, 0.1], fog: 0, bounce: [0.27, 0.2, 0.14]}),
+    lightAt: t => ({sun: sunAt(15 - 0.7 * (t - QUIET), -112 + 3.2 * (t - QUIET)), sunColor: [4.1, 2.35, 1.12], zenith: [0.05, 0.075, 0.135], horizon: [0.36, 0.3, 0.27], glow: [0.4, 0.22, 0.1], fog: 0, bounce: [0.27, 0.2, 0.14]}),
   }),
   air: {haze: 1 / 260, thick: 40, veil: 0.8, disc: 0, stars: 0},
   grade: {...studio, contrast: 1.14, bloomFrom: 1.5, bloom: 0.26, vignette: 0.26, contact: 0.8, saturation: 0.98, rays: 0.12},
-  /** 尘土：落地那一下从石弹底下喷出来，贴着地推开一圈，慢慢落下去；远处两股烟一直在冒 */
+  /** 尘土：落地那一下从石弹底下喷出来，贴着地推开一圈，慢慢落下去；远处一股黑烟一直在冒，口子里的灰刚往上腾 */
   volume: stage => createBillow(stage, (path, t) => {
-    const s = t - path.timeline.when('breach'), wind: V3 = [0.55, 0, 0.12], far = [{from: [-6, 0, -40] as V3, since: -60, width: 4, rise: 13, tint: [0.085, 0.072, 0.065] as V3, dense: 0.8}];
+    const s = t - path.timeline.when('breach'), wind: V3 = [0.55, 0, 0.12], far = [{from: [-6, 0, -40] as V3, since: -60, width: 4, rise: 13, tint: [0.085, 0.072, 0.065] as V3, dense: 0.8}, {from: [2.4, 1, -14.5] as V3, since: path.timeline.when('breach') - 3, width: 0.9, rise: 5.5, tint: [0.3, 0.25, 0.2] as V3, dense: 0.55}];
     if (s < 0) return {wind, plumes: far};
-    const lasts = 4.5;
+    const lasts = 5.4;
     return {wind, plumes: far, layer: {bottom: -0.12, top: 0.16, puff: 0.42, cover: 0, tint: [0.6, 0.5, 0.39], dense: 0.5 * (1 - ease(0.25 * lasts, lasts, s)), ring: {at: [0, 0, 0], radius: 0.55 + 4.4 * (1 - 0.6 * Math.exp(-s * 3.4) - 0.4 * Math.exp(-s * 0.45)), height: 0.62 * mix(0.4, 1, ease(0, 0.16, s)) * (1 - 0.45 * ease(0.7, lasts, s))}}};
   }),
   build(stage) {

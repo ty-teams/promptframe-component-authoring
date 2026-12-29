@@ -15,7 +15,7 @@
  * 要折成有厚薄、能撑开的东西，自己算每个顶点，把几何体从 geometry 传进来，做法见 samples/transitions/boat.ts。
  */
 import type * as THREE from 'three';
-import {AIR_GLSL, createAir} from './air';
+import {AIR_GLSL, createAir, DICE_GLSL, GOBO_GLSL} from './air';
 import {bend, crease, cut, direction, type Fold, type Point} from './crease';
 import {LAMP_GLSL} from './lamps';
 import {ease} from './maths';
@@ -35,7 +35,7 @@ const TORN = /* glsl */ `
   float breadth(float y){ return .004 + .05*pow(textureLod(uNoise, vec2(y*.8, .11), 0.).r, 1.6) + (textureLod(uNoise, vec2(y*4., .43), 0.).b - .5)*.006; }
 `;
 
-const FACE = (count: number, letter: boolean, torn: boolean, input: {declare?: string; surface?: string; through?: number}, lamps: boolean) => /* glsl */ `
+const FACE = (count: number, letter: boolean, torn: boolean, input: {declare?: string; surface?: string; through?: number; move?: unknown}, lamps: boolean) => /* glsl */ `
   uniform sampler2D uNoise; uniform vec2 uSize; uniform vec3 uRip;   // uRip：撕到多低、撕口推到哪、一个像素多大
   varying vec2 vSheet; varying vec3 vWorld; varying vec3 vFacing; varying float vHalf;
   ${torn ? /* glsl */ `
@@ -66,6 +66,7 @@ const FACE = (count: number, letter: boolean, torn: boolean, input: {declare?: s
   #ifndef DEPTH
   ${AIR_GLSL}
   ${SHADOW_GLSL}
+  ${DICE_GLSL} ${GOBO_GLSL}
   ${lamps ? LAMP_GLSL : ''}
   uniform sampler2D uPicture; uniform vec3 uLamp; uniform float uFlat; uniform float uPaper; uniform vec4 uLine[${count}]; uniform vec2 uBent[${count}];   // uBent：折到几成、翻过去的那片有多长
   uniform ${letter ? 'sampler2D' : 'vec3'} uBack;
@@ -103,13 +104,14 @@ const FACE = (count: number, letter: boolean, torn: boolean, input: {declare?: s
       seen = mix(seen, white, step(uRip.x, p.y)*smoothstep(-uRip.z, uRip.z, over));
     }` : ''}
     ${input.surface ?? ''}
-    float shade = (.4 + .6*max(dot(n, uLamp), 0.)/uFlat*calm(sunlight(vWorld, n)))*(1. + .3*${torn ? 'max(uPaper, .6*smoothstep(0., .25, uSize.y*.5 - uRip.x))' : 'uPaper'}*grit);   // 平放时正好是 1，和原来的画面一样亮
+    float dapple = uPaper > 0. ? mix(1., throughGobo(vWorld), uPaper) : 1.;   // 窗格、树叶的影子落在纸上，纸弯它也弯
+    float shade = (.4 + .6*max(dot(n, uLamp), 0.)/uFlat*calm(sunlight(vWorld, n))*dapple)*(1. + .3*${torn ? 'max(uPaper, .6*smoothstep(0., .25, uSize.y*.5 - uRip.x))' : 'uPaper'}*grit);   // 平放时正好是 1，和原来的画面一样亮
     vec3 color = seen*shade;
     if (uPaper > 0.) {   // 新世界的天光、主光，再加上另一面受的光透过来的
       vec3 body = front ? seen/(.3 + seen) : seen;
-      vec3 light = skyOn(n)*(.5 + .5*shade) + uSunColor*.8*max(dot(n, uSun), 0.);
-      light += (skyOn(-n) + uSunColor*.8*max(-dot(n, uSun), 0.))*${(input.through ?? 0.4).toFixed(3)}*vec3(1., .88, .7)*(.92 + .16*cloud)*mix(vec3(1.), ink, .85);
-      light *= 1.7/(1. + dot(light, vec3(.3, .6, .1)));   // 大晴天里也不会亮得发白
+      vec3 across = ${(input.through ?? 0.4).toFixed(3)}*vec3(1., .88, .7)*(.92 + .16*cloud)*mix(vec3(1.), ink, .85);
+      vec3 light = skyOn(n)*(.5 + .5*shade) + skyOn(-n)*across, sunny = uSunColor*.8*(max(dot(n, uSun), 0.) + max(-dot(n, uSun), 0.)*across);
+      light = (light + sunny*dapple)*1.7/(1. + dot(light + ${input.move ? 'uSunColor*.36' : 'sunny'}, vec3(.3, .6, .1)));   // 大晴天里也不会亮得发白；影子里照样是暗的。会鼓的纸按平着的亮度压，向光、背光两侧才分得开
       color = mix(color, throughAir(mix(body*light, color, front ? .55 : .35), cameraPosition, vWorld), uPaper);${lamps ? `
       vec3 lampLit, lampGloss, lampBack, lampRoom;
       studioLight(vWorld, n, n, view, .9, vec3(.02), lampLit, lampGloss, lampBack, lampRoom);
