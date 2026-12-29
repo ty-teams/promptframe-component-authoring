@@ -50,5 +50,12 @@ room-1（两条叠起来）            Clock（两下之间的空当）     derj
                                 Viento noche.wav            josecruz98       https://freesound.org/s/393004/
 grass-1（风过树叶，听着和高草一样）  RustlingLeaves01.wav   nickyg11p        https://freesound.org/s/390849/
 hook-1                          Chain pulley 750kg - Pulled up 1 short  ldezem  https://freesound.org/s/386172/
+birds-1                         bird_4.wav                  0b111            https://freesound.org/s/431746/
+flutter-1（两条叠起来）         paper_rustle_2.wav          StarTowerStudio  https://freesound.org/s/426815/
+                                flapping cloth.wav          memuse           https://freesound.org/s/280205/
+peg-1                           29.wav（木头敲击）          adcbicycle       https://freesound.org/s/13981/
+peg-2                           26.wav（木头敲击）          adcbicycle       https://freesound.org/s/13978/
+sheet-1 sheet-2                 PageRustle                  Tomoyo Ichijouji https://freesound.org/s/211246/
+sheet-3                         7.wav（纸滑过去）           adcbicycle       https://freesound.org/s/13848/
 
 CC0 1.0：https://creativecommons.org/publicdomain/zero/1.0/

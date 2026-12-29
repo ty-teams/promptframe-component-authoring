@@ -133,8 +133,11 @@ export const world: World<Liftoff> = {
     words: {}, narration: [],
     sound: {
       spaces: [{from: ['read', 0], kind: 'field'}],
-      layers: [{kind: 'breeze', from: ['read', 0], to: ['rise', 1], gain: [0.45, 0.8]}, {kind: 'wind', from: ['read', 0.6], to: ['rise', 1], gain: [0.1, 0.5]}],
-      hits: [{kind: 'paper', at: ['read', 0.12], gain: 0.2}, {kind: 'whoosh', at: ['read', 0.9], gain: 0.45}, {kind: 'paper', at: ['read', 0.85], gain: 0.55}, {kind: 'whoosh', at: ['swell', 0.1], gain: 0.7}, {kind: 'fold', at: ['swell', 0.13], gain: 0.6}, {kind: 'paper', at: ['swell', 0.2], gain: 0.7}, {kind: 'fold', at: ['swell', 0.27], gain: 0.35}, {kind: 'creak', at: ['swell', 0.8], gain: 0.4, size: 0.4}, {kind: 'click', at: ['rise', 0], gain: 0.8}, {kind: 'paper', at: ['rise', 0.04], gain: 0.7}, {kind: 'click', at: ['rise', 0.2], gain: 0.9}, {kind: 'whoosh', at: ['rise', 0.3], gain: 0.6}],
+      layers: [   // 真录音整条打底：风，和纸在风里扑扇。来风以后响起来，鼓的时候绷住了小一点，松了夹子又大起来
+        {kind: 'breeze', from: ['read', 0], to: ['rise', 1], gain: [0.45, 0.9]}, {kind: 'wind', from: ['read', 0.6], to: ['rise', 1], gain: [0.1, 0.4]},
+        {kind: 'flutter', from: ['read', 0.76], to: ['swell', 0.4], gain: [0.9, 0.45]}, {kind: 'flutter', from: ['swell', 0.15], to: ['rise', 0.12], gain: [0.25, 0.6]}, {kind: 'flutter', from: ['swell', 0.96], to: ['rise', 1], gain: [1.1, 0.3]}, {kind: 'birds', from: ['rise', 0.35], to: ['rise', 1], gain: [0.1, 0.4]},
+      ],
+      hits: [{kind: 'whoosh', at: ['read', 0.9], gain: 0.45}, {kind: 'whoosh', at: ['swell', 0.1], gain: 0.7}, {kind: 'fold', at: ['swell', 0.13], gain: 0.6}, {kind: 'fold', at: ['swell', 0.27], gain: 0.35}, {kind: 'creak', at: ['swell', 0.8], gain: 0.3, size: 0.4}, {kind: 'peg', at: ['rise', 0], gain: 0.8}, {kind: 'peg', at: ['rise', 0, LETGO[1] - LETGO[0]], gain: 0.9}, {kind: 'whoosh', at: ['rise', 0.3], gain: 0.6}],
       sprinkles: [], pads: [{from: ['swell', 0], to: ['rise', 1], notes: [146.8, 220, 293.7, 440], gain: 0.55}],
     },
   },

@@ -43,15 +43,15 @@ const TAGS: Tag[] = [
 // ------------------------------------------------------------ 镜头：follow 是 0 照地上的位置，是 1 照线头的位置
 const SHOTS: {t: number; eye: V3; look: V3; fov: number; follow?: number; roll?: number}[] = [
   {t: 0, eye: [-4, 11, 53], look: [-2, 15.5, 0], fov: 37},
-  {t: 1.6, eye: [-2, 6, 29], look: [1, 9.5, 0], fov: 38},
-  {t: 2.9, eye: [17, 5, 27], look: [12, 11.5, 0], fov: 42},
+  {t: 1.6, eye: [-1, 8.5, 43], look: [-1, 12.2, 0], fov: 38},   // 标题一直完整，线也看得清
+  {t: 2.9, eye: [7, 6.5, 42], look: [2.4, 12.6, 0], fov: 40},
   {t: 4.2, eye: [36, 5, 45], look: [10, 32, 2], fov: 60},
   {t: 5.2, eye: [54, 48, 44], look: [12, 90, 5], fov: 64, roll: 2},
   {t: 6.3, eye: [36, -18, 41], look: [-3, 13, 5], fov: 66, follow: 1, roll: 4},
   {t: 7.3, eye: [14, -20, 30], look: [-5, 16, 4], fov: 72, follow: 1, roll: -4},
   {t: 8.3, eye: [-8, 4, 42], look: [-11, 0, 0], fov: 62, follow: 1},
   {t: 9.4, eye: [-21, 27, 40], look: [-17, -24, 4], fov: 76, follow: 1},
-  {t: 10.5, eye: [-20.4, 27.5, 40.4], look: [-16.8, -25, 4.4], fov: 75, follow: 1},
+  {t: 10.5, eye: [-15.5, 29.5, 41], look: [-14.5, -23.5, 5], fov: 75, follow: 1},
   {t: 12.4, eye: [40, -4, 92], look: [2, 92, -10], fov: 68, follow: 1},
 ];
 const MOON: V3 = [135, 1090, -560];
@@ -77,7 +77,7 @@ function createPath(timeline: Timeline): Tower {
   return {
     timeline, cameraAt, subjectAt: t => add(climb.headAt(t * pace), BASE),
     lightAt: t => { const h = cameraAt(t).eye[1]; return {sun: SUN, sunColor: sunColor(h), zenith: zenith(h), horizon: horizon(h), glow: glow(h), fog: 0, bounce: [0.12, 0.14, 0.15], air: {stars: 1.6 * ease(230, 400, h), veil: 0.7 * (1 - ease(120, 260, h))}}; },
-    weather: t => ({wind: [-4, 0, 2], layer: {bottom: 128, top: 206, cover: 0.62, puff: 34, patchy: 0.6, shift: [40, 60], hole: {at: [8, 160, 22], radius: 125 * ease(7.6, 9.2, t * pace)}}}),
+    weather: t => ({wind: [-15, 0, 6], layer: {bottom: 128, top: 206, cover: 0.62, puff: 34, patchy: 0.6, shift: [40, 60], hole: {at: [8, 160, 22], radius: 125 * ease(7.6, 9.2, t * pace)}}}),
   };
 }
 

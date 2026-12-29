@@ -200,7 +200,7 @@ function prints(at: number, room: [number, number], {print, paper, takes: asked 
 /** 印上去自己带的声音：一阵风压过来，拍上那一声又闷又脆，纸抖几下 */
 const printSound = (beat: string): NonNullable<Sound['hits']> => {
   const hit = (kind: 'whoosh' | 'boom' | 'book' | 'thud' | 'paper' | 'crease', s: number, gain: number, size?: number) => ({kind, at: moment(beat, s), gain, ...(size ? {size} : {})});
-  return [hit('whoosh', -0.2, 0.9), hit('boom', 0, 0.85), hit('book', 0, 1, 1.6), hit('thud', 0.01, 0.7), hit('paper', 0.05, 0.6), hit('crease', 0.18, 0.3), hit('paper', 0.42, 0.3)];
+  return [hit('whoosh', -0.2, 0.9), hit('boom', 0, 0.85), hit('book', 0, 1, 1.6), hit('thud', 0.01, 0.7), hit('paper', 0.05, 0.6), hit('crease', 0.18, 0.3)];
 };
 /** 砸入自己带的声音：带着风掉下来，落地一声闷的、一声硬的，碎块稀稀拉拉落完 */
 const slamSound = (beat: string, size = 3): NonNullable<Sound['hits']> => {

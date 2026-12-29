@@ -66,7 +66,7 @@ const chess: Scene = {
       dispose() { for (const part of [set, table, back, shadow]) part.dispose(); },
     };
   },
-  sound: {spaces: [{from: ['chess', 0], kind: 'cabin'}, {from: ['breach', 0], kind: 'field'}], layers: [{kind: 'air', from: ['chess', 0], to: ['chess', 1], gain: 0.4}, {kind: 'rumble', from: ['chess', 0.78], to: ['breach', 0], gain: [0, 0.6]}], hits: [{kind: 'slide', at: ['chess', MOVE / QUIET, 0.1], gain: 0.5}, {kind: 'knock', at: ['chess', 0, MOVE + SLIDE], gain: 0.5}, ...Array.from({length: 8}, (_, i) => ({kind: 'click' as const, at: ['chess', 0, 0.35 + i * 0.5] as [string, number, number], gain: 0.16}))]},
+  sound: {spaces: [{from: ['chess', 0], kind: 'cabin'}, {from: ['breach', 0], kind: 'field'}], layers: [{kind: 'room', from: ['chess', 0], to: ['chess', 1], gain: 0.25}, {kind: 'rumble', from: ['chess', 0.78], to: ['breach', 0], gain: [0, 0.6]}], hits: [{kind: 'tile', at: ['chess', 0, MOVE + SLIDE], gain: 0.35}]},
 };
 
 const breach: Scene = {

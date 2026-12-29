@@ -119,7 +119,8 @@ const posted: Scene = {
       dispose() { for (const part of [sky, gate, sheet, birds, shadow]) part.dispose(); },
     };
   },
-  sound: {layers: [{kind: 'breeze', from: ['notice', 0.1], to: ['notice', 1], gain: [0.2, 0.6]}], hits: [{kind: 'paper', at: ['notice', 0.42], gain: 0.4}, {kind: 'paper', at: ['notice', 0.75], gain: 0.3}], pads: [{from: ['notice', 0.12], to: ['notice', 1], notes: [146.8, 220, 293.7, 370], gain: 0.6}]},
+  // 印完就静下来：风和远处的鸟慢慢浮上来，中间不再有别的响动
+  sound: {layers: [{kind: 'breeze', from: ['notice', 0.08], to: ['notice', 1], gain: [0.25, 0.6]}, {kind: 'birds', from: ['notice', 0.16], to: ['notice', 1], gain: [0.12, 0.6]}], pads: [{from: ['notice', 0.12], to: ['notice', 1], notes: [146.8, 220, 293.7, 370], gain: 0.4}]},
 };
 
 export const world = createFilm({

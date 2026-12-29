@@ -247,7 +247,8 @@ def going(name, much, wide):
     return play
 
 
-REAL = {'roll': roll, 'breeze': going('breeze-1', 0.4, 3.3), 'sea': going('sea-1', 0.5, 2.3), 'deep': going('deep-1', 0.9, 2.5), 'gurgle': going('gurgle-1', 0.6, 1.9), 'engine': going('engine-1', 0.5, 0), 'rapids': going('rapids-1', 0.5, 1.5), 'pen': going('pen-1', 0.5, 0), 'room': going('room-1', 0.5, 1.5), 'grass': going('grass-1', 0.5, 2.6)}
+REAL = {'roll': roll, 'breeze': going('breeze-1', 0.4, 3.3), 'sea': going('sea-1', 0.5, 2.3), 'deep': going('deep-1', 0.9, 2.5), 'gurgle': going('gurgle-1', 0.6, 1.9), 'engine': going('engine-1', 0.5, 0), 'rapids': going('rapids-1', 0.5, 1.5), 'pen': going('pen-1', 0.5, 0), 'room': going('room-1', 0.5, 1.5), 'grass': going('grass-1', 0.5, 2.6),
+        'birds': going('birds-1', 0.5, 0.012), 'flutter': going('flutter-1', 0.6, 0.02)}
 for layer in SOUND['layers']:
     if layer['kind'] in REAL:
         REAL[layer['kind']](at(layer['from']), at(layer['to']), layer['gain'], layer.get('follow', 0), layer.get('pitch'))
@@ -336,8 +337,15 @@ def slide(t, g):
 
 
 def paper(t, g):
-    for _ in range(16):
-        burst(t + rng.random() ** 1.6 * 0.6, rng.uniform(0.02, 0.07), rng.uniform(0.1, 0.4) * g, 0.8, attack=0.002, decay=50, send=0.12)
+    """薄纸窸窣一声：手里一页纸蹭过去、抖一下"""
+    tape(one_of('sheet'), t, 0.8 * g, rng.uniform(0.92, 1.08), rng.uniform(0.38, 0.62), send=0.1, edge=0.02)
+
+
+def peg(t, g):
+    """木夹子弹开：短短一声木头响，夹嘴磕回去再轻轻一下"""
+    pan = rng.uniform(0.4, 0.6)
+    tape(one_of('peg'), t, 0.55 * g, rng.uniform(1.35, 1.5), pan, send=0.06, edge=0.0005, fade=22)
+    tape(one_of('peg'), t + 0.045, 0.16 * g, rng.uniform(1.7, 1.85), pan, send=0.06, edge=0.0005, fade=30)
 
 
 def one_of(family):
@@ -586,7 +594,7 @@ HITS = {
     'knock': knock,
     'slide': slide,
     'drum': lambda t, g: (tone(t, 1.3, 58, 0.62 * g, attack=0.006, bend=-0.22, send=0.35, shape=6), tone(t, 0.5, 101, 0.16 * g, attack=0.004, bend=-0.2, send=0.3, shape=7), burst(t, 0.12, 0.2 * g, 0.12, decay=26, send=0.3)),
-    'paper': paper,
+    'paper': paper, 'peg': peg,
     'rip': rip,
     'fold': fold,
     'crease': crease,
