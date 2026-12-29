@@ -4,11 +4,13 @@
  */
 import type * as THREE from 'three';
 import type {Air} from './air';
+import {PAGE_LAYER} from './page';
 
 export function createMirror(three: typeof THREE, air: Air, mesh: THREE.Mesh, height = 0, scale = 0.5) {
   const target = new three.WebGLRenderTarget(16, 16, {type: three.HalfFloatType});
   const camera = new three.PerspectiveCamera();
   camera.layers.enableAll(); // 光点在单独的图层，倒影里要看得到
+  camera.layers.disable(PAGE_LAYER); // 贴在镜头上的字不会映在水里
   const matrix = new three.Matrix4();
   const size = new three.Vector2(960, 540);
   const eye = new three.Vector3();

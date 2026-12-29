@@ -6,16 +6,19 @@
  *   page.add(title, 80, 120);                 // 左边 80、基线在上边往下 120
  *   page.follow(path.cameraAt(t));            // 每帧 update 里调用一次
  *
- * page.group 要放进 objects。后加的盖在先加的上面，都画在世界里的东西前面；
+ * page.group 要放进 objects。后加的盖在先加的上面，都画在世界里的东西前面，镜头怎么冲、对焦怎么虚，字都是清楚的；
+ * 要刻在石头上、印在机柜上的字不进 page，直接摆 createText 的 mesh，它就跟着那样东西一起动、一起糊；
  * 要当底色、压在世界后面，用 createPage(three, {behind: true})，里面只放 block。
  */
 import type * as THREE from 'three';
 import {FRAMES} from './frame';
 import type {CameraPose, V3} from './types';
 
-let size: {width: number; height: number} = FRAMES.landscape;
-/** spatial.ts 建世界之前按 story.frame 定版面大小，片子里不用管 */
-export function setPageFrame(frame: {width: number; height: number}) { size = frame; }
+/** 版面所在的图层。成像会补画它的（cinema.ts 第 4 步），主画面和水里的倒影就不画 */
+export const PAGE_LAYER = 2;
+let size: {width: number; height: number} = FRAMES.landscape, apart = false;
+/** spatial.ts 建世界之前按 story.frame 定版面大小，并说好版面由不由成像补画，片子里不用管 */
+export function setPageFrame(frame: {width: number; height: number}, pages = false) { size = frame; apart = pages; }
 
 export function createPage(three: typeof THREE, {behind = false} = {}) {
   const {width: WIDTH, height: HEIGHT} = size;
@@ -27,6 +30,7 @@ export function createPage(three: typeof THREE, {behind = false} = {}) {
   const lift = (mesh: THREE.Mesh) => {
     mesh.renderOrder = order += 1;
     mesh.frustumCulled = false;
+    if (apart && !behind) mesh.layers.set(PAGE_LAYER);
     const material = mesh.material as THREE.Material;
     material.depthTest = false;
     material.depthWrite = false;

@@ -196,7 +196,7 @@ createSolids(stage, {geometry: new three.BoxGeometry(1, 1, 1), color: hex('#ffff
 - `atlas` 10 秒横屏，桌上一张海图，船站起来，等高线长成山。图纸变实景在 `../stage/chart.ts`。
 - `water` 长镜头，云和透镜；`cannae` 一镜到底，跟着骑兵绕战场一圈；`zoom/nest` 穿过六个世界，`zoom/pull` 从一盏灯拉远百万倍。
 
-**对焦**：主角实、前后虚。给这一幕加一项，`distance` 是镜头到主角多远，`blur` 是虚多少（1 约等于微距，0 全清楚）；拉到全景时收小。字要从 `objects` 挪到 `front`（`front: [page.group]`），不然会跟着虚掉。会换焦点的做法看 `samples/dew/path.ts` 的 `focusAt`。
+**对焦**：主角实、前后虚。给这一幕加一项，`distance` 是镜头到主角多远，`blur` 是虚多少（1 约等于微距，0 全清楚）；拉到全景时收小。版面上的字不会跟着虚。会换焦点的做法看 `samples/dew/path.ts` 的 `focusAt`。
 
 ```ts
 focus: (path, t) => {

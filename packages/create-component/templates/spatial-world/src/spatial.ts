@@ -26,7 +26,7 @@ export const createSpatial = (async ({three, root, assets, onDemand}, initial) =
   const noise = createNoiseTexture(three, initial.seed);
   const slope = createSlopeTexture(three, noise);
   const air = createAir(three, world.air, Boolean(pathFor(world, initial.beats).lampsAt));
-  setPageFrame(frameOf(story));
+  setPageFrame(frameOf(story), world.look.pages);
   const built = world.build({three, seed: initial.seed, words: {...story.words, ...initial.words}, air, noise, slope, pictures, clips, models});
 
   // 光点放在单独的图层：主画面不画，等云和透镜合成之后由成像叠上去，否则会被盖住

@@ -7,7 +7,7 @@
  *   1. 接触处的暗：物体挨着的缝隙、墙脚压暗，带着两边东西自己的颜色，实体才不像浮着（grade.contact）
  *   2. 体积：云、烟在低分辨率里算，再叠到场景上（extras 里的 volume，可以没有）
  *   3. 透镜和运动模糊：透镜要折射它背后的真实画面，所以排在云后面（extras 里的 lens，可以没有）
- *   4. 光点：叠在云的前面
+ *   4. 光点和版面上的字：叠在云的前面，不糊也不虚
  *   5. 泛光和光束
  *   6. 调色、暗角、颗粒，转成显示颜色
  */
@@ -17,8 +17,9 @@ import type {ComponentProps} from '../schema';
 import {AIR_GLSL, createAir, createNoiseTexture, createSlopeTexture} from './air';
 import {pathFor} from './timeline';
 import {mix, mix3, type V3} from './maths';
+import {PAGE_LAYER} from './page';
 import type {Area} from './road';
-import type {AirSettings, Grade, Lens, Light, Look, Path, Stage, Volume} from './types';
+import type {AirSettings, Grade, Lens, Light, Look, Path, Stage, Volume, World} from './types';
 
 /** 光点所在的图层。主画面不画它，倒影和本文件会画。 */
 export const FRONT_LAYER = 1;
@@ -77,7 +78,7 @@ export const cinema = <P extends Path>(settings: {
   /** 不写就用片子 world 里的 air；两边都没写，就是干净的空气 */
   air?: AirSettings;
   extras?(stage: Stage): {volume?: Volume<P>; lens?: Lens<P>; focus?: Focus<P>; follow?: Follow<P>};
-}): Look<P> => world => (({three, root}, initial) => {
+}): Look<P> => Object.assign((world: World<P>) => (({three, root}, initial) => {
   const gradeAt = typeof settings.grade === 'function' ? settings.grade : () => settings.grade as Grade;
   /** 用到了随时间变、亮处泛光、反差或偏色。没用到时着色器一个字都不变，旧片子的画面才会一模一样 */
   const rich = typeof settings.grade === 'function' || (['bloomFrom', 'contrast', 'shadows', 'highlights'] as const).some(key => key in settings.grade);
@@ -547,15 +548,13 @@ export const cinema = <P extends Path>(settings: {
       lensPass.uniforms.uOwn!.value.set(...(bead?.light ?? [0, 0, 0]));
       draw(lensPass, lensed);
 
-      // 4 光点。它们由 spatial.ts 放在同一个 root 下，这里单独画一遍
-      const front = root.getObjectByName(FRONT_NAME);
-      if (front) {
-        const mask = lens.layers.mask;
-        lens.layers.set(FRONT_LAYER);
-        renderer.setRenderTarget(lensed);
-        renderer.render(front, lens);
-        lens.layers.mask = mask;
-      }
+      // 4 光点和版面。它们在单独的图层，主画面没画，这里补上
+      const mask = lens.layers.mask;
+      lens.layers.set(FRONT_LAYER);
+      lens.layers.enable(PAGE_LAYER);
+      renderer.setRenderTarget(lensed);
+      renderer.render(root, lens);
+      lens.layers.mask = mask;
 
       // 5 泛光：逐级缩小再逐级放大
       let source: THREE.Texture = lensed.texture;
@@ -618,4 +617,4 @@ export const cinema = <P extends Path>(settings: {
       quad.geometry.dispose();
     },
   };
-}) satisfies CreateHdrPass<ComponentProps>;
+}) satisfies CreateHdrPass<ComponentProps>, {pages: true});

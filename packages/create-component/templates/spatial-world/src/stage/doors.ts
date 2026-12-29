@@ -148,11 +148,13 @@ export function createDoors(three: typeof THREE, root: THREE.Object3D, render: R
       root.traverseVisible(object => { if (object.userData.page) pages.push(object); });
       const page = pages.length ? canvas('page', width, height, flatOne) : undefined;
       if (page) {
-        const clear = renderer.autoClear;
+        const clear = renderer.autoClear, {layers} = input.camera, mask = layers.mask;
         renderer.setRenderTarget(page);
         renderer.clear();
         renderer.autoClear = false;
+        layers.enableAll();
         for (const one of pages) renderer.render(one as THREE.Group, input.camera);
+        layers.mask = mask;
         renderer.autoClear = clear;
       }
       compose(here.texture, input.color, input.depth, input.camera as THREE.PerspectiveCamera, list, far, input.target, undefined, page?.texture);

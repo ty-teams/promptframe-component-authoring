@@ -21,7 +21,9 @@ import type * as THREE from 'three';
 import {createAir} from './air';
 import {createPainter, joined, type Painter} from './changes';
 import {FRONT_LAYER, FRONT_NAME} from './cinema';
+import {frameOf} from './frame';
 import {add} from './maths';
+import {setPageFrame} from './page';
 import {createText, type Text} from './text';
 import {pathFor} from './timeline';
 import type {CameraPose, Look, Path, World} from './types';
@@ -135,6 +137,7 @@ export function compare<P extends Path>(film: World<P>, versions: Record<string,
         const lit = Boolean(pathFor(world, {}).lampsAt);
         let room = [...rooms.values()].find(one => one.world.build === world.build && one.world.air === world.air && Boolean(one.air.lamps) === lit);
         if (!room) {
+          setPageFrame(frameOf(world.story), world.look.pages);
           const air = createAir(three, world.air, lit), built = world.build({...stage, air, words: {...world.story.words, ...stage.words}});
           const front = new three.Group(), own = new three.Group();
           front.name = FRONT_NAME;
