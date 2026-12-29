@@ -36,6 +36,7 @@ export const studio: Grade = {exposure: 1, bloom: 0.07, vignette: 0.08, grain: 0
  *   sea    压着云的海、雾、雨前。整幅暗，水发青，亮的只有天边和浪尖
  *   night  夜里自己发光的东西：灯、火、窗户、屏幕、星星。灯边上有光晕，黑的地方是干净的黑
  *   room   屋里，一扇窗透进来的光。影子浅，发暖
+ *   paper  平着打光的纸和印刷品：日历、图表、信纸占满画面。白就是白，黑字是黑的，不泛光
  * 挑完不够好，先看光，别急着加 contrast：这条曲线自己带反差，表里都在 1 上下，加到 1.15 影子里的东西就没了。
  * 晴天，晒着的地方比影子里亮五到十倍；到了二三十倍，影子就是一块黑，把 shade 写亮一点。
  * 影子的颜色也由 shade 定：户外影子里照进来的是蓝天，写 [.34, .48, .8]；屋里照进来的是四面墙，写 [.5, .5, .56]，写蓝了影子会发紫。
@@ -46,6 +47,7 @@ export const grades = {
   open: {...studio, exposure: 1.12, contrast: 1.04, saturation: 1.16, tone: 0.1, bloom: 0.2, bloomFrom: 1.8, vignette: 0.16, contact: 0.6},
   sea: {...studio, exposure: 1.16, contrast: 0.9, saturation: 1.12, highlights: [1.04, 1, 0.97], shadows: [1.2, 1.22, 1.2], tone: 0.5, bloom: 0.3, bloomFrom: 1.8, vignette: 0.34, grain: 0.021, contact: 0.6},
   night: {...studio, exposure: 1.12, contrast: 1.06, saturation: 1.08, shadows: [1.09, 1, 0.96], tone: 0, bloom: 0.7, bloomFrom: 0.8, vignette: 0.34, grain: 0.02},
+  paper: {...studio, curve: 'plain', contrast: 1.06, saturation: 1.05, tone: 0, bloom: 0, vignette: 0.1, grain: 0.02, contact: 0, shutter: 0.3},
   room: {...studio, exposure: 1.04, contrast: 0.76, saturation: 1.04, highlights: [1.03, 1, 0.97], shadows: [1.12, 1.05, 0.96], tone: 0, bloom: 0.5, bloomFrom: 1.6, vignette: 0.4, grain: 0.025},
 } satisfies Record<string, Grade>;
 
@@ -390,10 +392,10 @@ ${glass ? '      vec4 skin; vec2 at = throughGlass(vUv, skin);\n' : ''}      vec
     }`);
   const gradePass = stage({
     uScene: {value: null}, uBloom: {value: null}, uRays: {value: null}, uFrame: {value: 0},
-    uGrade: {value: new three.Vector4()}, uSaturation: {value: 1}, uTone: {value: 1}, uFilm: {value: 0}, uAspect: {value: 16 / 9},
+    uGrade: {value: new three.Vector4()}, uSaturation: {value: 1}, uTone: {value: 1}, uCurve: {value: 0}, uAspect: {value: 16 / 9},
     uFrom: {value: 0}, uContrast: {value: 1}, uShadows: {value: new three.Vector3()}, uHighlights: {value: new three.Vector3()},
   }, /* glsl */ `
-    uniform sampler2D uScene; uniform sampler2D uBloom; uniform sampler2D uRays; uniform float uFrame; uniform vec4 uGrade; uniform float uSaturation; uniform float uTone; uniform float uFilm; uniform float uAspect;
+    uniform sampler2D uScene; uniform sampler2D uBloom; uniform sampler2D uRays; uniform float uFrame; uniform vec4 uGrade; uniform float uSaturation; uniform float uTone; uniform float uCurve; uniform float uAspect;
     uniform float uFrom; uniform float uContrast; uniform vec3 uShadows; uniform vec3 uHighlights;
     varying vec2 vUv;
     // 软曲线：暗处和中间跟胶片一样，往亮处去不提前压平，所以白东西照亮了还带着光的颜色。最后一小截慢慢收，再亮也还分得出一点层次
@@ -420,7 +422,7 @@ ${glass ? '      vec4 skin; vec2 at = throughGlass(vUv, skin);\n' : ''}      vec
       vec3 c = max(texture2D(uScene, vUv).rgb, vec3(0.));
       c = ${rich ? 'uFrom > 0. ? c + texture2D(uBloom, vUv).rgb*uGrade.y + texture2D(uRays, vUv).rgb : ' : ''}mix(c, texture2D(uBloom, vUv).rgb, uGrade.y) + texture2D(uRays, vUv).rgb;
       c = ${rich ? '.18*pow(max(c*uGrade.x, 0.)/.18, vec3(uContrast))' : 'c*uGrade.x'};   // 反差以中灰为轴拉开
-      c = uFilm > .5 ? filmCurve(c*1.55) : softCurve(c);
+      c = uCurve > 1.5 ? c/(1. + max(c - .72, 0.)*.45) : uCurve > .5 ? filmCurve(c*1.55) : softCurve(c);
       float grey = dot(c, vec3(.2126, .7152, .0722));
       c = mix(vec3(grey), c, uSaturation);
       // 暗部推一点蓝绿，亮部推一点暖，整片的色调靠这一步统一
@@ -636,7 +638,7 @@ ${glass ? '      vec4 skin; vec2 at = throughGlass(vUv, skin);\n' : ''}      vec
       gradePass.uniforms.uGrade!.value.set(GRADE.exposure, GRADE.bloom, GRADE.vignette, GRADE.grain);
       gradePass.uniforms.uSaturation!.value = GRADE.saturation;
       gradePass.uniforms.uTone!.value = GRADE.tone ?? 1;
-      gradePass.uniforms.uFilm!.value = GRADE.curve === 'film' ? 1 : 0;
+      gradePass.uniforms.uCurve!.value = ['soft', 'film', 'plain'].indexOf(GRADE.curve ?? 'soft');
       gradePass.uniforms.uFrom!.value = GRADE.bloomFrom ?? 0;
       gradePass.uniforms.uContrast!.value = GRADE.contrast ?? 1;
       gradePass.uniforms.uShadows!.value.set(...(GRADE.shadows ?? [1, 1, 1]));
