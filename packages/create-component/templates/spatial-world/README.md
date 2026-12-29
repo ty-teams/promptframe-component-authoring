@@ -25,12 +25,12 @@
 ```ts
 export const world = createFilm({title: '片名', description: '一句话', voice, fonts: ['title.woff2'], scenes: [
   {scene: street},  // 跟拍
-  {scene: room, enter: {through: pane}},  // 穿过一扇窗、一张图、一滴水。pane 写法同一条路的门，最后一段镜头自己冲过去
-  {scene: sky, enter: {same: [{at: LAMP, size: 0.2}, {at: MOON, size: 60}]}},  // 灯就是月亮：同一处、一样大，别的都换掉
+  {scene: room, enter: {through: pane}},  // 穿过一扇窗、一张图、一滴水。pane 写法同一条路的门，镜头自己冲过去
+  {scene: sky, enter: {same: [{at: LAMP, size: 0.2}, {at: MOON, size: 60}]}},  // 灯就是月亮：一样大，别的都换掉
 ]});
 ```
 
-`enter` 不写也接着走：镜头一路走过去，最快时画面化过去，前一幕收尾别停死。还能写 `'whip'` 甩、`'crash'` 撞、`{flip: 'left'}` 翻牌、`{slam: …}` 砸入、`'into'` `'out'` 钻进和退出照片，`'cut'` 硬切。见 `../stage/scenes.ts` 开头。
+`enter` 不写也接着走：镜头一路走过去，最快时化过去，前一幕收尾别停死。还能写 `'whip'` 甩、`'crash'` 撞、`{flip: 'left'}` 翻牌、`{slam: …}` 砸入、`{wash: 'left'}` 浪拍镜头、`'into'` `'out'` 进出照片，`'cut'` 硬切。见 `../stage/scenes.ts`。
 
 `room.ts`，一幕。时刻都写成「哪一段、走到几分之几」，改了秒数会一起顺延。没标“必填”的都可以不写，写着的数就是默认值：
 
@@ -125,10 +125,10 @@ export const room: Scene = {
   - 会缩放的 Group 里，花纹改用 `homeNoise(4.)`、`homeBump(n, 4., .02)` 和 `vHome`，`vSize` 要除以 `vUnit`，否则花纹会在东西表面滑动。
   - 自己画的格子、条纹、灯点，远了会闪：条纹用 `stripe(x, 宽)`，其余用 `mix(平均色, 花纹, fadeDetail(p))`，`p` 一格等于 1、取小数之前的。
   - 地面写在 `createFloor` 的 `surface` 里，能改 `vec3 albedo glow`、`float wet rough`，能读 `vec2 p`（即 `vWorld.xz`）和噪声 `vec4 grain fine`，没有 `noiseOn`。`uTime` 是第几秒。
-- **材质和打光**：纸、陶、木、漆、石、绒、冰、织物、砖、金属的现成材质在 `../stage/surfaces`，写法 `createSolids(stage, {geometry, ...clay()})`。旧船壳、油罐、集装箱用 `weathered`；不锈钢盘子、锅用 `brushed({along: 'round'})`；旧金属加 `old`。选哪种、影子软硬、怎么透光，看 `samples/surfaces.md`。
+- **材质和打光**：纸、陶、木、漆、石、绒、冰、织物、砖、金属的现成材质在 `../stage/surfaces`，写法 `createSolids(stage, {geometry, ...clay()})`。旧船壳、油罐、集装箱用 `weathered`；不锈钢用 `brushed({along: 'round'})`；旧金属加 `old`。选哪种、影子软硬、怎么透光，看 `samples/surfaces.md`。
 - 没有 three 的灯，`MeshStandardMaterial` 会全黑；`.glb` 模型用 `createModel` 放进来就正常。颜色是线性值。
 
-声音默认要有，用户要静音才不交：先铺底噪，再给动作配短声。先挑真录音，layers：breeze sea deep gurgle rapids engine pen room grass（可写 `pitch` 变调）roll gallop march armour；hits：plunge breach skip swish breath coin clink clock hook glass tile book door stone slump tramp snort neigh。另有 layers：wind stream waves rumble hum rain air；hits：splash drop thud chime click whoosh knock slide drum paper fold crease rip boom creak riser pluck tine（详见 `types.ts`；creak、riser 后接 slump、boom）。短声能写 `size`（多高，米）：门 2，楼 30；sprinkles（加 `perSecond`）：sparkle bubbles ticks rip。`spaces` 写何时在哪里（`under` 是水下），短声也能写。马队看 `cannae`。
+声音默认要有，用户要静音才不交：先铺底噪，再给动作配短声。先挑真录音，layers：breeze sea deep gurgle rapids engine pen room grass valley（可写 `pitch`）roll gallop march armour；hits：plunge breach skip swish breath coin clink clock hook glass tile book door stone slump surge tramp snort neigh。另有 layers：wind stream waves rumble hum rain air；hits：splash drop thud chime click whoosh knock slide drum paper fold crease rip boom creak riser pluck tine（见 `types.ts`；creak、riser 后接 slump、boom）。短声能写 `size`（多高，米）：门 2，楼 30；sprinkles（加 `perSecond`）：sparkle bubbles ticks rip。`spaces` 写何时在哪里（`under` 是水下），短声也能写。马队看 `cannae`。
 
 ## 跟着旁白的字走
 
@@ -185,22 +185,22 @@ createSolids(stage, {geometry: new three.BoxGeometry(1, 1, 1), color: hex('#ffff
 - **`dew` 拍竖屏先看它**：57 秒跟着一颗水汽，从冰箱门边到清晨的叶子。`tale` 68 秒钻进三层世界再倒带回来。
 - **`musicbox` 讲东西里面怎么工作先看它**：42 秒竖屏，钻进八音盒看零件。三部各有 `README.md`。
 - `meadow` 9 秒，夜里一盏马灯。
-- `pass` 20 秒，从一盏灯退到满路的灯，天亮见雪山。
+- `pass` 20 秒，灯退成灯河，天亮见雪山。
 - `flow` 17 秒，风推叶片，电进灯。讲原理时看它。
 - `toycar` 10 秒，灯管扫过模型车。看漆面和金属。
 - `handover` 10 秒，一只手把杯子递到小手里。看手做事。
 - `waiting` 12 秒，男孩等妈妈。看人物演戏。
 - `downpour` 24 秒，街上突然下雨。看人群戏。
-- `hallway` 13 秒，第一视角追着皮球跑。
+- `hallway` 13 秒，第一视角追皮球。
 - `harbor` 9.7 秒，从浪尖升到云上。看海和高空。
 - `freighter` 10 秒，旧货轮，看锈和浪花。
-- `summit` 13 秒，热气球出云，山顶炸开。看云烟火。
+- `summit` 13 秒，热气球出云，山顶炸开。看烟火。
 - `dive` 9.2 秒，水上飞机扎进峡湾。机位靠 `../stage/flight.ts`。
 - `tower` 12 秒，线冲出图表，纸往上接。
 - `dolphin` 8.6 秒，海豚穿过鱼群；`caisson` 12 秒，镜头停在水线上。都靠 `../stage/underwater.ts`。
 - `atlas` 10 秒，海图上船站起来。图纸变实景在 `../stage/chart.ts`。
 - `cables` 14 秒，电报线绕地球一圈。航线、疫病用 `../stage/globe.ts`。
-- `water` 长镜头，云和透镜；`cannae` 一镜到底，跟着骑兵绕战场一圈；`zoom/nest` 穿过六个世界，`zoom/pull` 从一盏灯拉远百万倍。
+- `water` 长镜头，云和透镜；`cannae` 一镜到底，跟骑兵绕战场；`zoom/nest` 穿过六个世界，`zoom/pull` 从一盏灯拉远百万倍。
 
 **对焦**：主角实、前后虚。给这一幕加一项，`distance` 是镜头到主角多远，`blur` 是虚多少（1 约等于微距，0 全清楚）；拉到全景时收小。换焦点看 `samples/dew/path.ts` 的 `focusAt`。
 

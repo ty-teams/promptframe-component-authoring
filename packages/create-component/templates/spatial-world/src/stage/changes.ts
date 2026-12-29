@@ -11,6 +11,7 @@ import {createDoors} from './doors';
 import {sideOf, type Joining} from './enter';
 import {less, dot} from './joins';
 import {pathFor} from './timeline';
+import {SWAP} from './wash';
 import type {createAir} from './air';
 import type {CameraPose, Look, Path, V3, World} from './types';
 
@@ -28,8 +29,8 @@ export function createPainter(three: typeof THREE, {root, air, built}: {root: TH
   lid.onBeforeRender = (_, __, seen) => { if (seen === camera || seen.layers.isEnabled(FRONT_LAYER)) keep.value.set(-1, -1, 2, 2); else keep.value.copy(left); lid.material.uniformsNeedUpdate = true; };   // 倒影和另一边照样整幅画
   root.add(lid);
   const place = (path: Path, t: number, height: number) => {
-    const one = path.road?.openings(t).find(({flip, print}) => flip ?? print), flip = one?.flip, area = flip && boardsAt(flip, t, 16 / 9).front;
-    lid.visible = Boolean(flip ?? (one?.print && t >= one.print.hit));   // 纸贴上来以后，前一幕也不用算了
+    const one = path.road?.openings(t).find(({flip, print, wash}) => flip ?? print ?? wash), flip = one?.flip, area = flip && boardsAt(flip, t, 16 / 9).front;
+    lid.visible = Boolean(flip ?? ((one?.print && t >= one.print.hit) || (one?.wash && t >= one.wash.hit + SWAP)));   // 纸贴上来、水盖满以后，前一幕也不用算了
     left.set(area?.x ?? 2, area?.y ?? 2, area ? area.x + area.w : 2, area ? area.y + area.h : 2);
     const light = path.lightAt?.(t); // 有的片子不写
     if (light) air.update(light, t);

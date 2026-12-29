@@ -14,6 +14,7 @@ import type {Area, Opening} from './road';
 import {createPrint} from './print';
 import {createSlam, fallingAt} from './slam';
 import type {Look, Path} from './types';
+import {createWash, SWAP} from './wash';
 
 type Input = Parameters<Awaited<ReturnType<ReturnType<Look<Path>>>>['render']>[0];
 type Render = (input: Input & {area?: Area; bare?: boolean}) => void;
@@ -82,7 +83,7 @@ export function createDoors(three: typeof THREE, root: THREE.Object3D, render: R
   };
   const flatOne = () => new three.WebGLRenderTarget(2, 2, {depthBuffer: false});
   const layered = () => new three.WebGLRenderTarget(2, 2, {depthBuffer: false, generateMipmaps: true, minFilter: three.LinearMipmapLinearFilter});
-  let boards: ReturnType<typeof createBoards> | undefined, slam: ReturnType<typeof createSlam> | undefined, print: ReturnType<typeof createPrint> | undefined, camera: THREE.PerspectiveCamera | undefined;
+  let boards: ReturnType<typeof createBoards> | undefined, slam: ReturnType<typeof createSlam> | undefined, print: ReturnType<typeof createPrint> | undefined, wash: ReturnType<typeof createWash> | undefined, camera: THREE.PerspectiveCamera | undefined;
 
   return {
     render(input: Input, path: Path, openings: Opening[], painter: Painter) {
@@ -130,16 +131,16 @@ export function createDoors(three: typeof THREE, root: THREE.Object3D, render: R
         renderer.autoClear = clear;
       };
       /** 站到门里那一边，照同一个镜头画一张 */
-      const beyond = ({leg, area: asked, flip, slam: hit, print: pressed}: Opening, name: string): THREE.Texture => road.stand(leg, () => {
+      const beyond = ({leg, area: asked, flip, slam: hit, print: pressed, wash: wave}: Opening, name: string): THREE.Texture => road.stand(leg, () => {
         const area = hit && t < hit.hit ? fallingAt(hit, t, path.cameraAt(t), width / height, clock.fps) : asked;
         const deeper = name.length < 3 ? road.openings(t, area).slice(0, 2) : [], farther = deeper.map((one, i) => beyond(one, name + i));
         const raw = canvas('raw', width, height, () => new three.WebGLRenderTarget(2, 2, {type: three.HalfFloatType, samples: 4, depthTexture: new three.DepthTexture(2, 2)}));
-        const out = canvas(name, width, height, flatOne), first = deeper.length ? canvas('first', width, height, flatOne) : out;
+        const out = canvas(name, width, height, wave ? layered : flatOne), first = deeper.length ? canvas('first', width, height, flatOne) : out;
         raw.scissorTest = false;
         renderer.setRenderTarget(raw);
         renderer.clear();
         cropTo(raw, area);
-        const shot = painter.paint(path, t, renderer, raw, !flip && !hit && !pressed), color = raw.texture, depth = raw.depthTexture ?? undefined;
+        const shot = painter.paint(path, t, renderer, raw, !flip && !hit && !pressed && !wave), color = raw.texture, depth = raw.depthTexture ?? undefined;
         // 正在掉下来的东西先画清楚，拖影在 slam.ts 里顺着它自己加
         const sharp = hit && t < hit.hit ? {clock: {...clock, fps: clock.fps * 100, worldFrame: t * clock.fps * 100}} : {};
         render({...input, ...sharp, color, depth, target: first, camera: shot.camera, area});
@@ -149,12 +150,12 @@ export function createDoors(three: typeof THREE, root: THREE.Object3D, render: R
         return out.texture;
       });
 
-      // 翻牌、砸入、印上去：两边各画一整张，连贴在画面上的字一起，再交给它们合成
-      const asked = openings.find(({flip, slam: hit, print: pressed}) => flip ?? hit ?? pressed), early = asked?.slam && t < asked.slam.hit && !road.stand(asked.leg, () => fallingAt(asked.slam!, t, path.cameraAt(t), width / height, clock.fps));
+      // 翻牌、砸入、印上去、浪拍过来：两边各画一整张，连贴在画面上的字一起，再交给它们合成
+      const asked = openings.find(({flip, slam: hit, print: pressed, wash: wave}) => flip ?? hit ?? pressed ?? wave), early = asked?.slam && t < asked.slam.hit && !road.stand(asked.leg, () => fallingAt(asked.slam!, t, path.cameraAt(t), width / height, clock.fps));
       const whole = early ? undefined : asked, list = openings.filter(one => one !== asked).slice(0, 2), far = list.map((one, i) => beyond(one, String(i)));
       const flipping = whole?.flip && boardsAt(whole.flip, t, width / height, clock.fps);   // 翻牌只画两面各自露出来的那一块
-      const inked = whole?.print, landed = Boolean(inked && t >= inked.hit);                   // 印上去的，碰上之前只画前一幕，之后只画后一幕
-      const back = !whole || (inked && !landed) ? undefined : !flipping ? beyond(whole, 'b') : flipping.back ? beyond({...whole, area: flipping.back}, 'b') : canvas('b', width, height, flatOne).texture;
+      const inked = whole?.print, wave = whole?.wash, landed = Boolean(inked ? t >= inked.hit : wave && t >= wave.hit + SWAP), coming = inked ? !landed : wave && t < wave.hit - SWAP;   // 印上去的，碰上之前只画前一幕，之后只画后一幕；浪只有水盖满的那几帧两边都画
+      const back = !whole || coming ? undefined : !flipping ? beyond(whole, wave ? 'w' : 'b') : flipping.back ? beyond({...whole, area: flipping.back}, 'b') : canvas('b', width, height, flatOne).texture;
       const target = whole ? canvas(flipping ? 'front' : 'face', width, height, flipping ? flatOne : layered) : input.target;
       painter.place(path, t, height);
       painter.follow(input.camera);
@@ -180,6 +181,7 @@ export function createDoors(three: typeof THREE, root: THREE.Object3D, render: R
       }
       if (whole?.slam) (slam ??= createSlam(three)).render(renderer, target.texture, back!, canvases.get('raw')!.depthTexture, camera!, whole.slam, t, width, height, input.target, clock.fps);
       if (inked) (print ??= createPrint(three)).render(renderer, back ?? target.texture, inked, path.cameraAt(t), t, width, height, input.target);
+      if (wave) (wash ??= createWash(three)).render(renderer, landed ? undefined : target.texture, back, wave, t, width, height, input.target);
       if (whole?.flip) (boards ??= createBoards(three)).render(renderer, target.texture, back!, whole.flip, flipping!, width, height, input.target);
     },
     dispose() {
@@ -187,6 +189,7 @@ export function createDoors(three: typeof THREE, root: THREE.Object3D, render: R
       boards?.dispose();
       slam?.dispose();
       print?.dispose();
+      wash?.dispose();
       material.dispose();
       quad.geometry.dispose();
     },

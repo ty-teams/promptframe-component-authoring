@@ -31,6 +31,8 @@
  *                    at、size 是它的中心和半径。它怎么掉、怎么弹写在这一幕自己的 update 里，用 slam.ts 的 dropped。落地那一下镜头会震，shake 写 0 是不震。声音自己带，quiet: true 是不要
  *   {print: t => ({at, face, wide, high})}   贴上来变成纸：前一幕里一样东西的正面朝镜头压过来（倒下来的门、合上的书），正好在换的那一刻贴满画面，它就成了一张白纸，这一幕像墨一样印上去。
  *                    那一面写法和门一样。这一幕头一眼要是一张占满画面的纸或者墙，停半秒再往后退，见 print.ts。声音自己带，quiet: true 是不要
+ *   {wash: 'left'}    浪拍过镜头：浪头从左下角扑上来盖满玻璃，水退下去，露出这一幕，玻璃上挂着水珠，一共四秒。船上、海边、雨里，熬过去了、过了很久。
+ *                    前一幕最后一秒镜头要往浪里沉，这一幕头三秒别放字，见 wash.ts。声音自己带，quiet: true 是不要
  *   'cut'            特意硬切
  *   ({from, to, at}) => 机位   自己写，from、to 是前后两幕的机位，at 是换的那一秒。joins.ts 里的三个都能直接传
  * takes 是连走带换一共几秒。前三种两边都在动、都是活的；换的时候镜头在走才好看，所以前一幕最后别停死，留一点往前的势头，后一幕第一站也别站着不动。
@@ -48,6 +50,7 @@ import {areaOf, coverOf, frameOfSide, move, quat, spin, through, twice, undo, ty
 import {createSets} from './sets';
 import {NEAR, type Print, type Printing} from './print';
 import {FALL, type Slam, type Slamming} from './slam';
+import {COMES, DRIES, type Wash, type Washing} from './wash';
 import type {Timeline} from './timeline';
 import type {AirSettings, Beat, CameraPose, Grade, Lens, Light, Look, Path, Sound, Stage, Story, V3, Volume, World} from './types';
 
@@ -68,6 +71,7 @@ export type Change = 'cut' | Exclude<Enter, {by: 'match'}> | {takes?: number}
   | {flip: Way | Flip; takes?: number; quiet?: boolean}
   | (Slam & {takes?: number; /** 镜头震多狠，不写 1 */ shake?: number; quiet?: boolean})
   | (Print & {takes?: number; quiet?: boolean})
+  | (Wash & {takes?: number; quiet?: boolean})
   | ((sides: {from: Camera; to: Camera; at: number}) => Camera | Crash);
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Row = {scene: Scene<any>; /** 怎么换进来，第一幕不用写 */ enter?: Change};
@@ -107,7 +111,7 @@ type Joint = {
   by: string; at: number; turn: number; to?: (t: number) => Turn;
   /** 换之前（写在前一幕的坐标里）、换之后（写在后一幕的坐标里）机位怎么改 */
   before(own: (t: number) => CameraPose, t: number): Pose | CameraPose; after(own: (t: number) => CameraPose, t: number): Pose | CameraPose;
-  /** 露出后一幕 */ opening?(pose: () => Pose, t: number, within: Area): {door: Gate; show: number; area: Area; flip?: Turning; slam?: Slamming; print?: Printing} | undefined;
+  /** 露出后一幕 */ opening?(pose: () => Pose, t: number, within: Area): {door: Gate; show: number; area: Area; flip?: Turning; slam?: Slamming; print?: Printing; wash?: Washing} | undefined;
 };
 
 /** 接着走：两幕的机位在同一套坐标里，中间走得最快的时候化过去 */
@@ -197,10 +201,20 @@ function prints(at: number, room: [number, number], {print, paper, takes: asked 
   const hit = Math.round(at * FPS) / FPS, turn = Math.ceil((hit + Math.min(asked, room[1])) * FPS) / FPS, from = hit - Math.min(NEAR, room[0]), face = typeof print === 'function' ? print : () => print;
   return {...apart('print', turn), opening: (_, t, area) => t <= from ? undefined : {door: MELT, show: 1, area, print: {...(paper ? {paper} : {}), print: face, hit, takes: turn - hit}}};
 }
+/** 浪拍过镜头：at 是水盖满的那一刻 */
+function washes(at: number, room: [number, number], {takes = COMES + DRIES, wash, water}: Wash & {takes?: number}): Joint {
+  const pace = Math.min(takes / (COMES + DRIES), room[0] / COMES, room[1] / 0.48 / DRIES), hit = Math.round(at * FPS) / FPS, from = hit - COMES * pace;
+  return {...apart('wash', Math.ceil((hit + DRIES * pace) * FPS) / FPS), opening: (_, t, area) => t <= from ? undefined : {door: MELT, show: 1, area, wash: {wash, ...(water ? {water} : {}), hit, takes: pace * (COMES + DRIES)}}};
+}
 /** 印上去自己带的声音：一阵风压过来，拍上那一声又闷又脆，纸抖几下 */
 const printSound = (beat: string): NonNullable<Sound['hits']> => {
   const hit = (kind: 'whoosh' | 'boom' | 'book' | 'thud' | 'paper' | 'crease', s: number, gain: number, size?: number) => ({kind, at: moment(beat, s), gain, ...(size ? {size} : {})});
   return [hit('whoosh', -0.2, 0.9), hit('boom', 0, 0.85), hit('book', 0, 1, 1.6), hit('thud', 0.01, 0.7), hit('paper', 0.05, 0.6), hit('crease', 0.18, 0.3)];
+};
+/** 浪自己带的声音：一头扑上来，拍满玻璃，哗地退下去，最后几滴 */
+const washSound = (beat: string, {wash}: Wash): NonNullable<Sound['hits']> => {
+  const hit = (kind: 'whoosh' | 'boom' | 'surge' | 'drop', s: number, gain: number, pan = 0, size?: number) => ({kind, at: moment(beat, s), gain, ...(pan ? {pan: wash === 'left' ? pan : -pan} : {}), ...(size ? {size} : {})});
+  return [hit('whoosh', -0.5, 0.5, -0.4), hit('surge', 0, 1), hit('boom', -0.08, 0.5), ...[1.5, 1.95, 2.6].map((s, i) => hit('drop', s, 0.2 - 0.04 * i, [0.4, -0.5, 0.2][i]))];
 };
 /** 砸入自己带的声音：带着风掉下来，落地一声闷的、一声硬的，碎块稀稀拉拉落完 */
 const slamSound = (beat: string, size = 3): NonNullable<Sound['hits']> => {
@@ -220,7 +234,8 @@ export function createFilm({scenes: rows, title, description, frame, voice, word
   const flipped = rows.flatMap(({scene, enter}) => typeof enter === 'object' && 'flip' in enter && !enter.quiet ? flipSound(scene.beats[0]!.id, flipOf(enter.flip), enter.takes ?? takesOf(enter.flip)) : []);
   const slammed = rows.flatMap(({scene, enter}) => typeof enter === 'object' && 'slam' in enter && !enter.quiet ? slamSound(scene.beats[0]!.id) : []);
   const printed = rows.flatMap(({scene, enter}) => typeof enter === 'object' && 'print' in enter && !enter.quiet ? printSound(scene.beats[0]!.id) : []);
-  const sounds: (Partial<Sound> | undefined)[] = [...scenes.map(scene => scene.sound), {hits: [...flipped, ...slammed, ...printed]}, sound], every = <K extends keyof Sound>(kind: K) => sounds.flatMap(one => (one?.[kind] ?? []) as unknown[]) as unknown as NonNullable<Sound[K]>;
+  const washed = rows.flatMap(({scene, enter}) => typeof enter === 'object' && 'wash' in enter && !enter.quiet ? washSound(scene.beats[0]!.id, enter) : []);
+  const sounds: (Partial<Sound> | undefined)[] = [...scenes.map(scene => scene.sound), {hits: [...flipped, ...slammed, ...printed, ...washed]}, sound], every = <K extends keyof Sound>(kind: K) => sounds.flatMap(one => (one?.[kind] ?? []) as unknown[]) as unknown as NonNullable<Sound[K]>;
   const spaces = every('spaces'), recordings = every('recordings'), quiet: AirSettings = air ?? {haze: 0, veil: 0, disc: 0, stars: 0};
   const order = gather(scene => scene.beats).map(beat => beat.id);
   const story: Story = {
@@ -248,6 +263,7 @@ export function createFilm({scenes: rows, title, description, frame, voice, word
       if (typeof enter === 'object' && 'flip' in enter) return flips(at, room, flipOf(enter.flip), enter.takes ?? takesOf(enter.flip));
       if (typeof enter === 'object' && 'slam' in enter) return slams(at, room, enter);
       if (typeof enter === 'object' && 'print' in enter) return prints(at, room, enter);
+      if (typeof enter === 'object' && 'wash' in enter) return washes(at, room, enter);
       if (typeof enter === 'object' && !('by' in enter)) return pass(at, room, own, SAME, 'melt', enter.takes);
       return apart(typeof enter === 'string' ? enter : enter.by, cut, sidesOf(enter, cut, full(own[0](cut)), full(own[1](cut)), room));
     };

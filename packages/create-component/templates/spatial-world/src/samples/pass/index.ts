@@ -67,17 +67,17 @@ export const world: World<Pass> = {
     title: '翻山', description: '一盏灯，一条路的灯，一座山。',
     beats: [{id: 'lamp', seconds: 3.4, label: '一盏灯'}, {id: 'leave', seconds: 5, label: '一路往后退'}, {id: 'river', seconds: 2.4, label: '路上全是灯'}, {id: 'dawn', seconds: 9.2, label: '天亮，看见山'}],
     words: {}, narration: [], sound: {
-      // 草声只在灯跟前；退出去是风和一路人的脚步，越退越远；天亮先沉一下，再一层一层往上加，太阳冒出来那一刻才敲响
+      // 草声只在灯跟前；退出去是风和一路人的脚步，越退越远；天亮只有山谷里一阵很轻的长风，慢慢起慢慢落，太阳出来那一下不用声音去报
       layers: [
         {kind: 'breeze', from: ['lamp', 0, -1], to: ['dawn', 1, 1], gain: 0.07, pitch: [[['lamp', 0], 0.6]]},
-        {kind: 'grass', from: ['lamp', 0, -1], to: ['leave', 0.3], gain: 0.13, pitch: [[['lamp', 0], 0.97]]},
+        {kind: 'grass', from: ['lamp', 0, -1], to: ['leave', 0.3], gain: 0.2, along: [{at: ['lamp', 0], gain: 0.45}, {at: ['lamp', 0, 1.7], gain: 1}, {at: ['lamp', 1], gain: 0.5}]},
         {kind: 'breeze', from: ['leave', 0], to: ['leave', 1, 0.6], gain: 0.2, pitch: [[['leave', 0], 0.7], [['leave', 0.4], 1.25], [['leave', 1], 0.7]]},
         {kind: 'march', from: ['leave', 0.12], to: ['dawn', 0, 0.6], gain: 0.26, along: [{at: ['leave', 0.12], far: 0.5, gain: 0.5}, {at: ['leave', 0.4], far: 0.25, pan: 0.35}, {at: ['leave', 0.75], far: 0.8}, {at: ['dawn', 0], far: 1}], fade: 1.5},
-        {kind: 'breeze', from: ['dawn', 0.1], to: ['dawn', 1, 1], gain: [0.06, 0.17], pitch: [[['dawn', 0.1], 0.8], [['dawn', 0.7], 1.05]]},
+        {kind: 'valley', from: ['dawn', 0], to: ['dawn', 1, 1], gain: 0.14, along: [{at: ['dawn', 0], gain: 0.2}, {at: ['dawn', 0.62], gain: 1}, {at: ['dawn', 1], gain: 0.35}]},
       ],
-      hits: [{kind: 'hook', at: ['lamp', 0, 1.9], gain: 0.03}, {kind: 'drum', at: ['dawn', 0, 0.05], gain: 0.34, space: 'field'}, {kind: 'boom', at: ['dawn', 0.5], gain: 0.14, size: 40, space: 'field'}, {kind: 'chime', at: ['dawn', 0.5], gain: 0.5}],
+      hits: [{kind: 'hook', at: ['lamp', 0, 1.9], gain: 0.03}, {kind: 'drum', at: ['dawn', 0, 0.05], gain: 0.04, space: 'field'}],
       sprinkles: [{kind: 'sparkle', from: ['leave', 0.4], to: ['river', 1], perSecond: 5, gain: 0.05}],
-      pads: [{from: ['leave', 0.5], to: ['dawn', 0.4], notes: [73.4, 110], gain: 0.3}, {from: ['dawn', 0.04], to: ['dawn', 1, 1], notes: [73.4, 146.8, 220], gain: 0.42}, {from: ['dawn', 0.3], to: ['dawn', 1, 1], notes: [293.7, 370], gain: 0.34}, {from: ['dawn', 0.5], to: ['dawn', 1, 1], notes: [440, 587.3], gain: 0.26}],
+      pads: [{from: ['leave', 0.5], to: ['dawn', 0.4], notes: [110, 146.8], gain: 0.16}, {from: ['dawn', 0.04], to: ['dawn', 1, 1], notes: [146.8, 220], gain: 0.13}, {from: ['dawn', 0.3], to: ['dawn', 1, 1], notes: [293.7, 370], gain: 0.2}, {from: ['dawn', 0.5], to: ['dawn', 1, 1], notes: [440, 587.3], gain: 0.17}],
     },
   },
   air: {haze: 0.012, veil: 0.25, disc: 0, stars: 0.5, thick: 1500},

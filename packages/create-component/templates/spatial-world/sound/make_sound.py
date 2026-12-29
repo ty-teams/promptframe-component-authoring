@@ -239,19 +239,23 @@ def crowd(kind, a, b, gain, along, fade):
 
 def going(name, much, wide):
     """一直响着的真录音。follow 大于 0 时，镜头越快越响，调子也往上走一点；写了 pitch，调子就照它走，越高也越响。
-    wide 是左右耳错开几秒：水和风错开才开阔；发动机是一样东西，错开就糊，写 0"""
-    def play(a, b, gain, follow, pitch):
-        loud, push = growing(gain, a, b), lambda t: pace(t) * follow
+    写了 along，响度就照沿途那几刻的 gain 起伏，越响越亮、越轻越闷，风一浪一浪过来就靠它。wide 是左右耳错开几秒：水和风错开才开阔；发动机是一样东西，错开就糊，写 0"""
+    def play(a, b, gain, follow, pitch, along=None):
+        steady, push, cutoff = growing(gain, a, b), lambda t: pace(t) * follow, None
+        loud = steady
+        if along:
+            swell, top = ease_along(along, 'gain', 1), max(one.get('gain', 1) for one in along)
+            loud, cutoff = lambda t: steady(t) * swell(t), lambda t: 3200 + 6800 * (swell(t) / top) ** 1.4
         turn = ease_along([{'at': moment, 'pitch': times} for moment, times in pitch], 'pitch', 1) if pitch else lambda t: 0.85 + 0.25 * push(t)
-        tape_layer(name, a, b, lambda t: much * loud(t) * (turn(t) if pitch else 1) * (1 - 0.6 * min(1, follow) + push(t)) * window(a, b, t), turn, (a, a + wide), 0.05)
+        tape_layer(name, a, b, lambda t: much * loud(t) * (turn(t) if pitch else 1) * (1 - 0.6 * min(1, follow) + push(t)) * window(a, b, t), turn, (a, a + wide), 0.05, cutoff)
     return play
 
 
-REAL = {'roll': roll, 'breeze': going('breeze-1', 0.4, 3.3), 'sea': going('sea-1', 0.5, 2.3), 'deep': going('deep-1', 0.9, 2.5), 'gurgle': going('gurgle-1', 0.6, 1.9), 'engine': going('engine-1', 0.5, 0), 'rapids': going('rapids-1', 0.5, 1.5), 'pen': going('pen-1', 0.5, 0), 'room': going('room-1', 0.5, 1.5), 'grass': going('grass-1', 0.5, 2.6),
+REAL = {'roll': roll, 'breeze': going('breeze-1', 0.4, 3.3), 'sea': going('sea-1', 0.5, 2.3), 'deep': going('deep-1', 0.9, 2.5), 'gurgle': going('gurgle-1', 0.6, 1.9), 'engine': going('engine-1', 0.5, 0), 'rapids': going('rapids-1', 0.5, 1.5), 'pen': going('pen-1', 0.5, 0), 'room': going('room-1', 0.5, 1.5), 'grass': going('grass-1', 0.5, 2.6), 'valley': going('valley-1', 0.5, 2.7),
         'birds': going('birds-1', 0.5, 0.012), 'flutter': going('flutter-1', 0.6, 0.02), 'taut': going('taut-1', 0.6, 0.012)}
 for layer in SOUND['layers']:
     if layer['kind'] in REAL:
-        REAL[layer['kind']](at(layer['from']), at(layer['to']), layer['gain'], layer.get('follow', 0), layer.get('pitch'))
+        REAL[layer['kind']](at(layer['from']), at(layer['to']), layer['gain'], layer.get('follow', 0), layer.get('pitch'), *([layer['along']] if 'along' in layer else []))
     if layer['kind'] in CROWDS:
         crowd(layer['kind'], at(layer['from']), at(layer['to']), layer['gain'], layer.get('along'), layer.get('fade', 0.8))
 for number, (start, kind) in enumerate([(-1.0, 'hall'), *moves] if moves else []):
@@ -548,6 +552,12 @@ def hook(t, g):
     tape('hook-1', t, 0.5 * g, rng.uniform(0.56, 0.66), rng.uniform(0.5, 0.66), send=0.1)
 
 
+def surge(t, g):
+    """一个浪头拍上来，t 是盖满的那一刻：左右两边一前一后，然后哗地往下淌"""
+    tape('surge-1', t - 0.92, 1.1 * g, rng.uniform(0.84, 0.92), 0.25, send=0.15)
+    tape('surge-1', t - 0.78, 0.8 * g, rng.uniform(0.98, 1.08), 0.8, send=0.15)
+
+
 def tramp(t, g):
     """一整队人踏上一步：脚步涌上来，铠甲跟着响"""
     for side in (0.2, 0.8):  # 左右各抓一截，涌得快、落得慢
@@ -602,7 +612,7 @@ HITS = {
     'tine': lambda t, g, note=880.0: (tone(t, 2.4, note, 0.22 * g, attack=0.002, send=0.35, shape=5.5), tone(t, 0.45, note * 6.27, 0.05 * g, attack=0.001, send=0.3, shape=6), burst(t, 0.012, 0.05 * g, 0.6, attack=0.0005, decay=260, send=0.05)),  # 一头固定的钢片：八音盒、拇指琴
     'glass': lambda t, g, note=622.0: tape('glass-1', t, 0.5 * g, note / 622, rng.uniform(0.3, 0.7), send=0.9, edge=0.012),  # 指甲轻轻弹一下酒杯
     'plunge': plunge,
-    'breach': breach, 'skip': skip, 'swish': swish, 'coin': coin, 'clink': clink, 'clock': clock, 'hook': hook,
+    'breach': breach, 'skip': skip, 'swish': swish, 'coin': coin, 'clink': clink, 'clock': clock, 'hook': hook, 'surge': surge,
     'breath': lambda t, g: tape('breath-1', t, 0.7 * g, rng.uniform(0.7, 0.8), send=0.2, edge=0.01),
     'whoosh': lambda t, g: burst(t - 0.35, 1.3, 0.5 * g, 0.16, attack=0.4, decay=2.6),
     'tile': tile,

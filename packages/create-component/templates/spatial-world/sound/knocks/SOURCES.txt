@@ -60,5 +60,7 @@ peg-1                           29.wav（木头敲击）          adcbicycle    
 peg-2                           26.wav（木头敲击）          adcbicycle       https://freesound.org/s/13978/
 sheet-1 sheet-2                 PageRustle                  Tomoyo Ichijouji https://freesound.org/s/211246/
 sheet-3                         7.wav（纸滑过去）           adcbicycle       https://freesound.org/s/13848/
+surge-1                         Water splash, emptying a bucket 8（放慢）  wormer2  https://freesound.org/s/417992/
+valley-1                        Soft Wind Blowing.wav       Aeonemi          https://freesound.org/s/337692/
 
 CC0 1.0：https://creativecommons.org/publicdomain/zero/1.0/

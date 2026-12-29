@@ -23,6 +23,9 @@ import {createLantern, createMoths, FLAME} from './lantern';
 const HOOK: V3 = [0.3, 0.92, 0];
 const WIND: Wind = {way: [0.9, -0.35], calm: 0.22, speed: 3.6, gusts: [{when: 1.5, strong: 0.55}, {when: 5.4, strong: 0.95}]};
 
+/** 风声一浪一浪：第几秒多响。风头到灯跟前那一刻最响，过去以后慢慢落 */
+const SWELL = ([[0, 0.42], [0.8, 0.4], [1.75, 0.72], [3.3, 0.45], [4.7, 0.4], [5.7, 0.95], [7.4, 0.7], [8.9, 0.66]] as const).map(([s, gain]) => ({at: ['come', 0, s] as [string, number, number], gain}));
+
 /** 灯晃：风一来先被推开，过后自己来回荡，越荡越小 */
 const swing = (t: number) => {
   const pushed = WIND.gusts!.reduce((sum, {when, strong}) => { const s = t - when; return s > -0.3 ? sum + 0.13 * strong * Math.exp(-(s + 0.3) * 0.55) * Math.sin((s + 0.3) * 4.4) : sum; }, 0);
@@ -55,14 +58,12 @@ export const meadow = (frame: 'landscape' | 'portrait'): World<Path> => ({
     title: '夜草地', description: '一盏马灯挂在荒草里，风一阵一阵过去。',
     beats: [{id: 'come', seconds: 3.6, label: '贴着草尖靠过去'}, {id: 'stay', seconds: 5.4, label: '停住，看风过'}],
     words: {}, narration: [], sound: {
-      // 草叶声从头铺到尾，两阵风来时各抬一点，时刻跟着 WIND；底下是很低的夜风；灯荡到头，提手轻轻吱一下
+      // 草声是一整条，响和亮照 SWELL 走，就是画面里那两阵风；底下是很低的夜风，跟着同一张表；灯荡到头，提手轻轻吱一下
       layers: [
-        {kind: 'breeze', from: ['come', 0, -1], to: ['stay', 1, 1], gain: 0.07, pitch: [[['come', 0], 0.6]]},
-        {kind: 'grass', from: ['come', 0, -1], to: ['stay', 1, 1], gain: 0.1, pitch: [[['come', 0], 0.96]]},
-        {kind: 'grass', from: ['come', 0, 0.7], to: ['come', 0, 3.6], gain: 0.07, pitch: [[['come', 0], 1]]},
-        {kind: 'grass', from: ['come', 0, 4.5], to: ['come', 0, 8.2], gain: 0.13, pitch: [[['come', 0], 1.02]]},
+        {kind: 'breeze', from: ['come', 0, -1], to: ['stay', 1, 1], gain: 0.16, pitch: [[['come', 0], 0.6]], along: SWELL},
+        {kind: 'grass', from: ['come', 0, -1], to: ['stay', 1, 1], gain: 0.3, along: SWELL},
       ],
-      hits: [{kind: 'hook', at: ['come', 0, 1.75], gain: 0.02}, {kind: 'hook', at: ['come', 0, 5.6], gain: 0.035}, {kind: 'hook', at: ['come', 0, 7.05], gain: 0.018}],
+      hits: [{kind: 'hook', at: ['come', 0, 1.75], gain: 0.02}, {kind: 'hook', at: ['come', 0, 5.6], gain: 0.035}],
       sprinkles: [], pads: [],
     },
   },
