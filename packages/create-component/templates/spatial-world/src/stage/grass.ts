@@ -4,7 +4,7 @@
  *   const grass = createGrass(stage, {center: [0, 0, 0], reach: 26, near: 3, height: .34});   // 按米写
  *   objects 里放 ...grass.meshes。风和灯自己跟着时间走，不用每帧更新
  *
- * 光用 lampsAt（灯不写 aim 就是四面都照）和 lightAt；灯周围两三米每根草都投影子，灯一晃影子跟着晃；再远按灯多高、草多深估。
+ * 光用 lampsAt（灯不写 aim 就是四面都照）和 lightAt；光在草里走多深、剩多少按灯多高算，灯一晃明暗跟着晃。太阳底下要树影，把它传进 createShadow 的 cover。
  * 风写在 wind 里：gusts 是第几秒有一阵风吹到 center。windAt(t) 是这一刻有多大，挂着的灯、衣角、风声都照它走。
  * 地不平就传 ground，树桩、石头、路用 clear 空出来。
  */
@@ -22,6 +22,37 @@ export type Wind = {
 };
 const MOST = 6;
 const between = (a: number, b: number, x: number) => { const u = clamp01((x - a) / (b - a)); return u * u * (3 - 2 * u); };
+
+/** 草和树共用的风：field 是 gusts 写的那个中心。着色器里 blowAt(位置, 晚多少秒) 是这一刻那里的风有多大，一阵大的像一道浪推过去 */
+export const windUniforms = (three: Stage['three'], noise: THREE.Texture, wind: Wind, field: THREE.Vector4): Record<string, {value: unknown}> => {
+  const long = Math.hypot(...wind.way) || 1, gusts = (wind.gusts ?? []).slice(0, MOST);
+  return {
+    uNoise: {value: noise}, uField: {value: field},
+    uWind: {value: new three.Vector4(wind.way[0] / long, wind.way[1] / long, wind.speed ?? 4.5, wind.calm ?? 0.25)},
+    uGust: {value: Array.from({length: MOST}, (_, i) => new three.Vector2(gusts[i]?.when ?? -99, gusts[i]?.strong ?? 0))},
+  };
+};
+export const WIND_GLSL = /* glsl */ `
+  uniform vec4 uWind; uniform vec2 uGust[${MOST}];
+  float blowAt(vec2 root, float late){
+    vec2 out_ = root - uField.xy; float along = dot(out_, uWind.xy)/uWind.z;
+    float patchy = textureLod(uNoise, root*.045 - uWind.xy*uTime*.05*uWind.z*.35, 0.).g, blow = uWind.w*(.15 + 1.3*patchy*patchy);   // 一直有的微风随处深浅不一
+    for (int i = 0; i < ${MOST}; i++) { float s = uTime - uGust[i].x - along + (patchy - .5)*.6 - late; blow += uGust[i].y*smoothstep(-.45, .25, s)*exp(-max(s - .1, 0.)*1.25)*(.55 + .9*patchy); }
+    return blow;
+  }`;
+
+/** 太阳照得到多少，在顶点上算：叶子比影子的边还小，一片叶子一个深浅就够。要 createShadow 的 cover 传进来才有 */
+export const shadeUniforms = (three: Stage['three']): Record<string, {value: unknown}> => ({uShadowMap: {value: null}, uShadowMatrix: {value: new three.Matrix4()}, uShadowOn: {value: new three.Vector3()}});
+export const SHADE_GLSL = /* glsl */ `
+  uniform sampler2D uShadowMap; uniform mat4 uShadowMatrix; uniform vec3 uShadowOn;
+  float sunAt(vec3 p, float lift){
+    if (uShadowOn.x < .5) return 1.;
+    vec3 q = (uShadowMatrix*vec4(p + uSun*lift, 1.)).xyz;
+    if (any(lessThan(q, vec3(.002))) || any(greaterThan(q, vec3(.998)))) return 1.;
+    float sum = 0.;
+    for (int i = 0; i < 4; i++) sum += step(q.z - .0004, textureLod(uShadowMap, q.xy + vec2(float(i & 1) - .5, float(i >> 1) - .5)*.0016, 0.).x);
+    return sum*.25;
+  }`;
 
 /** 灯光穿过草丛还剩多少：路上有多长一段走在草尖以下 */
 const LIGHT = (lamps: boolean) => /* glsl */ `
@@ -52,25 +83,20 @@ const LIGHT = (lamps: boolean) => /* glsl */ `
     return mix(seen, sum*.25, rim);
   }` : ''}`;
 
-export function createGrass(stage: Stage, {center = [0, 0, 0], reach = 26, near = 3, height = 0.34, blades = 34000, thick = 1, color = hex('#5f7434'), dry = hex('#a08a4e'), much = 0.4, frost = 0.4, wind = {way: [1, 0.2]}, ground = () => 0, clear = []}: {
+export function createGrass(stage: Stage, {center = [0, 0, 0], reach = 26, near = 3, height = 0.34, blades = 34000, thick = 1, color = hex('#5f7434'), dry = hex('#a08a4e'), much = 0.4, soil: under = [0.045, 0.032, 0.02], frost = 0.4, wind = {way: [1, 0.2]}, ground = () => 0, clear = []}: {
   /** 看得最清楚的那一处，最密，往外越来越疏、一丛一丛越来越大 */ center?: V3;
   /** 长到多远 */ reach?: number; /** 多近的草一根根长 */ near?: number;
   /** 草多高，米。割过的草坪 .06，野地 .35 */ height?: number;
   /** 近处多少根 */ blades?: number; /** 挡光多厉害 */ thick?: number;
-  /** 青的、枯的各什么颜色，枯的占几成 */ color?: V3; dry?: V3; much?: number; /** 尖上的霜或露，0 到 1 */ frost?: number;
+  /** 青的、枯的各什么颜色，枯的占几成 */ color?: V3; dry?: V3; much?: number; /** 草缝里露出来的地，白天要浅些 */ soil?: V3; /** 尖上的霜或露，0 到 1 */ frost?: number;
   wind?: Wind; ground?: (x: number, z: number) => number;
   /** 不长草的地方 */ clear?: {at: V3; radius: number}[];
 } = {}) {
   const {three, air, noise} = stage;
   const random = seededRandom(stage.seed + 71);
-  const long = Math.hypot(...wind.way) || 1, way = [wind.way[0] / long, wind.way[1] / long] as const, speed = wind.speed ?? 4.5, calm = wind.calm ?? 0.25;
-  const gusts = (wind.gusts ?? []).slice(0, MOST);
   const uniforms: Record<string, {value: unknown}> = {
-    ...air.uniforms, uNoise: {value: noise}, uTall: {value: 720},
-    uField: {value: new three.Vector4(center[0], center[2], height, 5.2 * thick)},
-    uWind: {value: new three.Vector4(way[0], way[1], speed, calm)},
-    uGust: {value: Array.from({length: MOST}, (_, i) => new three.Vector2(gusts[i]?.when ?? -99, gusts[i]?.strong ?? 0))},
-    uGreen: {value: new three.Vector3(...color)}, uDry: {value: new three.Vector3(...dry)}, uMuch: {value: much}, uFrost: {value: frost},
+    ...air.uniforms, ...windUniforms(three, noise, wind, new three.Vector4(center[0], center[2], height, 5.2 * thick)), ...shadeUniforms(three), uTall: {value: 720},
+    uGreen: {value: new three.Vector3(...color)}, uDry: {value: new three.Vector3(...dry)}, uMuch: {value: much}, uFrost: {value: frost}, uSoil: {value: new three.Vector3(...under)},
   };
   const lit = LIGHT(Boolean(air.lamps));
 
@@ -93,16 +119,15 @@ export function createGrass(stage: Stage, {center = [0, 0, 0], reach = 26, near 
       ${AIR_GLSL}
       ${`${air.lamps ? LAMP_GLSL : ''}${lit}`.replace(/gl_FragCoord/g, 'vec4(0.)')}
       attribute vec4 aRoot; attribute vec4 aTrait; attribute vec4 aOwn;   // 根在哪、多高；朝向、弯多少、多宽、枯不枯
-      uniform vec4 uWind; uniform vec2 uGust[${MOST}]; uniform float uTall;
-      varying vec3 vWorld; varying vec3 vOut; varying vec3 vSide; varying vec3 vLeaf; varying vec3 vLit; varying vec3 vToward; varying float vSeen;
+      ${WIND_GLSL}
+      ${SHADE_GLSL}
+      uniform float uTall;
+      varying vec3 vWorld; varying vec3 vOut; varying vec3 vSide; varying vec3 vLeaf; varying vec3 vLit; varying vec3 vToward; varying float vSeen; varying float vSun;
       void main(){
         float fine = 1.;
         vec2 root = aRoot.xz + mat2(cos(aTrait.x), sin(aTrait.x), -sin(aTrait.x), cos(aTrait.x))*aOwn.xy;
         float turn = aTrait.x + aOwn.z, v = position.y, tall = aRoot.w*aOwn.w, own = aTrait.y;
-        // 风：一直有的微风随处深浅不一，一阵大的像一道浪推过去
-        vec2 out_ = root - uField.xy; float along = dot(out_, uWind.xy)/uWind.z;
-        float patchy = textureLod(uNoise, root*.045 - uWind.xy*uTime*.05*uWind.z*.35, 0.).g, blow = uWind.w*(.15 + 1.3*patchy*patchy);
-        for (int i = 0; i < ${MOST}; i++) { float s = uTime - uGust[i].x - along + (patchy - .5)*.6 - .22*fract(aTrait.w*9.1); blow += uGust[i].y*smoothstep(-.45, .25, s)*exp(-max(s - .1, 0.)*1.25)*(.55 + .9*patchy); }
+        float blow = blowAt(root, .22*fract(aTrait.w*9.1));
         float beat = own*37. + root.x*3.1;
         blow *= (.62 + .76*fract(aTrait.w*5.7 + own*3.))*(1. + .3*sin(uTime*(1.7 + 1.9*aTrait.w) + beat));   // 有的软有的硬，各抖各的，才不像一齐摆
         vec2 dir = vec2(cos(turn), sin(turn)), over = dir*own*(1. + .5*aOwn.w) + uWind.xy*blow + vec2(-uWind.y, uWind.x)*blow*.3*sin(uTime*(1.3 + aTrait.w) + beat*1.7);
@@ -115,15 +140,12 @@ export function createGrass(stage: Stage, {center = [0, 0, 0], reach = 26, near 
         float wide = aTrait.z*(1. - v*v*.94), least = pixel*.55;
         vec3 n = normalize(cross(up, side));
         float drawn = max(wide, least*(1. - v*.25)); fine = mix(.45, 1., min(wide/drawn, 1.)); p += side*position.x*drawn;   // 细过一个像素就画宽一点、暗一点，不会断成一截截
-        #ifndef FOR_SHADOW
         p = mix(vec3(root.x, aRoot.y, root.y), p, smoothstep(.12, .3, distance(cameraPosition.xz, root) + max(cameraPosition.y - aRoot.y - tall, 0.)));   // 贴到镜头上的收下去
-        #endif
+        vSun = sunAt(p, .03);
         vWorld = p; vOut = n; vSide = side; vLeaf = vec3(position.x, v, aTrait.w);
         vLit = lampIn(p, p.y - aRoot.y, vToward, vSeen)*fine;
         gl_Position = projectionMatrix*viewMatrix*vec4(p, 1.);
       }`;
-  /** 近处的草画进灯的影子图 */
-  const depth = new three.ShaderMaterial({uniforms, side: three.DoubleSide, defines: {FOR_SHADOW: ''}, vertexShader, fragmentShader: 'void main(){}'});
   const material = new three.ShaderMaterial({
     uniforms, side: three.DoubleSide, vertexShader,
     fragmentShader: /* glsl */ `
@@ -131,7 +153,7 @@ export function createGrass(stage: Stage, {center = [0, 0, 0], reach = 26, near 
       ${air.lamps ? LAMP_GLSL : ''}
       ${lit}
       uniform vec3 uGreen; uniform vec3 uDry; uniform float uMuch; uniform float uFrost;
-      varying vec3 vWorld; varying vec3 vOut; varying vec3 vSide; varying vec3 vLeaf; varying vec3 vLit; varying vec3 vToward; varying float vSeen;
+      varying vec3 vWorld; varying vec3 vOut; varying vec3 vSide; varying vec3 vLeaf; varying vec3 vLit; varying vec3 vToward; varying float vSeen; varying float vSun;
       /** 光从哪边来：照在看得见的这一面，还是从背后透过来 */
       vec3 onLeaf(vec3 n, vec3 view, vec3 l, vec3 skin, vec3 through, float gloss){
         float a = dot(n, l), b = dot(n, view), same = a*b;
@@ -150,7 +172,7 @@ export function createGrass(stage: Stage, {center = [0, 0, 0], reach = 26, near 
         vec3 lamp = vLit*${air.lamps ? 'lampShade(vWorld, vSeen, .014)' : '1.'};
         float shut = v*v*.85 + .15;                                                                    // 越往根越暗
         vec3 color = lamp*onLeaf(n, view, normalize(vToward), skin, through, .06 + .16*cold)
-          + uSunColor*shut*shut*onLeaf(n, view, uSun, skin, through, .05)
+          + uSunColor*vSun*shut*shut*onLeaf(n, view, uSun, skin, through, .05)
           + skin*skyOn(vec3(n.x*.3, .8, n.z*.3))*shut;
         gl_FragColor = vec4(throughAir(min(color, vec3(3.)), cameraPosition, vWorld), 1.);
       }`,
@@ -194,7 +216,7 @@ export function createGrass(stage: Stage, {center = [0, 0, 0], reach = 26, near 
       box.getCenter(mesh.position);   // 草的位置都是世界坐标，这里只给排先后用
       geometry.boundingSphere = new three.Sphere(new three.Vector3(), box.getSize(new three.Vector3()).length() / 2 + height * 2.5);
       mesh.renderOrder = 0.5;
-      if (from === 0) mesh.userData.depth = depth;
+
       mesh.onBeforeRender = renderer => { uniforms.uTall!.value = renderer.getRenderTarget()?.height ?? 720; };
       geometries.push(geometry);
       meshes.push(mesh);
@@ -225,14 +247,15 @@ export function createGrass(stage: Stage, {center = [0, 0, 0], reach = 26, near 
       ${DETAIL_GLSL}
       ${air.lamps ? LAMP_GLSL : ''}
       ${lit}
-      uniform vec3 uGreen; uniform vec3 uDry; varying vec3 vWorld; varying vec3 vUp;
+      ${SHADE_GLSL}
+      uniform vec3 uGreen; uniform vec3 uDry; uniform vec3 uSoil; varying vec3 vWorld; varying vec3 vUp;
       void main(){
         vec2 p = vWorld.xz; vec4 big = texture2D(uNoise, p*.11), mid = texture2D(uNoise, p*1.3), fine = texture2D(uNoise, p*vec2(9., 5.));
-        vec3 skin = mix(vec3(.045, .032, .02), mix(uGreen, uDry, big.g)*.35, smoothstep(.35, .7, mid.g*.6 + fine.b*.4))*(.5 + fine.b), toward; float seen;
+        vec3 skin = mix(uSoil, mix(uGreen, uDry, big.g)*.35, smoothstep(.35, .7, mid.g*.6 + fine.b*.4))*(.5 + fine.b), toward; float seen;
         float gone = smoothstep(${(reach * 0.55).toFixed(2)}, ${reach.toFixed(2)}, distance(p, uField.xy));            // 草长到头了，地自己接上草的颜色
         skin = mix(skin, mix(uGreen, uDry, big.g)*(.35 + .6*mid.g), gone);
         vec3 n = normalize(vUp + vec3(mid.g - .5, 0., fine.g - .5)*.8), light = lampIn(vWorld, 0., toward, seen)*${air.lamps ? 'lampShade(vWorld, seen, .012)' : '1.'};
-        vec3 color = skin*(light*(max(dot(n, toward), 0.) + .15) + mix(.12, .8, gone)*(uSunColor*max(dot(n, uSun), 0.)*1.5 + skyOn(n)));
+        vec3 color = skin*(light*(max(dot(n, toward), 0.) + .15) + mix(.12, .8, gone)*(uSunColor*sunAt(vWorld, .03)*max(dot(n, uSun), 0.)*1.5 + skyOn(n)));
         gl_FragColor = vec4(throughAir(color, cameraPosition, vWorld), 1.);
       }`,
   });
@@ -244,7 +267,7 @@ export function createGrass(stage: Stage, {center = [0, 0, 0], reach = 26, near 
   return {
     meshes, uniforms,
     /** 时间从 air 走，风也是，所以不用每帧更新 */
-    dispose() { for (const one of geometries) one.dispose(); earth.dispose(); material.dispose(); depth.dispose(); soil.dispose(); },
+    dispose() { for (const one of geometries) one.dispose(); earth.dispose(); material.dispose(); soil.dispose(); },
   };
 }
 

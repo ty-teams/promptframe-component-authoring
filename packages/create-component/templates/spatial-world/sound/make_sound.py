@@ -251,7 +251,7 @@ def going(name, much, wide):
     return play
 
 
-REAL = {'roll': roll, 'breeze': going('breeze-1', 0.4, 3.3), 'sea': going('sea-1', 0.5, 2.3), 'deep': going('deep-1', 0.9, 2.5), 'gurgle': going('gurgle-1', 0.6, 1.9), 'engine': going('engine-1', 0.5, 0), 'rapids': going('rapids-1', 0.5, 1.5), 'pen': going('pen-1', 0.5, 0), 'room': going('room-1', 0.5, 1.5), 'grass': going('grass-1', 0.5, 2.6), 'valley': going('valley-1', 0.5, 2.7),
+REAL = {'roll': roll, 'breeze': going('breeze-1', 0.4, 3.3), 'sea': going('sea-1', 0.5, 2.3), 'deep': going('deep-1', 0.9, 2.5), 'gurgle': going('gurgle-1', 0.6, 1.9), 'engine': going('engine-1', 0.5, 0), 'rapids': going('rapids-1', 0.5, 1.5), 'pen': going('pen-1', 0.5, 0), 'room': going('room-1', 0.5, 1.5), 'grass': going('grass-1', 0.5, 2.6), 'valley': going('valley-1', 0.5, 2.7), 'leaves': going('leaves-1', 0.5, 2.2),
         'birds': going('birds-1', 0.5, 0.012), 'flutter': going('flutter-1', 0.6, 0.02), 'taut': going('taut-1', 0.6, 0.012)}
 for layer in SOUND['layers']:
     if layer['kind'] in REAL:

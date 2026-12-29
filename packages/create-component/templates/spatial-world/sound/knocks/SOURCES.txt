@@ -61,6 +61,7 @@ peg-2                           26.wav（木头敲击）          adcbicycle    
 sheet-1 sheet-2                 PageRustle                  Tomoyo Ichijouji https://freesound.org/s/211246/
 sheet-3                         7.wav（纸滑过去）           adcbicycle       https://freesound.org/s/13848/
 surge-1                         Water splash, emptying a bucket 8（放慢）  wormer2  https://freesound.org/s/417992/
+leaves-1                        F8_wind leaves.mp3          Iamgiorgio       https://freesound.org/s/371719/
 valley-1                        Soft Wind Blowing.wav       Aeonemi          https://freesound.org/s/337692/
 splash-1                        Water splash 6.wav          Adam_N           https://freesound.org/s/164595/
 splash-2                        Water splash                nilbul           https://freesound.org/s/404829/
