@@ -237,7 +237,7 @@ ${glass ? '      vec4 skin; vec2 at = throughGlass(vUv, skin);\n' : ''}      vec
         float r = sqrt((float(i) + .5)/12.)*MAX, a = float(i)*2.39996 + turn*.5;
         most = max(most, spread(away(vUv + vec2(cos(a)/uAspect, sin(a))*r)));
       }
-      float reach = min(MAX, most*1.05 + .0005), soft = reach*.12, many = clamp(110.*reach*reach/(MAX*MAX), 24., 90.);   // 虚得轻，圈小，点也少撒几个
+      float reach = min(MAX, most*1.05 + .0005), soft = reach*.12, many = clamp(444.*reach*reach/(MAX*MAX), 24., 90.);   // 圈小，点也少撒。要密到一粒小亮光虚开还是一个圆，稀了会散成一圈圈小点
       vec3 sum = texture2D(uScene, vUv).rgb; float weight = 1.;
       for (int i = 0; i < 90; i++) {
         if (float(i) >= many) break; float r = sqrt((float(i) + .5)/many)*reach, a = float(i)*2.39996 + turn*.35;
@@ -245,7 +245,8 @@ ${glass ? '      vec4 skin; vec2 at = throughGlass(vUv, skin);\n' : ''}      vec
         if (uv.x < 0. || uv.y < 0. || uv.x > 1. || uv.y > 1.) continue;
         float z = away(uv), s = spread(z);
         if (z > here) s = min(s, mine*1.6);                  // 后面虚掉的东西，不能糊到前面清楚的边上
-        float w = smoothstep(r - soft, r + soft*.4, s);
+        // 圈边多软，按那个点自己虚多少算。按整圈算，对上焦的也会抹出去两三个像素，白底上的细字、细线就冲淡了
+        float edge = min(soft, s*.25) + 1e-6, w = smoothstep(r - edge, r + edge*.4, s);
         if (w <= 0.) continue;
         vec3 c = min(texture2D(uScene, uv).rgb, vec3(10.));
         w *= 1. + min(dot(c, vec3(.33)), 4.)*.6;              // 亮点虚开以后还是亮的
