@@ -27,7 +27,7 @@ export function createAir(three: Three, settings: AirSettings = {haze: 0, veil: 
     uBounce: {value: new three.Vector3()},   // 地面什么颜色。第一个数是负的，就用影子范围里那块地面自己的，见 solids.ts 的 fromGround
     uSkyShade: {value: new three.Vector3(-1)}, uSkyMid: {value: new three.Vector3(-1)},   // 影子里的颜色、天边往上那条浅带。第一个数是负的就是没写
     /** 哪一种（1 树叶，2 窗格）、多大、挡几成、边多软；往右、往上挪多少，转多少 */
-    uGobo: {value: new three.Vector4()}, uGoboAt: {value: new three.Vector3()},
+    uGobo: {value: new three.Vector4()}, uGoboAt: {value: new three.Vector4()}, uGoboFace: {value: new three.Vector3()},
     uFog: {value: 0},
     uTime: {value: 0},
     /** x：正在画倒影；y：镜面高度 */
@@ -58,7 +58,8 @@ export function createAir(three: Three, settings: AirSettings = {haze: 0, veil: 
       uniforms.uSkyMid.value.set(...(mid ?? none));
       if (gobo) {
         uniforms.uGobo.value.set(gobo.by === 'window' ? 2 : 1, gobo.size, gobo.much ?? 0.7, gobo.soft ?? (gobo.by === 'window' ? 0.05 : 0.35));
-        uniforms.uGoboAt.value.set(gobo.at?.[0] ?? 0, gobo.at?.[1] ?? 0, ((gobo.turn ?? 0) * Math.PI) / 180);
+        uniforms.uGoboAt.value.set(gobo.at?.[0] ?? 0, gobo.at?.[1] ?? 0, ((gobo.turn ?? 0) * Math.PI) / 180, gobo.wall ?? 1.6);
+        uniforms.uGoboFace.value.set(...(gobo.face ?? [0, 0, 0])).normalize();
       } else uniforms.uGobo.value.x = 0;
       uniforms.uFog.value = light.fog;
       uniforms.uTime.value = time;
@@ -126,7 +127,7 @@ vec3 throughAir(vec3 color, vec3 eye, vec3 p){
 
 /** 太阳先穿过树叶、窗格再照进来，见 types.ts 的 gobo。接在 AIR_GLSL 和 DETAIL_GLSL 后面，主光乘上 throughGobo(vWorld) */
 export const GOBO_GLSL = /* glsl */ `
-uniform vec4 uGobo; uniform vec3 uGoboAt;
+uniform vec4 uGobo; uniform vec4 uGoboAt; uniform vec3 uGoboFace;   // uGoboAt：往右、往上挪多少，转多少，两扇窗隔多宽的墙；uGoboFace：窗开在朝哪边的墙上，全零是正对着光
 /** 一层光斑：一格一个，大小、位置、摇晃的快慢各不相同 */
 float goboSpots(vec2 q, float soft){
   vec2 cell = floor(q);
@@ -143,18 +144,20 @@ float goboSpots(vec2 q, float soft){
 /** 太阳穿过树叶、窗格以后还剩几成。没写 gobo 就是 1。乘在 sunlight() 上 */
 float throughGobo(vec3 p){
   if (uGobo.x < .5) return 1.;
-  vec3 across = normalize(cross(vec3(0., 1., 1e-3), uSun)), above = cross(uSun, across);   // 顺着光看过去的左右、上下
+  vec3 wall = uSun;
+  if (dot(uGoboFace, uGoboFace) > 0.) { wall = uGoboFace; float in_ = dot(uSun, wall); p -= uSun*dot(p, wall)/(in_ < 0. ? min(in_, -.05) : max(in_, .05)); }   // 迎着光退回到那面墙上
+  vec3 across = normalize(cross(vec3(0., 1., 1e-3), wall)), above = cross(wall, across);   // 对着窗看过去的左右、上下
   vec2 q = vec2(dot(p, across), dot(p, above)) - uGoboAt.xy;
   float c = cos(uGoboAt.z), s = sin(uGoboAt.z), lit, soft = uGobo.w;
   q = vec2(c*q.x + s*q.y, c*q.y - s*q.x)/uGobo.y;
   vec2 step_ = fwidth(q);
   float grid = max(step_.x, step_.y);   // 一个像素跨几格。远处细过像素的，化成平均的亮度，才不会闪
   if (uGobo.x > 1.5) {
-    // 一排窗，每扇两格宽、三格高，隔一段墙再来一扇。照着原点的是中间那扇的正中
+    // 一排窗，每扇两格宽、三格高，隔一段墙再来一扇。照着原点的是中间那扇的正中。没有墙就是一整面玻璃，窗棂一直排下去
     soft = max(soft, grid);
-    q.x = mod(q.x + 1.8, 3.6) - 1.8;
+    float each = 2. + uGoboAt.w; q.x = mod(q.x + each*.5, each) - each*.5;
     q.y /= 1.3;
-    vec2 bar = abs(fract(q + vec2(.5, 0.)) - .5), open = smoothstep(vec2(.04 - soft), vec2(.04 + soft), min(bar, vec2(1., 1.5) - abs(q)));   // 离最近一根窗棂多远，出了窗是负的
+    vec2 bar = abs(fract(q + vec2(.5, 0.)) - .5), open = smoothstep(vec2(.04 - soft), vec2(.04 + soft), uGoboAt.w > 0. ? min(bar, vec2(1., 1.5) - abs(q)) : bar);   // 离最近一根窗棂多远，出了窗是负的
     lit = open.x*open.y;
   } else {
     // 大片的疏密，上面是一个个圆光斑：叶子的缝再小，漏下来的也是太阳的样子

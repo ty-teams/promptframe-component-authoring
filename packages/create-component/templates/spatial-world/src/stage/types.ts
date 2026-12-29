@@ -159,7 +159,7 @@ export type Light = {sun: V3; sunColor: V3; zenith: V3; horizon: V3; glow: V3; f
   /** 空气也能一刻一个样：雾起了、散了，或者这个镜头比别的浑。只写要变的，别的照 world.air */ air?: Partial<AirSettings>};
 
 /** leaves 是树叶漏下来的碎光斑，会自己轻轻晃；window 是窗格的方影。一大块干净的面加上它，立刻有远近、有时辰 */
-export type Gobo = {by: 'leaves' | 'window'; /** 一个光斑、一格窗多大，世界单位 */ size: number; /** 挡掉几成光，不写 .7 */ much?: number; /** 边有多软，按 size 的几成算 */ soft?: number; /** 顺着光看过去往右、往上挪多少。跟着时间变，影子就慢慢爬 */ at?: [number, number]; /** 转多少度 */ turn?: number};
+export type Gobo = {by: 'leaves' | 'window'; /** 一个光斑、一格窗多大，世界单位 */ size: number; /** 挡掉几成光，不写 .7 */ much?: number; /** 边有多软，按 size 的几成算 */ soft?: number; /** 顺着光看过去往右、往上挪多少。跟着时间变，影子就慢慢爬 */ at?: [number, number]; /** 转多少度 */ turn?: number; /** window 用：两扇窗之间几格宽的墙，不写 1.6；写 0 是一整面玻璃，只有窗棂的细影 */ wall?: number; /** window 用：窗开在哪面墙上，写墙朝哪边，屋里的后墙是 [0, 0, 1]。影子照真窗落：和墙平行的面上窗格方方正正，地上拉成长条，at 就是窗在墙上的位置。不写是正对着光的一扇窗，光斜了窗格会歪 */ face?: V3};
 
 /** 由时间算出来的一切。必须是时间的纯函数，不能记住上一帧。 */
 export type Path = {
