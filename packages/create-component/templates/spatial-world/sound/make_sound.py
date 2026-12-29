@@ -251,7 +251,29 @@ def going(name, much, wide):
     return play
 
 
-REAL = {'roll': roll, 'breeze': going('breeze-1', 0.4, 3.3), 'sea': going('sea-1', 0.5, 2.3), 'deep': going('deep-1', 0.9, 2.5), 'gurgle': going('gurgle-1', 0.6, 1.9), 'engine': going('engine-1', 0.5, 0), 'rapids': going('rapids-1', 0.5, 1.5), 'pen': going('pen-1', 0.5, 0), 'room': going('room-1', 0.5, 1.5), 'grass': going('grass-1', 0.5, 2.6), 'valley': going('valley-1', 0.5, 2.7), 'leaves': going('leaves-1', 0.5, 2.2),
+def strings(name, pitch, many, dark):
+    """现做一条能一直拖下去的长音，存成录音的样子：每个泛音都是挨得很近的五条，慢慢地互相错开，像一排琴在拉，不像蜂鸣器。六秒一圈，首尾接得上"""
+    rate, long, draw = 8000, 6, random.Random(pitch).random
+    rows = [(round(k * pitch * (1 + (n - 2) * 0.0035) * long) / long, 2 * math.pi * draw(), 0.35 ** abs(n - 2) * k ** -1.2 / (1 + (k * pitch / dark) ** 2)) for k in range(1, many + 1) for n in range(5)]
+    line = [sum(loud * math.sin(2 * math.pi * f * i / rate + turn) for f, turn, loud in rows) for i in range(rate * long)]
+    even = 5000 / math.sqrt(sum(v * v for v in line) / len(line))
+    TAPES[name] = rate, array('h', (int(max(-32767, min(32767, v * even))) for v in line)), 1
+
+
+def dread(a, b, gain, follow, pitch, along=None):
+    """大事要来：轻的时候只有一条很低的音垫着；越响，差半音的那条低音和两条差半音的弦冒得越多，几条互相打架，听着就拧"""
+    steady, swell = growing(gain, a, b), ease_along(along, 'gain', 1) if along else lambda t: 1
+    loud = lambda t: steady(t) * swell(t)
+    strings('dread-low', 36.7, 5, 90)
+    strings('dread-high', 110.1, 9, 330)
+    much = lambda share, more: lambda t: share * loud(t) * (loud(t) if more else 1) * window(a, b, t, 1.2, 0.12)  # 收得快：一直垫到撞上那一刻，断掉的那一下才空
+    tape_layer('dread-low', a, b, much(1.3, False), lambda t: 1, (0, 0), 0.1)
+    tape_layer('dread-low', a, b, much(0.7, True), lambda t: 16 / 15, (2.1, 2.1), 0.1)
+    tape_layer('dread-high', a, b, much(0.5, True), lambda t: 1, (0, 2.7), 0.35)
+    tape_layer('dread-high', a, b, lambda t: much(0.4, True)(t) * (0.55 + 0.45 * math.sin(0.31 * t)), lambda t: 1.06, (4.1, 1.3), 0.35)
+
+
+REAL = {'roll': roll, 'dread': dread, 'breeze': going('breeze-1', 0.4, 3.3), 'sea': going('sea-1', 0.5, 2.3), 'deep': going('deep-1', 0.9, 2.5), 'gurgle': going('gurgle-1', 0.6, 1.9), 'engine': going('engine-1', 0.5, 0), 'rapids': going('rapids-1', 0.5, 1.5), 'pen': going('pen-1', 0.5, 0), 'room': going('room-1', 0.5, 1.5), 'grass': going('grass-1', 0.5, 2.6), 'valley': going('valley-1', 0.5, 2.7), 'leaves': going('leaves-1', 0.5, 2.2),
         'wings': going('wings-1', 0.6, 1.7), 'starlings': going('starlings-1', 0.5, 2.9), 'birds': going('birds-1', 0.5, 0.012), 'flutter': going('flutter-1', 0.6, 0.02), 'taut': going('taut-1', 0.6, 0.012)}
 for layer in SOUND['layers']:
     if layer['kind'] in REAL:
@@ -376,11 +398,38 @@ def one_of(family):
     return LAST[family]
 
 
+FELT = {}
+
+
+def felt(name, speed):
+    """这条录音照这个快慢放，耳朵听着有多响：只看头 0.15 秒，500Hz 以下的先滤掉"""
+    key = name, round(speed, 2)
+    if key not in FELT:
+        rate, data, _ = recorded(name)
+        step, soft, heard = speed * rate / RATE, 0.0, 1.0
+        for k in range(min(int(0.15 * RATE), int(len(data) / step))):
+            v = data[int(k * step)]
+            soft += 0.065 * (v - soft)
+            heard += (v - soft) ** 2
+        FELT[key] = math.sqrt(heard)
+    return FELT[key]
+
+
+def even(name, speed):
+    """要乘几倍，才和同一家的几条录音原速放时一样响"""
+    family = name.split('-')[0]
+    names = [path.stem for path in Path(__file__).parent.glob(f'*/{family}-*.wav')]
+    usual = math.exp(sum(math.log(felt(one, 1)) for one in names) / len(names))
+    return min(3.0, max(0.08, usual / felt(name, speed)))
+
+
 def tape(name, start, gain, speed=1.0, pan=0.5, send=0.08, skip=0.0, length=9.0, edge=0.004, born=HAND, fade=0.0):
     """放一段 paper/ 或 knocks/ 里的录音。speed 小于 1 又慢又低，skip 是从录音的第几秒起，edge 是两头各用多久淡入淡出。
     born 是录的时候那件东西多高（米），要它演更大的就放慢；fade 越大，越往后收得越快"""
     rate, data, share = recorded(name)
     speed *= (big * HAND / born) ** -0.2  # 大一张纸，翻得慢、声音低
+    if big != 1 and name.split('-')[0] in ('tile', 'book', 'door', 'crack'):  # 同是木牌，几条录音本来就差十几分贝，演一栋楼放得很慢时差得更多，一串撞过去就忽响忽轻。照耳朵听到的拉平，多响只听 gain 的
+        gain *= even(name, speed)
     wet, send = room(start, send)
     send *= share
     step = speed * rate / RATE
@@ -604,15 +653,37 @@ def creak(t, g):
 
 
 def riser(t, g):
-    """一口气往上拔，到 t 那一刻突然收住，紧接着就该是撞上的那一声。提前 1.3 秒起"""
-    steps = 26
+    """一口气往上拔，到 t 那一刻突然收住，紧接着就该是撞上的那一声。提前 1.3 秒起；写了 size，越大拔得越久（六十米的 2.3 秒），还带着几条一路往上爬的音"""
+    global big
+    long, steps = 1.3 * big ** 0.1, 26
+    steps = round(steps * long / 1.3)
+    rich, big = big > 1, 1  # 大小只管拔多久，不管声音多低：往上拔的声音一低就没劲了
     for k in range(steps):
         u = k / steps
-        left = 1.3 * (1 - u)  # 到 t 就断，漏过去一点，撞上那一下就脆了
-        burst(t - left, min(0.12, left), 0.5 * g * u ** 2.2, 0.05 + 0.5 * u * u, attack=0.05, decay=2, send=0.3)
+        left = long * (1 - u)  # 到 t 就断，漏过去一点，撞上那一下就脆了
+        burst(t - left, min(0.12, left), 0.5 * g * u ** 2.2, 0.05 + 0.5 * u * u, attack=0.05, decay=2, send=0.08 if rich else 0.3)
+    if rich:  # 五条隔八度的音一起往上爬，爬到顶的淡出去、底下的接上来，听着就一直在升
+        first, count, (wet, send) = int((t - long) * RATE), int(long * RATE), room(t - long, 0.35)
+        for voice in range(5):
+            phase = 0.0
+            for k in range(max(0, -first), min(count, N - first)):
+                u = k / count
+                high = (voice + 1.2 * u) % 5
+                phase += 2 * math.pi * 73.4 * 2 ** high / RATE
+                v = math.sin(phase) * 0.17 * g * math.sin(math.pi * high / 5) ** 2 * u ** 1.7 * min(1, (1 - u) / 0.03) / (1 + 0.48 * high)
+                for side in (0, 1):
+                    dry[side][first + k] += v
+                    wet[side][first + k] += v * send
+
+
+def sub(t, g):
+    """一沉：胸口一空的那种低音，从六十赫兹滑到三十七，拖两秒多。它后面留一段安静，比再来一声更响的还重"""
+    tone(t, 2.8, 62, 0.8 * g, attack=0.015, bend=-0.4, send=0.15, shape=4)
+    tone(t, 1.5, 124, 0.14 * g, attack=0.01, bend=-0.4, send=0.3, shape=5)  # 高八度带一点，手机喇叭才听得见
 
 
 HITS = {
+    'sub': sub,
     'splash': splash,
     'drop': drop,
     'thud': lambda t, g: (tone(t, 0.8, 74, 0.5 * g, attack=0.004, bend=-0.4, send=0.3, shape=7), burst(t, 0.25, 0.22 * g, 0.25, decay=16)),

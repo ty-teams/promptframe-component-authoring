@@ -56,7 +56,7 @@ export function chainSound(chain: Chain, beat: string, {tall, made = () => 'wood
     const second = chain.at(i), size = sizes[i]!, heavy = i === last || (accent > 0 && i % accent === 0);
     if (second - before < 0.08 && !heavy) continue;   // 挤得太密就挑着响，不然糊成一片
     before = second;
-    const gain = quiet * (full / quiet) ** (Math.log(size / least) / span) * Math.max(1, size) ** 0.16 * (accent > 0 && !heavy ? 0.62 : 1);   // 高过人的再加一点，听着才一级比一级厚
+    const gain = quiet * (full / quiet) ** (Math.log(size / least) / span) * Math.max(1, size) ** 0.12 * (accent > 0 && !heavy ? 0.62 : 1);   // 高过人的再加一点，听着才一级比一级厚
     add(STRUCK[made(i)], second, gain, size);
     if (size > 1) add('whoosh', second - 0.1, gain * 0.3, size);   // 一人高往上，倒下来先压过来一阵风
   }
