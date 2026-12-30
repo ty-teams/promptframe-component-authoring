@@ -49,11 +49,11 @@ float sunlight(vec3 p, vec3 n){
     vec3 m = mat3(uShadowMatrix)*n;
     lean = clamp(-.1111*m.xy/min(m.z*uShadowOn.x, -1e-5), -2., 2.);    // 顺着受光面的斜度比较，取得再宽也不会自己挡自己
     float wide = min(uShadowOn.z*.4, .03), found = 0.;
-    for (int i = 0; i < 12; i++) {
-      float a = float(i)*(i < 4 ? 2.094 : .7854);
-      vec2 o = vec2(cos(a), sin(a))*wide*(i > 3 ? 1. : i > 0 ? .45 : 0.);   // 正中间一眼，半路三眼，小东西才不会漏掉；最外面整整一圈，影子边上才不出一排齿
+    for (int i = 0; i < 16; i++) {
+      float a = turn + float(i)*(i < 4 ? 2.0944 : i < 9 ? 1.2566 : .8976);
+      float out_ = wide*(i > 8 ? 1. : i > 3 ? .62 : i > 0 ? .3 : 0.); vec2 o = vec2(cos(a), sin(a))*out_;   // 正中间一眼，往外三圈 3、5、7 眼：细长的叶子、绳子不会从空当里漏过去，影子边上才不出一排齿。单数，旁边那个像素转半圈正好补在中间
       float gap = q.z*uShadowOn.x + dot(lean, o) - texture2D(uShadowMap, q.xy + o).x*uShadowOn.x;
-      if (gap > .0004) { sum += gap; found += 1.; }          // 深度按 reach 的 6 倍归一，下面几个数跟着它
+      if (gap > max(.0004, out_*.17/uShadowOn.z)) { sum += gap; found += 1.; }   // 离得远、又只高出一点点的，影子散不到这里来，不算：弯的墙、起伏的地自己不挡自己。深度按 reach 的 6 倍归一，下面几个数跟着它
     }
     if (found < .5) return 1.;
     r = clamp(sum/found*uShadowOn.z*3., .001, wide);
@@ -387,7 +387,11 @@ ${FINE_GLSL}
         if (uShadowOn.x < .5) return 0.;
         vec3 q = (uShadowMatrix*vec4(p, 1.)).xyz;
         float turn = turn_(), sum = 0.;
-        for (int i = 0; i < 6; i++) sum += max(q.z - texture2D(uShadowMap, q.xy + spread_(i, 6., turn)*.006).x, 0.);
+        ivec2 last = textureSize(uShadowMap, 0) - 1;
+        for (int i = 0; i < 6; i++) {   // 影子图的四格之间匀着取。只取一格的话，薄叶子上会照出一块块方格
+          vec2 at = (q.xy + spread_(i, 6., turn)*.006)*vec2(last + 1) - .5, f = fract(at); ivec2 c = ivec2(floor(at));
+          for (int k = 0; k < 4; k++) { ivec2 o = ivec2(k & 1, k >> 1); vec2 w = mix(1. - f, f, vec2(o)); sum += w.x*w.y*max(q.z - texelFetch(uShadowMap, clamp(c + o, ivec2(0), last), 0).x, 0.); }
+        }
         return sum/6./length(vec3(uShadowMatrix[0].z, uShadowMatrix[1].z, uShadowMatrix[2].z));
       }
       void main(){
