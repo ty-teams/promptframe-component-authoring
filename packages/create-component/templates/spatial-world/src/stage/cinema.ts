@@ -84,6 +84,9 @@ float distanceAt(vec2 uv, vec3 ray){
 float hash_(vec2 p){ return fract(52.9829189*fract(dot(p, vec2(.06711056, .00583715)))); }
 `;
 
+/** solids 在透明通道里写了自己有几成是太阳直接照到的，1.002 到 1.902。光束、光晕是叠加上去的，会把这个数也加大一截：超出来的就当没写，不然整面墙会被当成照不到太阳的地方压黑 */
+const SUNNY_GLSL = 'float sunnyOf(float a){ return a > 1.95 ? 0. : clamp((a - 1.002)/.9, 0., 1.); }';
+
 /** 往这张画布上画时，只画这一块 */
 export function cropTo(target: THREE.WebGLRenderTarget, area?: Area) {
   target.scissorTest = Boolean(area);
@@ -196,9 +199,9 @@ export const cinema = <P extends Path>(settings: {
 
   const glass = extras.volume?.glass, at = glass ? 'at' : 'vUv';   // 镜头上没沾东西时，着色器一个字都不变
   const mergePass = stage({
-    ...(glass ? {...air.uniforms, ...extras.volume!.uniforms} : {}), ...view, uScene: {value: null}, uCloud: {value: null}, uContact: {value: null}, uTexel: {value: new three.Vector2()},
+    ...air.uniforms, ...(glass ? extras.volume!.uniforms : {}), ...view, uScene: {value: null}, uCloud: {value: null}, uContact: {value: null}, uTexel: {value: new three.Vector2()},
     uContactTexel: {value: new three.Vector2()}, uUse: {value: new three.Vector2()}, uCrevice: {value: new three.Vector3(-1)}, uLens: {value: new three.Vector2()}, uSunHere: {value: new three.Vector3()},
-  }, /* glsl */ `${glass ? AIR_GLSL : ''}
+  }, /* glsl */ `${AIR_GLSL}${SUNNY_GLSL}
     ${VIEW_GLSL}${glass ?? ''}
     uniform sampler2D uScene; uniform sampler2D uCloud; uniform sampler2D uContact; uniform vec2 uTexel; uniform vec2 uContactTexel; uniform vec2 uUse; uniform vec3 uCrevice;
     float away(vec2 uv){ float z = texture2D(uDepth, uv).x; return uClip.x*uClip.y/mix(uClip.y, uClip.x, z); }
@@ -223,6 +226,7 @@ export const cinema = <P extends Path>(settings: {
     void main(){
 ${glass ? '      vec4 skin; vec2 at = throughGlass(vUv, skin);\n' : ''}      vec4 raw = texture2D(uScene, ${at}); vec3 color = max(raw.rgb, vec3(0.));   // 着色器算出的无效值在这里归零，不让虚焦和泛光摊开。取值写在前面、常量写在后面：软件渲染只在这个顺序下得到 0
       if (uUse.x > 0.) {
+        vec3 ray = rayAt(${at}), veil = min(throughAir(vec3(0.), uEye, uEye + ray*distanceAt(${at}, ray)), color); color -= veil;   // 隔着雾、霾看过去，暗下去的只是东西自己，前面那层空气照旧亮着。先拿开，压完再放回来
         float here = away(${at}), weight = 0.; vec4 sum = vec4(0.);
         for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
           vec2 uv = ${at} + uContactTexel*vec2(x, y);
@@ -238,11 +242,12 @@ ${glass ? '      vec4 skin; vec2 at = throughGlass(vUv, skin);\n' : ''}      vec
         float backdrop = max(smoothstep(.35, .5, here/uClip.y), smoothstep(16000., 24000., here/uClip.x));
         float shaded = 1. - smoothstep(.8, 2.5, top);
         if (uCrevice.x >= 0.) { dim = color*mix(uCrevice, vec3(1.), sum.a); shaded = 1. - smoothstep(8., 14., top); }   // 晒着的白纸是 3 到 5，都压；亮过 14 的是灯和火，不压
-        float sunny = clamp((raw.a - 1.002)/.998, 0., 1.);   // 材质写了自己有几成是太阳直接照到的：那几成归接触影管，遮蔽压的是剩下的天光和灯光
+        float sunny = sunnyOf(raw.a);                      // 那几成归接触影管，遮蔽压的是剩下的天光和灯光
         vec2 thin = seams(${at}, spot(${at}), sunny);
         if (raw.a > 1.001 && uCrevice.x < 0.) color = mix(color, mix(color, dim*mix(.35, 1., thin.x), 1. - smoothstep(.8, 2.5, top*(1. - sunny)))*(1. - sunny) + color*sunny*thin.y*mix(.55, 1., thin.x), uUse.x*(1. - backdrop));
         else color = mix(color, dim*mix(.5, 1., thin.x), uUse.x*shaded*(1. - backdrop));${lamps ? `
         color += sum.rgb*(color/(top + .25))*uUse.x*(1. - backdrop);   // 映过来的光单独加：亮处的纸也要能染上旁边的颜色` : ''}
+        color += veil;
       }
       // 低分辨率的云用九点平均放大。这种抖动图案每 3x3 格正好均匀，所以九点要等权，颗粒才会完全抹平
       vec4 c = vec4(0.);
