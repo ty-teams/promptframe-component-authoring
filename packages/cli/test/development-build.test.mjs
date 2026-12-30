@@ -86,6 +86,16 @@ test('public capture keeps the canonical resource artifact path and exact captur
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
+test('sound outside public/ does not use up the source budget of the preview', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'pf-build-sound-'));
+  try {
+    const paths = await developmentFixture(root);
+    await writeFile(join(root, 'mix.wav'), Buffer.alloc(17 * 1024 * 1024)); paths.push('mix.wav');
+    const built = await buildDevelopmentContents(captureDevelopmentFiles(root, paths, { maximumFiles: 64, maximumBytes: 32 * 1024 * 1024 }));
+    assert.ok(built.entries.component);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
 test('real Vite builds exactly the common-checked capture, without live files/config/scripts, and produces stable independent ESM bytes', async () => {
   const root = await mkdtemp(join(tmpdir(), 'pf-captured-build-test-'));
   try {
