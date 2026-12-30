@@ -36,10 +36,11 @@ export async function buildDevelopmentContents(
   const files = contents.readFiles(), layout = readComponentSourceLayout(files);
   // Pictures, sound and models go from the capture straight into the output. The compiler is told their names, so
   // an import of one still gets its own message, but it never needs the bytes. JSON is the one type source can import.
-  // Sound kept elsewhere, such as recordings and a mix in progress, cannot be imported either and stays out of the budget.
+  // Sound and pictures kept elsewhere, such as a mix in progress or reference stills, cannot be imported either and stay
+  // out of the budget.
   const publicPath = (path: string) => /^public\/(.+)$/u.exec(componentSourceLocalName(layout, path) ?? '')?.[1];
   const compiled = new DevelopmentContents(files.map(file => (publicPath(file.path) && !file.path.endsWith('.json'))
-    || /\.(?:wav|flac|mp3|ogg|m4a|aac|aiff?)$/iu.test(file.path)
+    || /\.(?:wav|flac|mp3|ogg|m4a|aac|aiff?|png|jpe?g|webp|gif|avif|svg)$/iu.test(file.path)
     ? { path: file.path, bytes: new Uint8Array() } : file), { maximumFiles: 2048, maximumBytes: 16 * 1024 * 1024 });
   const input = JSON.stringify({ sourceRevision: contents.revision,
     files: compiled.readFiles().map(file => ({ path: file.path, base64: Buffer.from(file.bytes).toString('base64') })) });

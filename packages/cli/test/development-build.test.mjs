@@ -86,12 +86,12 @@ test('public capture keeps the canonical resource artifact path and exact captur
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-test('sound outside public/ does not use up the source budget of the preview', async () => {
+test('sound and pictures outside public/ do not use up the source budget of the preview', async () => {
   const root = await mkdtemp(join(tmpdir(), 'pf-build-sound-'));
   try {
     const paths = await developmentFixture(root);
-    await writeFile(join(root, 'mix.wav'), Buffer.alloc(17 * 1024 * 1024)); paths.push('mix.wav');
-    const built = await buildDevelopmentContents(captureDevelopmentFiles(root, paths, { maximumFiles: 64, maximumBytes: 32 * 1024 * 1024 }));
+    for (const name of ['mix.wav', 'still.jpg']) { await writeFile(join(root, name), Buffer.alloc(17 * 1024 * 1024)); paths.push(name); }
+    const built = await buildDevelopmentContents(captureDevelopmentFiles(root, paths, { maximumFiles: 64, maximumBytes: 48 * 1024 * 1024 }));
     assert.ok(built.entries.component);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
