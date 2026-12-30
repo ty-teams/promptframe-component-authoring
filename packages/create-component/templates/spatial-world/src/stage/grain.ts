@@ -146,14 +146,17 @@ export const FINE_GLSL = /* glsl */ `
     uniform sampler2D uGrain;
     vec4 finer(vec3 p, vec3 m, int many, out vec3 up){   // many：叠几层，从最细的叠起，最多 3
       vec3 w = sides(m), dx = dFdx(p), dy = dFdy(p); vec4 sum = vec4(0.); up = vec3(0.);
-      float foot = sqrt(length(dx)*length(dy)) + 1e-12, top = floor(log(1./(foot*50.))/log(${FINER}.));      // foot：一个像素盖住几张
+      vec3 ex = dFdx(vWorld), ey = dFdy(vWorld); float slant = clamp(length(cross(ex, ey))/max(max(dot(ex, ex), dot(ey, ey)), 1e-20), .01, 1.), flat_ = smoothstep(.04, .2, slant);   // 看过去有多斜，1 是正对着
+      float foot = sqrt(length(dx)*length(dy)*slant) + 1e-12, top = floor(log(1./(foot*50.))/log(${FINER}.));      // foot：一个像素盖住几张。斜着看按窄的那个方向算，不然花纹横着放大、竖着压扁，平看过去的田像起了浪；再斜就淡掉
+      if (flat_ <= 0.) return sum;
       for (int i = 0; i < many; i++) {
         float k = top - float(i); if (k < 0.) break;
-        float times = pow(${FINER}., k), px = 1./(foot*times), show = smoothstep(50., 210., px)*(1. - smoothstep(6000., 34000., px)); vec3 q = p*times + k*vec3(.37, .71, .13), qx = dx*times, qy = dy*times;
+        float times = pow(${FINER}., k), px = 1./(foot*times), show = flat_*smoothstep(50., 210., px)*(1. - smoothstep(6000., 34000., px)); vec3 q = p*times + k*vec3(.37, .71, .13), qx = dx*times, qy = dy*times;
         if (w.x > 0.) { vec4 t = (textureGrad(uGrain, q.yz, qx.yz, qy.yz)*2. - 1.0039)*w.x*show; sum += t; up.yz += t.rg; }
         if (w.y > 0.) { vec4 t = (textureGrad(uGrain, q.zx, qx.zx, qy.zx)*2. - 1.0039)*w.y*show; sum += t; up.zx += t.rg; }
         if (w.z > 0.) { vec4 t = (textureGrad(uGrain, q.xy, qx.xy, qy.xy)*2. - 1.0039)*w.z*show; sum += t; up.xy += t.rg; }
       }
+      up *= smoothstep(.05, .7, slant);   // 斜着看，一点高低就显得很陡，收一收
       return sum;
     }`;
 
