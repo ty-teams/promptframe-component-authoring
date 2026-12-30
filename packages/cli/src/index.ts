@@ -126,6 +126,22 @@ import { capturePreviewResourceFile, clearPreviewResourceDraft, previewResourceP
 const command = process.argv[2] ?? 'help';
 const args = process.argv.slice(3);
 
+/** One command asks the same rules about the same bytes more than once: first to stop on an error, then to list the
+ * warnings. These rules read nothing but their input, so the whole input is the key and one answer serves both. */
+function answeredOnce<Input, Answer>(evaluate: (input: Input) => Answer): (input: Input) => Answer {
+  const answers = new Map<string, Answer>();
+  return input => {
+    const key = createHash('sha256').update(JSON.stringify(input)).digest('hex');
+    if (!answers.has(key)) answers.set(key, evaluate(input));
+    return answers.get(key)!;
+  };
+}
+const securityPolicyReceipt = answeredOnce(evaluatePromptFrameSecurityPolicySource);
+const layoutPolicyReport = answeredOnce(evaluatePromptFrameLayoutPolicy);
+const dependencyPolicyReceipt = answeredOnce(evaluatePromptFrameDependencyPolicy);
+const runtimeSourcePaths = answeredOnce((input: { code: Array<[string, string]>; entries: string[] }) =>
+  componentRuntimeSourcePaths(new Map(input.code), input.entries));
+
 const REQUIRED_COMPONENT_FILES = PROMPTFRAME_PUBLIC_STANDARD_POLICY.requiredFiles;
 const CLI_AUTH_CONTRACT_VERSION = 'cli-auth.v0.1.0';
 const DEFAULT_CLI_LOGIN_SCOPES = ['component.upload', 'component.status.read'];
@@ -1200,7 +1216,7 @@ function readScaffoldMetadata(dir: string): ScaffoldMetadata | undefined {
 function evaluateDirectoryDependencyPolicy(dir: string): PromptFrameDependencyPolicyReceipt {
   const manifest = parseComponentManifest(normalizeLegacyManifest(JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'))));
   const context=componentSourceWorkspaceContext(dir),prefix=context?context.module.path+'/':'';
-  return evaluatePromptFrameDependencyPolicy({
+  return dependencyPolicyReceipt({
     packageJson: readPackageManifest(join(dir, 'package.json')),
     lockfilePresent: hasPackageManagerLockfile(dir),
     runtimeEntryPaths: [manifest.entry.sourcePath, manifest.entry.propsSchemaPath, 'src/index.ts'].map(path=>prefix+path),
@@ -4586,7 +4602,7 @@ function layoutPolicyDiagnostics(
   manifest: ComponentManifest,
   options: ComponentDirectoryValidationOptions = {},
 ): ComponentDiagnostic[] {
-  return evaluatePromptFrameLayoutPolicy({
+  return layoutPolicyReport({
     manifest,
     componentSourceText: readIfExists(join(dir, manifest.entry.sourcePath)),
     files: collectLayoutPolicyTextFiles(dir, manifest.entry.sourcePath, options),
@@ -4648,9 +4664,9 @@ function checkedPackageFiles(dir: string): Array<{ name: string; data: Buffer }>
   const files = collectPackageFiles(dir), context = componentSourceWorkspaceContext(dir);
   const manifest = parseComponentManifest(normalizeLegacyManifest(JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'))));
   const code = files.filter(file => /\.[mc]?[jt]sx?$/iu.test(file.name));
-  const runtime = componentRuntimeSourcePaths(new Map(code.map(file => [file.name, file.data.toString('utf8')])),
-    [manifest.entry.sourcePath, manifest.entry.propsSchemaPath, 'src/index.ts']
-      .map(name => join(context?.module.path ?? '', name).replaceAll('\\', '/')));
+  const runtime = runtimeSourcePaths({ code: code.map(file => [file.name, file.data.toString('utf8')]),
+    entries: [manifest.entry.sourcePath, manifest.entry.propsSchemaPath, 'src/index.ts']
+      .map(name => join(context?.module.path ?? '', name).replaceAll('\\', '/')) });
   return files.filter(file => !code.includes(file) || runtime.has(file.name));
 }
 
@@ -4693,7 +4709,7 @@ function validateSecurityPolicy(dir: string, options: ComponentDirectoryValidati
 }
 
 function firstBlockingSecurityFindingFromEvaluator(file: string, source: string, audioEntry: boolean): PromptFrameSecurityPolicyFinding | undefined {
-  const receipt = evaluatePromptFrameSecurityPolicySource({ file, source, audioEntry });
+  const receipt = securityPolicyReceipt({ file, source, ...(audioEntry && { audioEntry }) });
   return receipt.findings.find((finding) => (
     shouldScanSecurityRule(file, finding.ruleId) && finding.action !== 'warn'
   ));
@@ -4705,7 +4721,7 @@ function securityPolicyWarningDiagnostics(dir: string): ComponentDiagnostic[] {
   for (const entry of checkedPackageFiles(dir)) {
     if (!isSecurityScannableFile(entry.name)) continue;
     const source = entry.data.toString('utf8');
-    const receipt = evaluatePromptFrameSecurityPolicySource({ file: entry.name, source });
+    const receipt = securityPolicyReceipt({ file: entry.name, source });
     for (const finding of receipt.findings) {
       if (finding.action !== 'warn' || !shouldScanSecurityRule(entry.name, finding.ruleId)) continue;
       const seen = warnings.get(finding.ruleId);
