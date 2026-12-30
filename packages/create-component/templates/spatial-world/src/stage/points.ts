@@ -3,9 +3,9 @@
  *
  *   const dust = createPoints(stage, {count: 3000, color: [2, 1.3, .6], size: .02,
  *     place: (i, random) => ({from: words.samplePoint(random), to: latticePoint(i)})});
- *   dust.update({travel, alpha, height});     // travel 从 0 走到 1
+ *   dust.update({travel, alpha, height});     // travel 从 0 走到 1，alpha 多亮，height 是 update 收到的那个
  *
- * 位置由时间直接算出，跳到任意一帧结果都一样。放进 world.build 返回的 front 里，会叠在云和透镜前面。
+ * 位置由时间直接算出，跳到任意一帧结果都一样。把 `.points` 放进 build 返回的 front 里，会叠在云和透镜前面。
  */
 import {seededRandom} from './maths';
 import type {Stage, V3} from './types';
