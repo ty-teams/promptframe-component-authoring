@@ -97,8 +97,9 @@ function trace(points: P2[], loop: boolean, round: number, rim: number): Spot[] 
     const turn = Math.atan2(a.x * b.y - a.y * b.x, a.x * b.x + a.y * b.y);
     const straight = (n: P2) => (d: number): P2 => [p[0] - n[0] * d, p[1] - n[1] * d];
     if (Math.abs(turn) < 0.42) {
-      const l = Math.hypot(na[0] + nb[0], na[1] + nb[1]) || 1;
-      const n: P2 = [(na[0] + nb[0]) / l, (na[1] + nb[1]) / l];
+      const [x, y] = [na[0] * a.far + nb[0] * b.far, na[1] * a.far + nb[1] * b.far];   // 朝向跟着长的那段走，直的地方才还是直的
+      const l = Math.hypot(x, y) || 1;
+      const n: P2 = [x / l, y / l];
       return {spots: [{at: p, n, edge: 0, inward: straight(n)}], sharp: false};
     }
     const half = Math.tan(Math.min(Math.abs(turn), 3) / 2);
@@ -124,16 +125,23 @@ function trace(points: P2[], loop: boolean, round: number, rim: number): Spot[] 
     const next = corners[(i + 1) % size]!;
     if (!loop && i === size - 1) return;
     const [a, b] = [spots[spots.length - 1]!, next.spots[0]!];
-    const long = Math.hypot(b.at[0] - a.at[0], b.at[1] - a.at[1]);
-    const between = (u: number, edge: number) => {
-      const n: P2 = [mix(a.n[0], b.n[0], u), mix(a.n[1], b.n[1], u)];
-      const at: P2 = [mix(a.at[0], b.at[0], u), mix(a.at[1], b.at[1], u)];
+    const [x, y] = [b.at[0] - a.at[0], b.at[1] - a.at[1]];
+    const long = Math.hypot(x, y) || 1e-9;
+    // 拐得缓的地方是弧线：两点之间照两头的朝向弯过去，不然明暗是圆的、外形却是一段一段的
+    const bend = [a.n, b.n].reduce((sum, n) => sum + Math.abs(Math.asin(Math.max(-1, Math.min(1, (n[0] * x + n[1] * y) / long)))), 0);
+    const many = Math.min(12, Math.ceil(bend / 0.08 - 0.2));
+    const between = (u: number) => {
+      const [p, q] = [many > 1 ? u * (1 - u) * (1 - u) : 0, many > 1 ? u * u * (1 - u) : 0], s = many > 1 ? u * u * (3 - 2 * u) : u;
+      const at = [0, 1].map(k => { const way = k ? 1 : -1; return mix(a.at[k]!, b.at[k]!, s) + way * long * (p * a.n[1 - k]! - q * b.n[1 - k]!); }) as P2;
+      const l = Math.hypot(mix(a.n[0], b.n[0], u), mix(a.n[1], b.n[1], u)) || 1;
+      const n: P2 = [mix(a.n[0], b.n[0], u) / l, mix(a.n[1], b.n[1], u) / l];
+      const edge = Math.max(0, sharp ? 1 - (u * long) / rim : 0, next.sharp ? 1 - ((1 - u) * long) / rim : 0);
       push({at, n, edge, inward: d => [at[0] - n[0] * d, at[1] - n[1] * d]});
     };
-    const both = sharp && next.sharp;
-    if (long < rim * (both ? 2 : 1)) { if (both) between(0.5, 1 - long / 2 / rim); return; }
-    if (sharp) between(rim / long, 0);
-    if (next.sharp) between(1 - rim / long, 0);
+    const stops = Array.from({length: Math.max(0, many - 1)}, (_, k) => (k + 1) / many);
+    if (sharp && next.sharp && long < rim * 2) stops.push(0.5);
+    else if (long >= rim) stops.push(...(sharp ? [rim / long] : []), ...(next.sharp ? [1 - rim / long] : []));
+    stops.sort((p, q) => p - q).forEach(between);
   });
   if (loop) push(out[0]!);
   return out;
@@ -260,21 +268,22 @@ export function createWorkshop(stage: Stage, {size = 1}: {size?: number} = {}) {
         })));
       }
       const m = pose(put);
-      const side = (out: V3, right: V3, up: V3): Side => ({at: shift(m, out.map((x, i) => x * half[i]!) as V3), out: face(m, out), right: face(m, right).map(x => x * Math.abs(dot(right, half))) as V3, up: face(m, up).map(x => x * Math.abs(dot(up, half))) as V3, skin});
+      const flat = half.map(x => x - Math.max(0, r - round * 1.6)) as V3;   // 圆角倒得大，平的那块就小一圈，铆钉和板缝只排在平的地方
+      const side = (out: V3, right: V3, up: V3): Side => ({at: shift(m, out.map((x, i) => x * half[i]!) as V3), out: face(m, out), right: face(m, right).map(x => x * Math.abs(dot(right, flat))) as V3, up: face(m, up).map(x => x * Math.abs(dot(up, flat))) as V3, skin});
       return {
         top: side([0, 1, 0], [1, 0, 0], [0, 0, -1]), bottom: side([0, -1, 0], [1, 0, 0], [0, 0, 1]),
         front: side([0, 0, 1], [1, 0, 0], [0, 1, 0]), back: side([0, 0, -1], [-1, 0, 0], [0, 1, 0]),
         right: side([1, 0, 0], [0, 0, -1], [0, 1, 0]), left: side([-1, 0, 0], [0, 0, 1], [0, 1, 0]),
       };
     },
-    /** 车件。首尾写同一个点就是空心的圈（轮圈、垫圈）。sides 写了就是棱柱：6 是螺母，4 是方柱。
+    /** 车件。首尾写同一个点就是空心的圈（轮圈、垫圈）。sides 写 10 以内是棱柱：6 是螺母，4 是方柱；写得多只是更圆。
      *  open: [从, 到] 剖开一块看里面，弧度，0 朝前、往右为正；要看得出壁厚，轮廓画成空心的圈。section 是断面用的料。
      *  还回能排铆钉的线：hoop(高)、disc(半径)、line(角度, 从多高, 到多高) */
     turned(points: P2[], matter: Skin, put: Put & {round?: number; sides?: number; open?: [number, number]; section?: Skin} = {}) {
       const skin = toned(matter);
       const spots = profile(points, put.round ?? round);
       const sides = put.sides ?? sidesOf(Math.max(...points.map(p => p[0])));
-      revolve(spots, upright, skin, put, sides, !!put.sides, false, put.open);
+      revolve(spots, upright, skin, put, sides, sides <= 10, false, put.open);
       // 缺口两边的断面
       if (put.open) for (const [a, way] of [[put.open[0], 1], [put.open[1], -1]] as const) {
         const {spot, three: join} = begin(put.section ?? skin, put);
@@ -507,7 +516,7 @@ export function createWorkshop(stage: Stage, {size = 1}: {size?: number} = {}) {
         declare: `uniform highp sampler3D uCrowd; uniform vec3 uCrowdLow; uniform vec3 uCrowdSpan; uniform vec3 uAge;
           float crowd(vec3 p){ return texture(uCrowd, (p - uCrowdLow)/uCrowdSpan).r; }
           ${declare}`,
-        surface: aged(size, crowd.reach, kinds) + surface,
+        surface: aged(size, kinds) + surface,
       });
       return {...solids, dispose() { solids.dispose(); crowd.map.dispose(); }};
     },
@@ -579,30 +588,35 @@ function crowding(three: typeof THREE, position: number[], faces: number[]) {
   map.minFilter = map.magFilter = three.LinearFilter;
   map.unpackAlignment = 1;
   map.needsUpdate = true;
-  return {map, low: new three.Vector3(...from), span: new three.Vector3(w * cell, h * cell, d * cell), reach: cell * 2.4};
+  return {map, low: new three.Vector3(...from), span: new three.Vector3(w * cell, h * cell, d * cell)};
 }
 
 /** 每一块按自己的料上花纹，再一起变旧。vSkin：料、离棱角多近（负的是积了多少脏）、刀纹走到哪、这一块自己的深浅 */
-const aged = (size: number, reach: number, kinds: Set<number>) => {
+const aged = (size: number, kinds: Set<number>) => {
   const f = (x: number) => x.toFixed(5);
   const s = 1 / size;
   return /* glsl */ `{
     int kind = int(vSkin.x + .5);
     float edge = max(vSkin.y, 0.), own = vSkin.w;
     vec3 m = normalize(vOwnN);
-    vec4 mass = ownNoise(${f(1.3 * s)}), grit = ownNoise(${f(7 * s)}), dirt = ownNoise(${f(24 * s)}), speck = ownNoise(${f(75 * s)});
-    albedo *= (.88 + .24*own)*(.88 + .24*speck.b); rough += .16*(speck.g - .5);          // 贴到跟前才看得见的细颗粒
+    vec4 mass = ownNoise(${f(1.3 * s)}), grit = ownNoise(${f(7 * s)}), dirt = ownNoise(${f(24 * s)});
+    vec3 up; vec4 fine = finer(vOwn*${f(2.3 * s)} + vApart.xyz*3., m, 2, up);              // 细孔、细划痕，镜头多近就细到多小
+    vec4 more = fine.abba*vec4(.20, .16, .36, 0.); grit += more; dirt += more;             // 贴近了，锈边、掉漆的断口也跟着细下去
+    albedo *= (.88 + .24*own)*(1. + (kind == ${PLAIN} ? .06 : .15)*fine.a + .1*min(fine.b, 0.));
+    rough += .13*fine.a;
+    n = leaned(n, vOwn, up*vUnit*(kind == ${CAST} ? .3 : kind == ${WOOD} || kind == ${CLOTH} ? 0. : kind == ${POURED} ? .4 : .02));
     if (kind == ${CAST}) {
-      albedo *= .75 + .5*mass.r;
+      albedo *= (.88 + .24*mass.r)*(.86 + .28*dirt.b);
       rough += .22*(grit.g - .5) - .12*edge;
       n = ownBump(ownBump(n, ${f(5 * s)}, ${f(0.0005 * size)}), ${f(22 * s)}, ${f(0.0004 * size)});
     } else if (kind == ${CUT}) {
       vec3 q = vec3(vSkin.z*${f(18 * s)} + own*7., .37 + own, 0.);
       vec4 line = noiseOn(q, vec3(0., 0., 1.));
-      albedo *= (.78 + .36*line.b)*(.7 + .6*mass.r);
-      rough += .4*(line.g - .5) + .3*(mass.g - .45) + .15*(grit.b - .5);
+      albedo *= (.78 + .36*line.b)*(.88 + .24*mass.r);
+      rough += .4*(line.g - .5) + .2*(mass.g - .45) + .15*(grit.b - .5);
       n = bumped(n, q, ${f(0.0005 * size)}*vUnit, vec3(0., 0., 1.));
-    } else if (kind == ${WOOD}) ${wood({scale: 2.2 * s}).surface.replace(/vOwn\.xyz/g, 'vGrain').replace(/vOwnN\.xyz/g, 'cross(dFdx(vGrain), dFdy(vGrain))')}
+    }
+${kinds.has(WOOD) ? `    else if (kind == ${WOOD}) ${wood({scale: 2.2 * s}).surface.replace(/vOwn\.xyz/g, 'vGrain').replace(/vOwnN\.xyz/g, 'cross(dFdx(vGrain), dFdy(vGrain))')}` : ''}
 ${kinds.has(CLOTH) ? `    else if (kind == ${CLOTH}) { ${woven({scale: 12 * s}).surface}
       float thin = 1. - max(dot(n, normalize(cameraPosition - vWorld)), 0.);
       albedo *= .8 + .9*thin*thin;                                                        // 绒毛在边上发亮
@@ -623,29 +637,32 @@ ${kinds.has(POURED) ? `    else if (kind == ${POURED}) {
     }` : ''}
 
     if (kind == ${COAT}) {
-      albedo *= .8 + .4*mass.r;
-      rough += .16*(grit.g - .5) + .2*(mass.g - .5);
+      albedo *= .93 + .14*mass.r; coat = .45;                                                 // 漆是刷匀的，不该有一团团的云；面上那层清漆另有一道窄的反光
+      rough += .12*(grit.g - .5) + .14*(mass.g - .5);
       float bite = mass.g*.4 + grit.g*.35 + dirt.g*.25, line = .98 - uAge.x*(.4 + .5*edge*edge);
       float soft = max(.014, fwidth(bite - line)*.9);
       float a = clamp((bite - line + .012 + .07*mass.a*dirt.r)/soft, 0., 1.), b = clamp((bite - line)/soft, 0., 1.);
       float under = a*a*(3. - 2.*a), bare = b*b*(3. - 2.*b), rust = smoothstep(.4, .62, mass.a);   // 漆皮边上先露一圈底漆，再露铁
       float thick = (a*(1. - a) + b*(1. - b))/soft;                                                  // 两道边都有厚度，用噪声自己的坡度算才没有锯齿
-      n = ownBump(ownBump(n, ${f(7 * s)}, ${f(0.0005 * size)} - thick*${f(0.00025 * size)}), ${f(24 * s)}, -thick*${f(0.00015 * size)});
+      n = ownBump(ownBump(n, ${f(7 * s)}, ${f(0.0002 * size)} - thick*${f(0.00025 * size)}), ${f(24 * s)}, -thick*${f(0.00015 * size)});
       albedo = mix(albedo, vec3(.13, .048, .028), under*.85);
       albedo = mix(albedo, mix(vec3(.3, .28, .26), vec3(.09, .036, .016), rust), bare);
-      metal = bare*(1. - .85*rust); rough = mix(rough, mix(.6, .4 + .4*rust, bare), under);
+      metal = bare*(1. - .85*rust); rough = mix(rough, mix(.6, .4 + .4*rust, bare), under); coat *= 1. - under;
     } else if (kind != ${PLAIN} && kind < ${POURED}) {
       float shiny = uAge.x*2.*smoothstep(.3, .9, edge*.85 + (grit.g + mass.b - 1.)*.6);   // 棱角摸得多，磨得发亮
       albedo *= 1. + (kind == ${CAST} ? 1.8 : .3)*shiny; rough = mix(rough, max(rough - .18, .2), min(shiny, 1.));
     }
 
-    vec3 probe = vLocal + m*${f(reach)};
+    vec3 probe = vLocal + m*2.4*uCrowdSpan.x/float(textureSize(uCrowd, 0).x);   // 往外探两格多。从贴图自己量，不写死在代码里，一部片里的几件才共用一份着色器
     float drip = noiseOn(vec3(vOwn.x, vOwn.y*.06, vOwn.z)*${f(9 * s)}, m).g;
     float nook = max(smoothstep(.12, .36, crowd(probe) + .2*(grit.g - .5) + .1*(dirt.g - .5)), max(-vSkin.y, 0.)*(.4 + 1.2*grit.g));
     float run = smoothstep(.16, .42, max(crowd(probe + vec3(0., ${f(0.02 * size)}, 0.)), crowd(probe + vec3(0., ${f(0.045 * size)}, 0.))*.8))*smoothstep(.42, .7, drip)*step(abs(m.y), .8);
-    float oil = clamp(uAge.y*(1.5*nook + .9*run + .35*smoothstep(.55, .8, mass.g) + .16*smoothstep(.6, .75, dirt.b)), 0., .94);
-    albedo = mix(albedo, vec3(.012, .009, .006), oil); rough = mix(rough, .5, oil*.8); metal *= 1. - oil;
+    // 脏是有来路的：缝里积着，从缝和接头往下淌，朝上的面留一片片水印。不是一团云飘在上面
+    float wall = 1. - smoothstep(.55, .85, abs(m.y)), old_ = smoothstep(.42, .72, mass.g);
+    float film = old_*mix(.7*smoothstep(.5, .72, grit.g*.7 + dirt.g*.3), .8*smoothstep(.5, .74, drip), wall);
+    float oil = clamp(uAge.y*(1.5*nook + .9*run + .3*film + .16*smoothstep(.6, .75, dirt.b))*(1. + .5*fine.a), 0., .94);
+    albedo = mix(albedo, vec3(.012, .009, .006), oil); rough = mix(rough, .5, oil*.8); metal *= 1. - oil; coat *= 1. - oil;
     float ash = clamp(uAge.z*smoothstep(.35, .95, m.y)*(.5 + 1.1*grit.r)*(1. + nook), 0., .9);
-    albedo = mix(albedo, vec3(.2, .18, .15), ash); rough = mix(rough, .95, ash); metal *= 1. - ash;
+    albedo = mix(albedo, vec3(.2, .18, .15), ash); rough = mix(rough, .95, ash); metal *= 1. - ash; coat *= 1. - ash;
   }`;
 };
