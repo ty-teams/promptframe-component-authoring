@@ -512,11 +512,11 @@ export function createWorkshop(stage: Stage, {size = 1}: {size?: number} = {}) {
       [position, normal, tint, skinned, grain, faces] = [[], [], [], [], [], []];
       const solids = createSolids(stage, {
         geometry, color: [1, 1, 1], ...more,
-        uniforms: {...uniforms, uCrowd: {value: crowd.map}, uCrowdLow: {value: crowd.low}, uCrowdSpan: {value: crowd.span}, uAge: {value: new three.Vector3(wear, grime, dust)}},
-        declare: `uniform highp sampler3D uCrowd; uniform vec3 uCrowdLow; uniform vec3 uCrowdSpan; uniform vec3 uAge;
+        uniforms: {...uniforms, uCrowd: {value: crowd.map}, uCrowdLow: {value: crowd.low}, uCrowdSpan: {value: crowd.span}, uAge: {value: new three.Vector3(wear, grime, dust)}, uMake: {value: size}},
+        declare: `uniform highp sampler3D uCrowd; uniform vec3 uCrowdLow; uniform vec3 uCrowdSpan; uniform vec3 uAge; uniform float uMake;
           float crowd(vec3 p){ return texture(uCrowd, (p - uCrowdLow)/uCrowdSpan).r; }
           ${declare}`,
-        surface: aged(size, kinds) + surface,
+        surface: aged(kinds) + surface,
       });
       return {...solids, dispose() { solids.dispose(); crowd.map.dispose(); }};
     },
@@ -591,16 +591,17 @@ function crowding(three: typeof THREE, position: number[], faces: number[]) {
   return {map, low: new three.Vector3(...from), span: new three.Vector3(w * cell, h * cell, d * cell)};
 }
 
+/** 现成材质按“东西 1 个单位大”取出来，花纹的疏密和深浅换成跟着整件的大小 */
+const fitted = (surface: string) => surface.replace(/vOwn\.\w+/g, '($&*per)').replace(/ownNoise\([\d.]+/g, '$&*per').replace(/(ownBump\(n, [\d.]+), ([\d.]+)/g, '$1*per, $2*big').replace(/\*vUnit/g, '$&*big');
+
 /** 每一块按自己的料上花纹，再一起变旧。vSkin：料、离棱角多近（负的是积了多少脏）、刀纹走到哪、这一块自己的深浅 */
-const aged = (size: number, kinds: Set<number>) => {
-  const f = (x: number) => x.toFixed(5);
-  const s = 1 / size;
-  return /* glsl */ `{
+const aged = (kinds: Set<number>) => /* glsl */ `{
+    float big = uMake, per = 1./uMake;                                                     // 整件多大。走参数，不写死在代码里，大大小小的几件才共用一份着色器
     int kind = int(vSkin.x + .5);
     float edge = max(vSkin.y, 0.), own = vSkin.w;
     vec3 m = normalize(vOwnN);
-    vec4 mass = ownNoise(${f(1.3 * s)}), grit = ownNoise(${f(7 * s)}), dirt = ownNoise(${f(24 * s)});
-    vec3 up; vec4 fine = finer(vOwn*${f(2.3 * s)} + vApart.xyz*3., m, 2, up);              // 细孔、细划痕，镜头多近就细到多小
+    vec4 mass = ownNoise(1.3*per), grit = ownNoise(7.*per), dirt = ownNoise(24.*per);
+    vec3 up; vec4 fine = finer(vOwn*2.3*per + vApart.xyz*3., m, 2, up);                    // 细孔、细划痕，镜头多近就细到多小
     vec4 more = fine.abba*vec4(.20, .16, .36, 0.); grit += more; dirt += more;             // 贴近了，锈边、掉漆的断口也跟着细下去
     albedo *= (.88 + .24*own)*(1. + (kind == ${PLAIN} ? .06 : .15)*fine.a + .1*min(fine.b, 0.));
     rough += .13*fine.a;
@@ -608,32 +609,32 @@ const aged = (size: number, kinds: Set<number>) => {
     if (kind == ${CAST}) {
       albedo *= (.88 + .24*mass.r)*(.86 + .28*dirt.b);
       rough += .22*(grit.g - .5) - .12*edge;
-      n = ownBump(ownBump(n, ${f(5 * s)}, ${f(0.0005 * size)}), ${f(22 * s)}, ${f(0.0004 * size)});
+      n = ownBump(ownBump(n, 5.*per, .0005*big), 22.*per, .0004*big);
     } else if (kind == ${CUT}) {
-      vec3 q = vec3(vSkin.z*${f(18 * s)} + own*7., .37 + own, 0.);
+      vec3 q = vec3(vSkin.z*18.*per + own*7., .37 + own, 0.);
       vec4 line = noiseOn(q, vec3(0., 0., 1.));
       albedo *= (.78 + .36*line.b)*(.88 + .24*mass.r);
       rough += .4*(line.g - .5) + .2*(mass.g - .45) + .15*(grit.b - .5);
-      n = bumped(n, q, ${f(0.0005 * size)}*vUnit, vec3(0., 0., 1.));
+      n = bumped(n, q, .0005*big*vUnit, vec3(0., 0., 1.));
     }
-${kinds.has(WOOD) ? `    else if (kind == ${WOOD}) ${wood({scale: 2.2 * s}).surface.replace(/vOwn\.xyz/g, 'vGrain').replace(/vOwnN\.xyz/g, 'cross(dFdx(vGrain), dFdy(vGrain))')}` : ''}
-${kinds.has(CLOTH) ? `    else if (kind == ${CLOTH}) { ${woven({scale: 12 * s}).surface}
+${kinds.has(WOOD) ? `    else if (kind == ${WOOD}) ${fitted(wood({scale: 2.2}).surface).replace(/vOwn\.xyz/g, 'vGrain').replace(/vOwnN\.xyz/g, 'cross(dFdx(vGrain), dFdy(vGrain))')}` : ''}
+${kinds.has(CLOTH) ? `    else if (kind == ${CLOTH}) { ${fitted(woven({scale: 12}).surface)}
       float thin = 1. - max(dot(n, normalize(cameraPosition - vWorld)), 0.);
       albedo *= .8 + .9*thin*thin;                                                        // 绒毛在边上发亮
     }` : ''}
 ${kinds.has(POURED) ? `    else if (kind == ${POURED}) {
       vec3 face = abs(normalize(cross(dFdx(vGrain), dFdy(vGrain))));
-      vec2 q = vec2(vGrain.x, face.y > face.z ? vGrain.z : vGrain.y)*${f(s)};             // 顺着模板、横过模板
+      vec2 q = vec2(vGrain.x, face.y > face.z ? vGrain.z : vGrain.y)*per;                  // 顺着模板、横过模板
       float across = fract(q.y*26.), board = dice(vec2(floor(q.y*26.), own*91.)).x;
       vec4 line = noiseOn(vec3(q.x*2.2, q.y*60., board*9.), vec3(0., 0., 1.));
       float joint = (1. - smoothstep(.0, .06, min(across, 1. - across)))*fadeDetail(q*26.)*(.4 + 1.2*grit.g);
-      vec3 p = vOwn*${f(150 * s)};
+      vec3 p = vOwn*150.*per;
       float hole = smoothstep(.68, .76, noiseOn(p, m).g)*smoothstep(.4, .65, grit.a)*fadeDetail(p*3.);
-      float wet = noiseOn(vec3(vOwn.x, vOwn.y*.05, vOwn.z)*${f(5 * s)}, m).g*step(abs(m.y), .6);
+      float wet = noiseOn(vec3(vOwn.x, vOwn.y*.05, vOwn.z)*5.*per, m).g*step(abs(m.y), .6);
       albedo *= (.62 + .7*mass.r)*(.86 + .26*board)*(.86 + .28*line.b)*(1. - .4*joint)*(1. - .55*hole);
       albedo *= mix(vec3(1.), vec3(.5, .47, .42), smoothstep(.5, .72, wet)*smoothstep(.3, .6, mass.g));   // 水渍
       albedo = mix(albedo, uColor*vTint.rgb*1.25, .5*smoothstep(.35, .9, edge*(.5 + grit.g)));             // 棱角磕白了
-      n = ownBump(ownBump(n, ${f(6 * s)}, ${f(0.0022 * size)}), ${f(24 * s)}, ${f(0.0009 * size)}*(1. + 2.*hole));
+      n = ownBump(ownBump(n, 6.*per, .0022*big), 24.*per, .0009*big*(1. + 2.*hole));
     }` : ''}
 
     if (kind == ${COAT}) {
@@ -644,7 +645,7 @@ ${kinds.has(POURED) ? `    else if (kind == ${POURED}) {
       float a = clamp((bite - line + .012 + .07*mass.a*dirt.r)/soft, 0., 1.), b = clamp((bite - line)/soft, 0., 1.);
       float under = a*a*(3. - 2.*a), bare = b*b*(3. - 2.*b), rust = smoothstep(.4, .62, mass.a);   // 漆皮边上先露一圈底漆，再露铁
       float thick = (a*(1. - a) + b*(1. - b))/soft;                                                  // 两道边都有厚度，用噪声自己的坡度算才没有锯齿
-      n = ownBump(ownBump(n, ${f(7 * s)}, ${f(0.0002 * size)} - thick*${f(0.00025 * size)}), ${f(24 * s)}, -thick*${f(0.00015 * size)});
+      n = ownBump(ownBump(n, 7.*per, .0002*big - thick*.00025*big), 24.*per, -thick*.00015*big);
       albedo = mix(albedo, vec3(.13, .048, .028), under*.85);
       albedo = mix(albedo, mix(vec3(.3, .28, .26), vec3(.09, .036, .016), rust), bare);
       metal = bare*(1. - .85*rust); rough = mix(rough, mix(.6, .4 + .4*rust, bare), under); coat *= 1. - under;
@@ -654,9 +655,9 @@ ${kinds.has(POURED) ? `    else if (kind == ${POURED}) {
     }
 
     vec3 probe = vLocal + m*2.4*uCrowdSpan.x/float(textureSize(uCrowd, 0).x);   // 往外探两格多。从贴图自己量，不写死在代码里，一部片里的几件才共用一份着色器
-    float drip = noiseOn(vec3(vOwn.x, vOwn.y*.06, vOwn.z)*${f(9 * s)}, m).g;
+    float drip = noiseOn(vec3(vOwn.x, vOwn.y*.06, vOwn.z)*9.*per, m).g;
     float nook = max(smoothstep(.12, .36, crowd(probe) + .2*(grit.g - .5) + .1*(dirt.g - .5)), max(-vSkin.y, 0.)*(.4 + 1.2*grit.g));
-    float run = smoothstep(.16, .42, max(crowd(probe + vec3(0., ${f(0.02 * size)}, 0.)), crowd(probe + vec3(0., ${f(0.045 * size)}, 0.))*.8))*smoothstep(.42, .7, drip)*step(abs(m.y), .8);
+    float run = smoothstep(.16, .42, max(crowd(probe + vec3(0., .02*big, 0.)), crowd(probe + vec3(0., .045*big, 0.))*.8))*smoothstep(.42, .7, drip)*step(abs(m.y), .8);
     // 脏是有来路的：缝里积着，从缝和接头往下淌，朝上的面留一片片水印。不是一团云飘在上面
     float wall = 1. - smoothstep(.55, .85, abs(m.y)), old_ = smoothstep(.42, .72, mass.g);
     float film = old_*mix(.7*smoothstep(.5, .72, grit.g*.7 + dirt.g*.3), .8*smoothstep(.5, .74, drip), wall);
@@ -665,4 +666,3 @@ ${kinds.has(POURED) ? `    else if (kind == ${POURED}) {
     float ash = clamp(uAge.z*smoothstep(.35, .95, m.y)*(.5 + 1.1*grit.r)*(1. + nook), 0., .9);
     albedo = mix(albedo, vec3(.2, .18, .15), ash); rough = mix(rough, .95, ash); metal *= 1. - ash; coat *= 1. - ash;
   }`;
-};
