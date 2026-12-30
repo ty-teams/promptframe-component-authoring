@@ -81,11 +81,6 @@ splash-2                        Water splash                nilbul           htt
 splash-3                        Water splash 1.wav          Adam_N           https://freesound.org/s/164594/
 plop-1                          Water Splash                alegemaate       https://freesound.org/s/364700/
 bars-1                          Celesta_C#4.wav             pjcohen          https://freesound.org/s/413761/
-bars-2                          Glockenspiel - F#4          Samulis          https://freesound.org/s/373367/
-bars-3                          Glockenspiel - F#5          Samulis          https://freesound.org/s/373368/
-harp-1                          Harp - E3                   Samulis          https://freesound.org/s/373567/
-harp-2                          Harp - B3                   Samulis          https://freesound.org/s/373559/
-harp-3                          Harp - E5                   Samulis          https://freesound.org/s/373568/
 push-1                          Wood_Scraping_Close_1.aif   RutgerMuller     https://freesound.org/s/104008/
 push-2                          Wood_Scrape_Soft_Close.aif  RutgerMuller     https://freesound.org/s/104006/
 wood-1                          hit - wooden 09.wav         Anthousai        https://freesound.org/s/406278/
@@ -96,5 +91,39 @@ sizzle-1                        sizzling_frypan.WAV         beatmad          htt
 pour-1                          Coffee_Pour_4-7s.wav        stereostory      https://freesound.org/s/351757/
 chop-1                          snijden_champignons_1.wav   dutchlady        https://freesound.org/s/360795/
 dish-1                          Cup set Down                aldenroth2       https://freesound.org/s/272022/
+
+下面这些乐器单音切自 Versilian Community Sample Library（VCSL，Versilian Studios，CC0 1.0，https://github.com/sgossner/VCSL），每条后面是实测音高，Hz：
+竖琴（Chordophones/Composite Chordophones/Concert Harp）
+harp-4    109.6    KSHarp_A2_mf1.wav
+harp-1    164.3    KSHarp_E3_mf1.wav
+harp-2    244.9    KSHarp_B3_mf1.wav
+harp-5    291.5    KSHarp_D4_mf1.wav
+harp-6    349.0    KSHarp_F4_mf1.wav
+harp-7    437.9    KSHarp_A4_mf1.wav
+harp-8    519.9    KSHarp_C5_mf1.wav
+harp-3    654.8    KSHarp_E5_mf1.wav
+harp-9    781.6    KSHarp_G5_mf1.wav
+harp-10   983.0    KSHarp_B5_mf1.wav
+harp-11   1170.0   KSHarp_D6_mf1.wav
+harp-12   1392.0   KSHarp_F6_mf1.wav
+harp-13   1740.8   KSHarp_A6_mf1.wav
+三角钢琴（Chordophones/Zithers/Grand Piano, Steinway B/Sus）
+piano-1   92.4     JHPiano_Sus_Close_F#2_vl2_rr1.wav
+piano-2   146.9    JHPiano_Sus_Close_D3_vl2_rr1.wav
+piano-3   232.5    JHPiano_Sus_Close_A#3_vl2_rr1.wav
+piano-4   292.8    JHPiano_Sus_Close_D4_vl2_rr1.wav
+piano-5   369.2    JHPiano_Sus_Close_F#4_vl2_rr1.wav
+piano-6   465.6    JHPiano_Sus_Close_A#4_vl2_rr1.wav
+piano-7   585.9    JHPiano_Sus_Close_D5_vl2_rr1.wav
+piano-8   739.0    JHPiano_Sus_Close_F#5_vl2_rr1.wav
+piano-9   930.8    JHPiano_Sus_Close_A#5_vl2_rr1.wav
+piano-10  1177.0   JHPiano_Sus_Close_D6_vl2_rr1.wav
+颤音琴（Idiophones/Struck Idiophones/Vibraphone/Soft Mallets）
+bars-4    440.0    Vibes_soft_A2_v1_rr1_Main.wav
+软槌钟琴（Idiophones/Struck Idiophones/Glockenspiel）
+bars-2    787.8    glock_soft_G4_01.wav
+bars-5    1053.9   glock_soft_C5_02.wav
+bars-3    1578.9   glock_soft_G5_01.wav
+bars-6    2111.8   glock_soft_C6_01.wav
 
 CC0 1.0：https://creativecommons.org/publicdomain/zero/1.0/

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""照片子的 sound 表合成一条环境与音效轨：48kHz 立体声，只用 Python 自带的库。大多是现算的，折纸撕纸用 paper/ 里的真录音，骨牌、书、门、石头的碰撞，珠子滚过木头、风和玻璃、水花、大鼓、钟琴竖琴的单音用 knocks/ 里的，马群、队伍、铠甲用 battle/ 里的。
+"""照片子的 sound 表合成一条环境与音效轨：48kHz 立体声，只用 Python 自带的库。大多是现算的，折纸撕纸用 paper/ 里的真录音，骨牌、书、门、石头的碰撞，珠子滚过木头、风和玻璃、水花、大鼓、钟琴、竖琴、钢琴的单音用 knocks/ 里的，马群、队伍、铠甲用 battle/ 里的。
 
   node --import ./tools/ts.mjs tools/plan.mjs                                  # 先算出 dist/cues.json
   python3 sound/make_sound.py dist/cues.json dist/sound.wav
@@ -385,9 +385,10 @@ def tuned(family, t, gain, note, **more):
     tape(name, t, gain, note / own, **more)
 
 
-TUNED = {  # 录音和它本来的音高（Hz）
-    'bars': [('bars-1', 277.2), ('bars-2', 787.7), ('bars-3', 1578.7)],  # 钢片琴、钟琴
-    'harp': [('harp-1', 164.3), ('harp-2', 245.2), ('harp-3', 655.2)],  # 竖琴
+TUNED = {  # 录音和它本来的音高（Hz）。备得密，变调就少，高音不会又尖又短像玩具。自己写配乐脚本，也能直接拿这几样去放
+    'bars': [('bars-1', 277.2), ('bars-4', 440.0), ('bars-2', 787.8), ('bars-5', 1053.9), ('bars-3', 1578.9), ('bars-6', 2111.8)],  # 钢片琴、颤音琴、软槌钟琴
+    'harp': [('harp-4', 109.6), ('harp-1', 164.3), ('harp-2', 244.9), ('harp-5', 291.5), ('harp-6', 349.0), ('harp-7', 437.9), ('harp-8', 519.9), ('harp-3', 654.8), ('harp-9', 781.6), ('harp-10', 983.0), ('harp-11', 1170.0), ('harp-12', 1392.0), ('harp-13', 1740.8)],  # 竖琴
+    'piano': [('piano-1', 92.4), ('piano-2', 146.9), ('piano-3', 232.5), ('piano-4', 292.8), ('piano-5', 369.2), ('piano-6', 465.6), ('piano-7', 585.9), ('piano-8', 739.0), ('piano-9', 930.8), ('piano-10', 1177.0)],  # 三角钢琴，轻轻按下去
 }
 
 
@@ -696,7 +697,8 @@ HITS = {
     'rip': rip,
     'fold': fold,
     'crease': crease,
-    'pluck': lambda t, g, note=220.0: tuned('harp', t, 0.41 * g, note, send=0.3, fade=1.2, edge=0.001),
+    'pluck': lambda t, g, note=220.0: tuned('harp', t, 0.54 * g, note, send=0.3, fade=1.2, edge=0.001),
+    'piano': lambda t, g, note=293.7: tuned('piano', t, 0.45 * g, note, send=0.6, edge=0.001),
     'tine': lambda t, g, note=880.0: tuned('bars', t, 0.46 * g, note, send=0.35, edge=0.001),  # 一头固定的钢片：八音盒、拇指琴
     'glass': lambda t, g, note=622.0: tape('glass-1', t, 0.5 * g, note / 622, rng.uniform(0.3, 0.7), send=0.9, edge=0.012),  # 指甲轻轻弹一下酒杯
     'plunge': plunge,
@@ -733,7 +735,8 @@ here, big = None, 1
 # ---------------------------------------------------------------- 细碎的声音：先疏后密再疏
 def sparkle(t, u, g):
     note = SCALE[min(6, int(u * 5 + rng.random() * 2.5))] * (4 if rng.random() < 0.4 else 2)
-    tone(t, rng.uniform(0.5, 1.3), note, 0.1 * g, attack=0.015, pan=rng.random(), send=0.9)
+    fade = 5 / rng.uniform(0.5, 1.3)
+    tuned('harp', t, 0.21 * g, note / 2 if note > 1800 else note, pan=rng.random(), send=2.5, fade=fade)  # 竖琴最高的几根弦，再往上硬拉就尖了
 
 
 def bubbles(t, u, g):
@@ -741,7 +744,7 @@ def bubbles(t, u, g):
 
 
 def ticks(t, u, g):
-    tone(t, 0.05, rng.uniform(1500, 3200), 0.09 * g * rng.uniform(0.4, 1), attack=0.001, pan=rng.random(), send=0.45, shape=7)
+    tape(one_of('tock'), t, 0.28 * g * rng.uniform(0.4, 1), rng.uniform(1.9, 2.7), rng.random(), send=0.4, edge=0.0005, fade=30)  # 木头轻轻磕一下，放快、快收
 
 
 def sand(t, u, g):
