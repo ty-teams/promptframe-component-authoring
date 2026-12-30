@@ -61,7 +61,7 @@ export function mixGrade(a: Grade, b: Grade, u: number): Grade {
   }
   return out;
 }
-const NEUTRAL: Partial<Grade> = {hold: 0.75, tone: 1, contrast: 1, curve: 'soft', shadows: [1, 1, 1], highlights: [1, 1, 1]};
+const NEUTRAL: Partial<Grade> = {hold: 0.5, tone: 1, contrast: 1, curve: 'soft', shadows: [1, 1, 1], highlights: [1, 1, 1]};
 
 /** 片子没写 lightAt 时用的光：侧上方一盏白灯，四周是中性灰 */
 export const PLAIN_LIGHT: Light = {sun: [0.4, 0.8, 0.45], sunColor: [1, 1, 1], zenith: [0.3, 0.32, 0.35], horizon: [0.5, 0.5, 0.5], glow: [0, 0, 0], fog: 0};
@@ -395,12 +395,13 @@ ${glass ? '      vec4 skin; vec2 at = throughGlass(vUv, skin);\n' : ''}      vec
       gl_FragColor = vec4(count > 0. ? sum/count : texture2D(uScene, vUv).rgb, 1.);
     }`);
 
-  const downPass = stage({uSource: {value: null}, uTexel: {value: new three.Vector2()}, uFirst: {value: 0}, uFrom: {value: 0}}, /* glsl */ `
-    uniform sampler2D uSource; uniform vec2 uTexel; uniform float uFirst; uniform float uFrom; varying vec2 vUv;
+  const downPass = stage({uSource: {value: null}, uLit: {value: null}, uTexel: {value: new three.Vector2()}, uFirst: {value: 0}, uFrom: {value: 0}}, /* glsl */ `
+    ${SUNNY_GLSL}
+    uniform sampler2D uSource; uniform sampler2D uLit; uniform vec2 uTexel; uniform float uFirst; uniform float uFrom; varying vec2 vUv;
     vec3 bright(vec3 c){ return ${rich ? 'uFrom > 0. ? c*smoothstep(uFrom*.6, uFrom*1.6, max(c.r, max(c.g, c.b))) : ' : ''}c; }   // 只留亮处
-    vec4 take(vec2 o){   // 透明通道里另带一份：这里有多亮，不管亮不亮都算，下面测光用
+    vec4 take(vec2 o){   // 透明通道里另带一份给下面测光用：只算太阳直接照在实物上的那几成。文字页的底色、灯、彩虹这种自己发亮的不算，它们本来就该那么亮
       vec4 v = max(texture2D(uSource, vUv + o*uTexel), vec4(0.)); if (uFirst < .5) return v;
-      vec3 c = min(v.rgb, vec3(12.)); return vec4(bright(c), dot(c, vec3(.2126, .7152, .0722)));
+      vec3 c = min(v.rgb, vec3(12.)); return vec4(bright(c), dot(c, vec3(.2126, .7152, .0722))*sunnyOf(texture2D(uLit, vUv + o*uTexel).a));
     }
     void main(){ gl_FragColor = (take(vec2(-1., -1.)) + take(vec2(1., -1.)) + take(vec2(-1., 1.)) + take(vec2(1., 1.)))*.25; }`);
   const upPass = stage({uSource: {value: null}, uSmall: {value: null}, uTexel: {value: new three.Vector2()}}, /* glsl */ `
@@ -452,9 +453,10 @@ ${glass ? '      vec4 skin; vec2 at = throughGlass(vUv, skin);\n' : ''}      vec
     vec3 softCurve(vec3 v){
       v = mat3(.92, .036, .012, .07, .954, .078, .01, .01, .91)*max(v, vec3(1e-6));  // 特别艳的光互相漏一点，亮到头才不会剩一块纯色。红的往绿里漏得多，亮起来是往橙走，不发粉
       float top = max(v.r, max(v.g, v.b)), vivid = 1. - min(v.r, min(v.g, v.b))/top;
-      vec4 x = max(log(vec4(v, top)/.194)*1.17, vec4(-8.));
-      x += .06*x*x*step(x, vec4(0.));                               // 暗处放软一点，夜里的东西才看得见
-      vec4 y = 1./(1. + exp(-x));                                   // 往亮处一直慢慢收，晒着的石头、纸面上还分得出纹理，不会早早顶到头糊成一片
+      vec4 x = max(log(vec4(v, top)/.194)*1.17, vec4(-8.)), up = step(vec4(0.), x), k = 1. + .3*up;
+      x += .06*x*x*(1. - up);                                       // 暗处放软一点，夜里的东西才看得见
+      vec4 y = .5 + k*(1./(1. + exp(-x/k)) - .5), over = max(y - .93, 0.);
+      y = min(y, vec4(.93)) + .07*(1. - exp(-over/.07));            // 白纸、白底、发光的东西要到得了白。晒过头的墙和雪归上面那一步收，这里不替它压
       float keep = .35*vivid*(1. - smoothstep(5., 16., top));       // 越艳越要留住自己的颜色，不然落日的天、灯笼一亮就成了柠檬黄；日轮、灯芯这种光源自己照旧亮到发白
       return pow(mix(y.rgb, pow(v/top, vec3(1./2.2))*y.a, keep), vec3(2.2));
     }
@@ -482,7 +484,7 @@ ${glass ? '      vec4 skin; vec2 at = throughGlass(vUv, skin);\n' : ''}      vec
       c += vec3(-.006, .002, .010)*uTone*(1. - smoothstep(0., .35, grey));
       c = mix(c, c*vec3(1.02, 1., .965), uTone*smoothstep(.45, 1., grey));
       ${rich ? 'c *= mix(uShadows, uHighlights, smoothstep(.02, .6, grey));' : ''}
-      c = max(c, 0.); if (uCurve < 1.5) c = min(c, .86) + .14*(1. - exp(-max(c - .86, 0.)/.14));   // 偏色、饱和会把某一个颜色先推到顶，顶住了那一块就是平的。最后一截也慢慢收
+      c = max(c, 0.); if (uCurve < 1.5) c = min(c, .94) + .06*(1. - exp(-max(c - .94, 0.)/.06));   // 偏色、饱和会把某一个颜色先推到顶，顶住了那一块就是平的。最后一截也慢慢收
       c = mix(c*12.92, 1.055*pow(c, vec3(1./2.4)) - .055, step(vec3(.0031308), c));
       c *= 1. - uGrade.z*smoothstep(.2, .95, length((vUv - .5)*vec2(uAspect, 1.))*2./length(vec2(uAspect, 1.)));   // 暗角放在最后压，白的地方也压得下去；放在曲线前面，白的一压又被抬回来
       float level = dot(c, vec3(.2126, .7152, .0722)), grain = (noise_(1u) + noise_(2u) - 1.)*uGrade.w*(.5 + 2.*level*(1. - level));   // 颗粒落在不明不暗的地方，全黑全白减半
@@ -659,6 +661,7 @@ ${glass ? '      vec4 skin; vec2 at = throughGlass(vUv, skin);\n' : ''}      vec
         downPass.uniforms.uSource!.value = source;
         downPass.uniforms.uTexel!.value.set(0.5 / sourceWidth, 0.5 / sourceHeight);
         downPass.uniforms.uFirst!.value = i === 0 ? 1 : 0;
+        downPass.uniforms.uLit!.value = color;
         downPass.uniforms.uFrom!.value = GRADE.bloomFrom ?? 0;
         draw(downPass, level);
         source = level.texture;
