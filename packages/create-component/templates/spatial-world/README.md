@@ -2,7 +2,7 @@
 
 一个自带镜头、光、成像和声音的整片工程，现在放的都是占位。**这一页就够写出第一版，不用读 `src/stage/` 的源码。** 只改 `src/film/`：`index.ts` 是幕表，一行一幕，一幕一个文件。
 
-先排幕，再写镜头。一幕是一个地方、一种拍法、一个不断开的长镜头，十到四十秒，说好几句旁白；相邻两幕换一种拍法，前一幕的一样东西变成后一幕的一样东西。
+先排幕，再写镜头。一幕是一个地方、一种拍法、一个不断开的长镜头。短片一幕八到十二秒，长片二三十秒，每三五秒有一样新东西；相邻两幕换一种拍法，前一幕的一样东西变成后一幕的一样东西。
 
 ## 先定样子
 
@@ -37,9 +37,9 @@ export const world = createFilm({title: '片名', description: '一句话', voic
 ```ts
 const HERO: V3 = [0, 0.5, 0];
 const camera: CameraKey[] = [  // 相对主角写，按主角一米大定，竖屏退远三成。贴着细处起，一口气拉远，斜着停稳再出字。hold 停几秒，land 几秒收稳，look、fov 不写照上一行
-  {beat: 'in', at: 0, eye: [-1, 0.7, 0.2], look: [0, 0.15, 0], fov: 34, hold: 2},
-  {beat: 'stay', at: 0, eye: [1.3, 0.9, 2.6], look: [0, -0.05, 0], hold: 2.4, land: 1.6},
-  {beat: 'stay', at: 0.55, eye: [-2, 1.3, 2.1], hold: 2},
+  {beat: 'in', at: 0, eye: [-1, 0.7, 0.2], look: [0, 0.15, 0], fov: 34, hold: 0.6},
+  {beat: 'stay', at: 0, eye: [1.3, 0.9, 2.6], look: [0, -0.05, 0], hold: 1.6, land: 1.2},
+  {beat: 'stay', at: 0.55, eye: [-2, 1.3, 2.1], hold: 1.4},
   {beat: 'stay', at: 1.1, eye: [-2.9, 0.8, 0.7]},  // 过了 1，收尾不停死
 ];
 // sunAt(高度角, 方位角)，方位角 0 在正前方 -z，往右为正。太阳暖、影子里的光（shade）冷，才分得开
@@ -47,7 +47,7 @@ const light: Light = {sun: sunAt(42, -60), sunColor: [3, 2.7, 2.3], zenith: [1.0
 // 夜里：sunColor [1.2, 1.4, 2]，zenith [.006, .012, .03]，horizon [.02, .035, .07]，shade [.07, .09, .15]，grade 用 grades.night，字用白的
 
 export const room: Scene = {
-  beats: [{id: 'in', seconds: 6, label: '看见主角'}, {id: 'stay', seconds: 8, label: '停下来读'}],
+  beats: [{id: 'in', seconds: 3.4, label: '看见主角'}, {id: 'stay', seconds: 6.6, label: '停下来读'}],
   words: {title: '标题'},
   narration: [{beat: 'in', offset: 0.3, seconds: 2, text: '第一句旁白。'}],  // 都是秒。seconds 先估，配好音以后照录音走。前一句放完就能接下一句
   sound: {
