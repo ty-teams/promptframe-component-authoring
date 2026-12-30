@@ -129,6 +129,8 @@ export function createDust({three, air, noise, seed}: Stage, input: {
       uniform sampler2D uNoise; uniform sampler2D uDepth; uniform vec4 uClip; uniform vec2 uPixels; uniform vec3 uColor;
       varying vec2 vOn; varying vec3 vWorld; varying vec4 vLook; varying vec3 vAway;
       ${air.lamps ? 'uniform vec4 uStudioAt[4]; uniform vec4 uStudioAim[4]; uniform vec4 uStudioColor[4];' : ''}
+      // 当成一小团来照，l 是镜头里看光从哪边来：朝着光的半边亮、另一半暗。灰是透的，光从背后来不会黑下去，反而更亮一点
+      float facing(vec3 l){ return .5 + .52*dot(vOn, l.xy) + (l.z > 0. ? .52*l.z*sqrt(1. - dot(vOn, vOn)) : -.25*l.z); }
       void main(){
         float r2 = dot(vOn, vOn);
         vec4 g = texture2D(uNoise, vOn*vec2(.24*vLook.y, .24) + vLook.zw*7. + uTime*vec2(.006, -.004));
@@ -139,15 +141,15 @@ export function createDust({three, air, noise, seed}: Stage, input: {
           float z = texture2D(uDepth, gl_FragCoord.xy/uPixels).x, solid = uClip.x*uClip.y/mix(uClip.y, uClip.x, z);
           body *= clamp((solid - vAway.x)/(vAway.y*.7) + .15, 0., 1.);                      // 后面的实物挨得越近越淡
         }
-        // 当成一个小球来照：朝着光的半边亮、背面暗，再让噪声把明暗打散。灰是半透的，光大半穿过去了，最亮处也只有同色实心面的三成（.51 = 1.7*.3）
-        vec3 ball = vec3(vOn, sqrt(1. - r2)), toward = normalize(vWorld - cameraPosition), sky = skyOn(vec3(0., 1., 0.));
-        float broken = (n - .5)*.75, sun = clamp(.5 + .52*dot(ball, mat3(viewMatrix)*uSun) + broken, 0., 1.4) + .5*pow(max(dot(toward, uSun), 0.), 8.);   // 迎着太阳看，灰是透亮的
+        // 再让噪声把明暗打散。光大半穿过去了，最亮处也只有同色实心面的三成（.51 = 1.7*.3）
+        vec3 toward = normalize(vWorld - cameraPosition), sky = skyOn(vec3(0., 1., 0.));
+        float broken = (n - .5)*.75, sun = clamp(facing(mat3(viewMatrix)*uSun) + broken, 0., 1.4) + .5*pow(max(dot(toward, uSun), 0.), 8.);   // 迎着太阳看，灰是透亮的
         sky = mix(sky, vec3(dot(sky, vec3(.3, .5, .2))), .6);                              // 天光在灰里来回撞，颜色被搅匀了，影子里不那么蓝
         vec3 light = sky*.85 + uSunColor*max(uSun.y + .25, 0.)/(abs(uSun.y) + .25)*.51*sun*vAway.z;${air.lamps ? `
         for (int i = 0; i < 4; i++) {
           vec3 way = uStudioAt[i].xyz - vWorld;
           float far = max(length(way), 1e-4), cone = smoothstep(uStudioAim[i].w, max(uStudioColor[i].w, uStudioAim[i].w + 1e-4), dot(-way/far, uStudioAim[i].xyz));
-          light += uStudioColor[i].rgb*cone/(far*far + uStudioAt[i].w*uStudioAt[i].w + 1e-4)*.51*clamp(.5 + .52*dot(ball, mat3(viewMatrix)*way/far) + broken, 0., 1.4);
+          light += uStudioColor[i].rgb*cone/(far*far + uStudioAt[i].w*uStudioAt[i].w + 1e-4)*.51*clamp(facing(mat3(viewMatrix)*way/far) + broken, 0., 1.4);
         }` : ''}
         gl_FragColor = vec4(throughAir(uColor*light, cameraPosition, vWorld), body*vLook.x);
       }`,
