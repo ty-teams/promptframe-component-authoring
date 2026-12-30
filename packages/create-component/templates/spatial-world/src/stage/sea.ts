@@ -239,18 +239,29 @@ export function createSea(stage: Stage, input: {
       ${air.lamps ? LAMP_GLSL : ''}${under ? WATER_GLSL : ''}
       ${dome.glsl} uniform sampler2D uTrail; uniform float uPix; uniform vec3 uDeep;
       ${spray ? `uniform vec4 uBow[${boats}];` : ''}uniform vec4 uBoat[${boats}]; uniform vec4 uRound[${boats}]; uniform vec4 uLamp[${LAMPS}]; uniform vec3 uLampColor[${LAMPS}];
-      uniform sampler2D uMirrorMap; uniform sampler2D uMirrorDeep; uniform mat4 uMirrorMatrix; uniform mat4 uMirrorBack; uniform float uFloat;
+      uniform sampler2D uMirrorMap; uniform sampler2D uMirrorFar; uniform mat4 uMirrorMatrix; uniform float uFloat;
       varying vec3 vWorld; varying vec2 vBase;
 
-      /** 从水面 p 朝 r 弹出去，碰到了船、塔、岸上的什么。先猜它有多远，查到了再对准一次。soft 是这一格波面有多散，a 是碰没碰到 */
+      /** 从水面 p 朝 r 看出去 away 米，在倒影图上是哪一点，z 是该取多糊。soft 是这一格波面有多散 */
+      vec3 spotOf(vec3 p, vec3 r, float far, float away, float soft){
+        vec4 q = uMirrorMatrix*vec4(p + r*away, 1.); return vec3(q.w > 0. ? q.xy/q.w : vec2(-1.), clamp(log2(1. + soft*away/(far + away)/uPix), 0., 6.));
+      }
+      /** 倒影图上 s 这一点的颜色，a 是有没有东西 */
+      vec4 heldAt(vec3 s){ vec2 edge = smoothstep(vec2(0.), vec2(.04), s.xy)*smoothstep(vec2(0.), vec2(.04), 1. - s.xy); vec4 c = textureLod(uMirrorMap, s.xy, s.z); return vec4(c.rgb, min(c.a, 1.))*edge.x*edge.y; }
+      /** 很远又贴着天边的（落日、月亮、远山），人看着就是天上的：1 是。按真实距离映，比它更远的水面上会断开一道缝 */
+      float skyward(vec2 m){ float d = m.g/max(m.r, 1e-5); return smoothstep(450., 800., d)*smoothstep(.02, .012, cameraPosition.y/d); }
+      /** 从水面 p 朝 r 弹出去，碰到了船、塔、岸上的什么，a 是碰没碰到。天边的只看方向，垫在底下；烟、水花、灯柱不记远近，按猜的来；别的先猜有多远，看那一带的东西其实在多远，再对准，两次就准了 */
       vec4 standing(vec3 p, vec3 r, float far, float soft){
         if (uFloat < .5) return vec4(0.);
-        float away = clamp(far*.3, 2., 400.); vec4 q = uMirrorMatrix*vec4(p + r*away, 1.); if (q.w <= 0.) return vec4(0.);
-        vec2 uv = q.xy/q.w; float deep = textureLod(uMirrorDeep, uv, 0.).r;
-        if (deep < 1.) { vec4 hit = uMirrorBack*vec4(uv, deep, 1.); away = clamp(dot(hit.xyz/hit.w - p, r), .3, 4000.); q = uMirrorMatrix*vec4(p + r*away, 1.); uv = q.xy/q.w; }
-        vec2 edge = smoothstep(vec2(0.), vec2(.04), uv)*smoothstep(vec2(0.), vec2(.04), 1. - uv);
-        vec4 c = textureLod(uMirrorMap, uv, clamp(log2(1. + soft*away/(far + away)/uPix), 0., 6.));
-        return vec4(c.rgb, min(c.a, 1.))*edge.x*edge.y;
+        vec3 from = p - cameraPosition*vec3(1., -1., 1.), s = spotOf(p, r, far, 1e4, soft); float b = dot(from, r);
+        vec2 m = textureLod(uMirrorFar, s.xy, s.z).rg; vec4 back = m.g < .004 ? vec4(0.) : heldAt(s)*skyward(m);
+        s = spotOf(p, r, far, clamp(far*.3, 2., 400.), soft); vec2 close = textureLod(uMirrorFar, s.xy, s.z).rg; if (close.g > .004) m = close;
+        vec4 veil = heldAt(s); veil *= clamp(1. - close.g/max(veil.a, .001), 0., 1.); back = veil + back*(1. - veil.a);
+        for (int k = 0; k < 2; k++) {
+          if (m.g < .004) return back;
+          float d = m.g/m.r; s = spotOf(p, r, far, clamp(sqrt(max(b*b + d*d - dot(from, from), 0.)) - b, .3, 4000.), soft); m = textureLod(uMirrorFar, s.xy, s.z).rg;
+        }
+        vec4 front = m.g < .004 ? vec4(0.) : heldAt(s)*(1. - skyward(m)); return front + back*(1. - front.a);
       }
       float cloudOver(vec2 p){ ${clouds ? 'return uLayer.z > 0. ? smoothstep(0., .5, liftAt(overAt(p))) : 0.;' : 'return 0.;'} }
       /** 碎光的颗粒：站得越高，花纹铺得越大，一粒总是一两个像素，高处看不会一格一格重复 */
@@ -378,7 +389,12 @@ ${under ? `        if (!gl_FrontFacing) {                                       
         body = mix(body, vec3(.04, .19, .215)*(sunFlat*.55 + dome*.6), clamp(milk*.72, 0., .8));
         // 贴着水面弹出去的光，多半撞在旁边的浪上，看到的还是水
         sky = mix(body + domeAt(normalize(vec3(r.x, .5, r.z)), .3)*.2, sky, rise <= 0. ? 0. : rise/(rise + .4*CHOP_ROUGH*exp(-1.2*rise/CHOP_ROUGH)));
-        vec4 held = standing(vWorld, r, far, sigma); sky = sky*(1. - held.a) + held.rgb;
+        vec4 held = standing(vWorld, r, far, sigma);
+        // 波面歪得有多有少。歪得最少的那几成，照见的是贴着天边的东西：远处的岛和船、快落下去的太阳，倒影才拖得到跟前来
+        float least = .5*(open + sqrt(open*open + .5*(lost + .006))); vec2 flat2 = own - look*(least - open);
+        vec3 low = reflect(-v, normalize(vec3(-flat2.x, 1., -flat2.y))); low.y = max(low.y, .003);
+        held += (1. - held.a)*.34*smoothstep(0., .06, shown - least)*standing(vWorld, normalize(low), far, sigma*.4);
+        sky = sky*(1. - held.a) + held.rgb;
         vec3 color = mix(body, sky, clamp(fresnel, 0., 1.));
 
         // ---------- 太阳的碎光：要把太阳照进眼睛，波面得斜多少？斜成那样的波面占多少？----------
