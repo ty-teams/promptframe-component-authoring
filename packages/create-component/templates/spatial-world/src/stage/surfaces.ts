@@ -229,10 +229,13 @@ export const weathered = ({color = hex('#3a464c'), plate: [long, tall] = [6, 1.6
     float wall = 1. - smoothstep(.6, .85, am.y), foot = max(length(dFdx(vOwn)), length(dFdy(vOwn)));   // foot：一个像素盖住多少
     vec2 q = level ? vOwn.zx : vec2(ahead ? vOwn.z : vOwn.x, vOwn.y);
     vec4 broad = ownNoise(${s(0.11)}), mid = ownNoise(${s(0.55)}), fine = ownNoise(${s(2.6)}), grit = ownNoise(${s(11)});
-    vec4 wash = noiseOn(vec3(vOwn.x, vOwn.y*.05, vOwn.z)*${s(1.1)} + vApart.xyz*7., m);                // 雨水冲出来的竖道
+    vec3 up; vec4 close = finer(vOwn*${s(9)} + vApart.xyz*3., m, 2, up);                              // 细孔、细划痕，贴近了才看得见；锈边和掉漆的断口也跟着细下去
+    grit += close.abba*vec4(.20, .16, .36, 0.); fine += close.abba*vec4(.14, .11, .25, 0.);
+    albedo *= 1. + .1*close.a; rough += .08*close.a; n = leaned(n, vOwn, up*.03*vUnit);
 
     // ---- 一块块板：各自深浅，缝里暗，缝上一线亮，中间微微鼓凹
     float row = floor(q.y/${f(1)}), cx = q.x/${float(long)} + .5*mod(row, 2.) + .17*row;
+    vec4 wash = noiseOn(vec3(vOwn.x, vOwn.y*.05, vOwn.z)*${s(1.1)} + vApart.xyz*7. + vec3(.37, 0., .61)*row, m);   // 雨水冲出来的竖道。每一排板各有各的，从上拖到底就成了瓦楞板
     vec2 in_ = vec2(fract(cx), fract(q.y/${f(1)})), edge = (.5 - abs(in_ - .5))*vec2(${float(long)}, ${f(1)});
     vec3 own = dice(vec2(floor(cx), row));
     float line = ${f(0.011)}, thin = line/(line + foot*.6), gap = min(edge.x, edge.y);
@@ -242,10 +245,11 @@ export const weathered = ({color = hex('#3a464c'), plate: [long, tall] = [6, 1.6
     float pale = smoothstep(.36, .74, broad.g*.55 + mid.a*.45);                                       // 晒得发白、起粉
     albedo = mix(albedo, vec3(dot(albedo, vec3(.3333)))*1.2 + .01, .36*pale);
     rough += .16*(own.y - .5) + .2*(mid.g - .5) + .1*pale;
-    albedo *= 1. - .3*wall*smoothstep(.5, .78, wash.g)*smoothstep(.3, .7, broad.a);
+    float drain = smoothstep(-.2, 1., in_.y + 1.2*(mid.r - .5));                                       // 从板缝底下起头，越往下越淡，长短不一
+    albedo *= 1. - .34*wall*drain*smoothstep(.52, .78, wash.g)*smoothstep(.36, .68, broad.a);
     albedo = mix(albedo, vec3(.3, .31, .3), .1*wall*smoothstep(.6, .85, wash.b)*smoothstep(.65, .35, broad.a));
     float near = 1. - smoothstep(.35, .8, foot/${f(0.3)});
-    vec2 lean = near*vec2(.022*(.3 + own.z)*cos(q.x*${s(10.8)}) + .012*(own.x - .5), .018*cos(in_.y*6.2832) + .014*(own.y - .5));
+    vec2 lean = near*vec2(.02*(.12 + own.z*own.z)*cos(q.x*${s(10.8)} + 4.*broad.g) + .012*(own.x - .5), .018*cos(in_.y*6.2832) + .014*(own.y - .5));
     ${rivet > 0 ? /* glsl */ `{ // 铆钉：沿着四边各一排
       float clear = 1. - smoothstep(.25, .7, foot/${float(rivet)});
       vec2 side = vec2(in_.x < .5 ? 1. : -1., in_.y < .5 ? 1. : -1.);
