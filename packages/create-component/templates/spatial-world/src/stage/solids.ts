@@ -26,8 +26,10 @@
  */
 import type * as THREE from 'three';
 import {AIR_GLSL, DETAIL_GLSL, GOBO_GLSL, SLOPE_RANGE} from './air';
+import {createGrainTexture, FINE_GLSL, findBends, findEdges, grain} from './grain';
 import {LAMP_GLSL} from './lamps';
 import {mix, seededRandom} from './maths';
+import {rockFrom} from './rock';
 import type {Stage, V3} from './types';
 
 export const SHADOW_GLSL = /* glsl */ `
@@ -163,6 +165,8 @@ export type Matter = {
   /** 光渗进去一点再散出来，明暗交界就不是一刀切：纸、布 .3，蜡、皮肤 .5。不写是 0，石膏、漆、木头那样 */
   soft?: number;
   surface?: string;
+  /** 没挑材质（只给颜色，surface 里也没取过花纹）时，自动垫一层细节：深浅、颗粒、小坑、磨过的棱，贴得越近越细。不写是 1；玻璃、抛光、纸面设计要干干净净就写 0 */
+  detail?: number;
   declare?: string;
   /** 顶点怎么挪：void warp(inout vec3 p, inout vec3 n){…}，p、n 是物体自己的坐标。能读几何体自带的 aBark 这类数据；要用 uTime 或自己的 uniform，在这段开头再声明一遍 */
   warp?: string;
@@ -177,6 +181,14 @@ export type Matter = {
   door?: boolean;
 };
 
+/** 只给了颜色，或者 surface 里只画了线、没取过花纹：垫一层默认的细节。hard 是粗糙的那种脾气，有砂粒和深浅；光滑的只有细孔和划痕 */
+const plainOf = (input: Matter & {model?: unknown; glass?: boolean}) => !input.model && !input.glass && !input.door && (input.detail ?? 1) > 0 && !/oise|ump\(|uSlope|grooved\(|texture/.test(`${input.surface}${input.declare}`), hardOf = (input: Matter) => (input.roughness ?? 0.6) >= 0.7;
+
+/** 自己写了表面的，也垫一层极细的：远看没有，贴近了才有细孔、细划痕，反光不死板。车间的零件自己已经有了 */
+const touch = (input: Matter & {model?: unknown; glass?: boolean}, hard: boolean) => input.model || input.glass || input.door || (input.detail ?? 1) <= 0 || /finer\(/.test(`${input.surface}`) ? '' : /* glsl */ `
+      { vec3 up; vec4 b = finer(vOwn*(.8/max(length(uSize*vSize), 1e-5))*vUnit + vApart.xyz*3., normalize(vOwnN), 2, up); float much = ${(input.detail ?? 1).toFixed(3)}*smoothstep(.02, .3, rough);
+        albedo *= 1. + much*${hard ? '.16' : '.05'}*b.a; rough += much*${hard ? '.08' : '.09'}*b.a; n = leaned(n, vOwn, up*much*${hard ? '.2' : '.018'}*vUnit); }`;
+
 export function createSolids(stage: Stage, input: Matter & {
   count?: number;
   /** 每个实例固定的四个数，GLSL 里读 vPick。不传就是随机 */
@@ -186,12 +198,12 @@ export function createSolids(stage: Stage, input: Matter & {
   const count = input.count ?? 1;
   const random = seededRandom(seed + count);
   // 每个实例的四个数挂在几何体上。几何体已经给别的一组用过就复制一份，否则这次会按自己的个数改写它，实例多的那组读越界，画面成片发黑
-  const geometry = input.geometry.getAttribute('aPick') ? input.geometry.clone() : input.geometry;
+  const geometry = (plainOf(input) && hardOf(input) && !input.warp && !input.surface ? rockFrom(three, input.geometry, count, seed) : undefined) ?? (input.geometry.getAttribute('aPick') ? input.geometry.clone() : input.geometry);
   const picks = Array.from({length: count}, (_, i) => input.pick?.(i) ?? [random(), random(), random(), random()]);
   geometry.setAttribute('aPick', new three.InstancedBufferAttribute(new Float32Array(picks.flat()), 4));
   // 花纹靠这四个数错开。片子拿它存编号、颜色时会撞上：同色的一样，整数的全一样（贴图一格一重复）。撞上了就再按第几个错开
   const alike = !!input.pick && new Set(picks.map(pick => pick.slice(0, 3).map(v => Math.round(v * 7e4) % 1e4).join())).size < count;
-  const {material, depth, uniforms} = createMatter(stage, {...input, alike});
+  const {material, depth, uniforms} = createMatter(stage, {...input, geometry, alike});
   const mesh = new three.InstancedMesh<THREE.BufferGeometry, THREE.Material>(geometry, material, count);
   mesh.frustumCulled = false;
   mesh.userData.depth = depth;
@@ -238,16 +250,26 @@ const GROOVED = /* glsl */ `
       return normalize(n + c*(clamp(dot(h, c)/max(dot(h, n), .1), -most, most) + jitter));
     }`;
 
+/** 颗粒贴图两种脾气各算一张，全片共用 */
+const made = [new WeakMap<object, THREE.Texture>(), new WeakMap<object, THREE.Texture>()] as const, grainOf = (three: Stage['three'], hard: boolean) => { const kept = made[hard ? 1 : 0]; let one = kept.get(three); if (!one) kept.set(three, (one = createGrainTexture(three, 7, hard))); return one; };
+
 /** 实体和模型共用的材质：光、影子、反射和空气都在这里算。平时不用直接叫它，用 createSolids 或 model.ts 的 createModel */
 export function createMatter({three, air, noise, slope}: Stage, input: Matter & {model?: Record<string, string>; glass?: boolean; alike?: boolean}) {
   const {geometry} = input;
+  const plain = plainOf(input), hard = hardOf(input);
+  if (!geometry.boundingBox) geometry.computeBoundingBox();
+  if (plain) { if (!input.warp) for (const find of [findEdges, findBends]) find(three, geometry, geometry.boundingBox!.getSize(new three.Vector3()).length()); }
+  const base = !plain ? touch(input, hard) : grain(input.detail ?? 1, {hard, edge: !!geometry.getAttribute('aEdge'), nook: !!geometry.getAttribute('aNook'), bend: !!geometry.getAttribute('aBend')}), written = `${input.surface}${input.declare}${base}`;
+  const own = /finer\(/.test(written);
+  const coated = plain && !hard || /\bcoat\b/.test(`${input.surface}`);   // 漆、塑料、橡胶：粗的反光上面还有一道窄的
   const grooves = /grooved\(/.test(`${input.surface}${input.declare}`), gloss = input.gloss === undefined ? '' : `*${input.gloss.toFixed(3)}`, {soft} = input;
   const uniforms: Record<string, {value: unknown}> = {
-    ...air.uniforms, uNoise: {value: noise}, uSlope: {value: slope}, uColor: {value: new three.Vector3(...input.color)},
+    ...air.uniforms, uNoise: {value: noise}, uSlope: {value: slope}, uGrain: {value: grainOf(three, hard)}, uColor: {value: new three.Vector3(...input.color)},
     uRough: {value: input.roughness ?? 0.6}, uMetal: {value: input.metal ?? 0},
     uShadowMap: {value: null as THREE.Texture | null}, uShadowMatrix: {value: new three.Matrix4()}, uShadowOn: {value: new three.Vector3()}, uGround: {value: new three.Vector4(0, 0, 0, -1e6)}, uSunlit: {value: null as THREE.Texture | null},
     ...(input.through ? {uThrough: {value: new three.Vector3(...input.through)}, uDeep: {value: input.deep ?? 0.3}} : {}),
     ...(input.door ? {uDoor: {value: 0}} : {}),
+    ...(base ? {uSize: {value: geometry.boundingBox!.getSize(new three.Vector3())}} : {}),
     ...input.uniforms,
   };
   /** 几何体自带的顶点数据，aBark 到了着色器里就是 vBark。没有就一个字都不加 */
@@ -262,12 +284,19 @@ export function createMatter({three, air, noise, slope}: Stage, input: Matter & 
     varying vec3 vWorld; varying vec3 vLocal; varying vec3 vNormalW; varying vec3 vSize; varying vec4 vPick; uniform vec4 uGround; uniform sampler2D uSunlit;
     vec3 sides(vec3 n){ vec3 w = max(pow(abs(n), vec3(4.)) - .02, 0.); return w/(w.x + w.y + w.z); }   // 几乎看不到的方向不取，省时间
     float detail(vec3 p){ vec3 dx = dFdx(p), dy = dFdy(p); return .5*log2(max(dot(dx, dx), dot(dy, dy))*65536. + 1e-6); }   // 贴图边长 256
-    vec4 noiseOn(vec3 p, vec3 n){
-      vec3 w = sides(n); float lod = detail(p);
+    vec4 threeWays(sampler2D from, vec3 p, vec3 w, float lod){
       vec4 sum = vec4(0.);
-      if (w.x > 0.) sum += textureLod(uNoise, p.yz, lod)*w.x;
-      if (w.y > 0.) sum += textureLod(uNoise, p.zx, lod)*w.y;
-      if (w.z > 0.) sum += textureLod(uNoise, p.xy, lod)*w.z;
+      if (w.x > 0.) sum += textureLod(from, p.yz, lod)*w.x;
+      if (w.y > 0.) sum += textureLod(from, p.zx, lod)*w.y;
+      if (w.z > 0.) sum += textureLod(from, p.xy, lod)*w.z;
+      return sum;
+    }
+${FINE_GLSL}
+    /** 贴得近了，贴图的一格要铺开好几个像素，看着就糊。这时拿颗粒接着往细里补，正好接在贴图最细那一级的后面。自己已经叠了颗粒的材质不用每取一次都再补一遍 */
+    vec4 noiseOn(vec3 p, vec3 n){
+      vec3 w = sides(n), up; float lod = detail(p);
+      vec4 sum = threeWays(uNoise, p, w, lod);
+      ${own ? '' : 'if (lod < .9) sum += finer(p*3.1, n, 2, up).abba*vec4(.20, .16, .36, 0.)*smoothstep(.9, -.6, lod);'}
       return sum;
     }
     vec3 bumped(vec3 n, vec3 p, float height, vec3 facing){
@@ -275,13 +304,14 @@ export function createMatter({three, air, noise, slope}: Stage, input: Matter & 
       if (w.x > 0.) up.yz += (textureLod(uSlope, p.yz, lod).rg - .5)*w.x;
       if (w.y > 0.) up.zx += (textureLod(uSlope, p.zx, lod).rg - .5)*w.y;
       if (w.z > 0.) up.xy += (textureLod(uSlope, p.xy, lod).rg - .5)*w.z;
+      ${own ? '' : 'if (lod < .9) { vec3 more; finer(p*3.1, facing, 2, more); up += more*.13*smoothstep(.9, -.6, lod); }'}
       up *= height*SLOPE_RANGE;
       vec3 dx = dFdx(vWorld), dy = dFdy(vWorld), a = cross(dy, n), b = cross(n, dx);
       float det = dot(dx, a);
       vec3 tilt = (dot(up, dFdx(p))*a + dot(up, dFdy(p))*b)*sign(det)/(abs(det) + 1e-12);
       return normalize(n - tilt*inversesqrt(1. + .5*dot(tilt, tilt)));       // 太陡的地方放缓，免得法线翻到背面
     }
-    vec3 bumped(vec3 n, vec3 p, float height){ return bumped(n, p, height, n); }${/leaned\(/.test(`${input.surface}${input.declare}`) ? LEANED : ''}${grooves ? GROOVED : ''}
+    vec3 bumped(vec3 n, vec3 p, float height){ return bumped(n, p, height, n); }${/leaned\(/.test(written) ? LEANED : ''}${grooves ? GROOVED : ''}
     ${DETAIL_GLSL}
     #ifdef USE_TINT
     varying vec4 vTint;   // 几何体带 aTint 时，每个顶点用自己的颜色和粗糙度，做法见 samples/tale/clay.ts。粗糙度加 1 表示金属，加 2 表示发光
@@ -309,18 +339,18 @@ export function createMatter({three, air, noise, slope}: Stage, input: Matter & 
     varying vec4 vPaint;
     #endif
     #endif
-    ${input.door ? 'uniform float uDoor;' : ''}${input.declare ?? ''}`;
+    ${input.door ? 'uniform float uDoor;' : ''}${base ? 'uniform vec3 uSize;' : ''}${input.declare ?? ''}`;
   const defines: Record<string, string> = {
     ...input.model,
     ...(input.glass ? {USE_GLASS: ''} : {}),
-    ...(/vHome|nHome|vUnit|homeNoise|homeBump|vOwn|ownNoise|ownBump/.test(`${input.surface}${input.declare}`) ? {USE_HOME: '', ...(input.alike ? {USE_APART: ''} : {})} : {}),
+    ...(/vHome|nHome|vUnit|homeNoise|homeBump|vOwn|ownNoise|ownBump/.test(written) ? {USE_HOME: '', ...(input.alike ? {USE_APART: ''} : {})} : {}),
     ...(geometry.getAttribute('aTint') ? {USE_TINT: ''} : {}),
     ...(input.through ? {USE_THROUGH: ''} : {}),
   };
   const start = /* glsl */ `
       vec3 n = normalize(gl_FrontFacing ? vNormalW : -vNormalW);
       vec3 albedo = uColor, glow = vec3(0.);
-      float rough = uRough, metal = uMetal;
+      float rough = uRough, metal = uMetal;${coated ? ` float coat = ${plain && !hard ? '.45' : '0.'};` : ''}
       #ifdef USE_TINT
       { int kind = int(vTint.a + .01); albedo = vTint.rgb; rough = max(vTint.a - float(kind), 0.); metal = kind == 1 ? 1. : 0.; glow = kind > 1 ? albedo : vec3(0.); }
       #endif
@@ -364,7 +394,7 @@ export function createMatter({three, air, noise, slope}: Stage, input: Matter & 
       }
       void main(){
         gl_FragColor = vec4(0.);   // 先写一笔。surface 里整件 discard 掉时，后面那句会被编译器剪掉，一点颜色都不写的东西 WebGL 不肯画，每帧报错
-        ${start}
+        ${start}${base}
         { // 单独一层作用域，surface 里的变量名可以随便起
         #ifndef USE_MODEL
         const float open = 1., alpha = 1.;
@@ -379,7 +409,7 @@ export function createMatter({three, air, noise, slope}: Stage, input: Matter & 
         float d = a2/(3.1416*pow(nh*nh*(a2 - 1.) + 1., 2.));
         float v = .5/(nl*sqrt(nv*nv*(1. - a2) + a2) + nv*sqrt(nl*nl*(1. - a2) + a2) + 1e-4);
         vec3 f = base + (1. - base)*pow(1. - max(dot(h, view), 0.), 5.);
-        vec3 face = normalize(gl_FrontFacing ? vNormalW : -vNormalW);   // 影子只看真实的朝向，不看花纹的起伏
+        ${coated ? '{ float s = a*.32, s2 = s*s; d = mix(d, s2/(3.1416*pow(nh*nh*(s2 - 1.) + 1., 2.)), coat*(1. - metal)); }   // 那道窄的跟着形状走\n        ' : ''}vec3 face = normalize(gl_FrontFacing ? vNormalW : -vNormalW);   // 影子只看真实的朝向，不看花纹的起伏
         ${soft ? `float wide = mix(nl, max(dot(n, uSun)*.6 + .4, 0.), ${soft.toFixed(3)});\n        ` : ''}float lit = (${soft ? 'wide' : 'nl'} > 0. ? sunlight(vWorld, face) : 0.)*throughGobo(vWorld);
         if (uShadowOn.z > 0.) lit = calm(lit);
         vec3 color = ${soft ? 'uSunColor*lit*(matte*wide*1.7 + nl*min(d*v, 40.)*f*1.7' : 'uSunColor*nl*lit*(matte*1.7 + min(d*v, 40.)*f*1.7'}${gloss});
