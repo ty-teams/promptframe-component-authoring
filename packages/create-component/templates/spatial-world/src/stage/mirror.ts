@@ -28,6 +28,20 @@ function createGauge(three: typeof THREE, deep: THREE.Texture, back: THREE.Matri
   };
 }
 
+/** 只加亮、不挡东西的（光柱、光晕、灯火、航线）：画倒影时只留下亮，不算“这里有东西”，不然水里那一块会当成黑的。返回的函数把它们还原 */
+function lightOnly(three: typeof THREE, scene: THREE.Object3D) {
+  const were = new Map<THREE.Material, Partial<THREE.Material>>();
+  scene.traverseVisible(one => {
+    for (const skin of [(one as THREE.Mesh).material ?? []].flat()) {
+      const {blending, blendSrc, blendDst, blendSrcAlpha, blendDstAlpha} = skin, plain = blending === three.AdditiveBlending;
+      if (were.has(skin) || !(plain || (blending === three.CustomBlending && blendDst === three.OneFactor))) continue;
+      were.set(skin, {blending, blendSrc, blendDst, blendSrcAlpha, blendDstAlpha});
+      Object.assign(skin, {blending: three.CustomBlending, blendSrc: plain ? (skin.premultipliedAlpha ? three.OneFactor : three.SrcAlphaFactor) : blendSrc, blendDst: three.OneFactor, blendSrcAlpha: three.ZeroFactor, blendDstAlpha: three.OneFactor});
+    }
+  });
+  return () => were.forEach((was, skin) => Object.assign(skin, was));
+}
+
 /** afloat 给起伏的海面用：天不画进来（海面另有办法倒映天），东西没进水里这么深还照画，每一点另记下有多远。海面自己决定什么时候调 draw */
 export function createMirror(three: typeof THREE, air: Air, mesh: THREE.Mesh, height = 0, scale = 0.5, afloat?: number) {
   const target = new three.WebGLRenderTarget(16, 16, {type: three.HalfFloatType, ...(afloat === undefined ? {} : {generateMipmaps: true, minFilter: three.LinearMipmapLinearFilter, depthTexture: new three.DepthTexture(16, 16)})});
@@ -57,18 +71,21 @@ export function createMirror(three: typeof THREE, air: Air, mesh: THREE.Mesh, he
     camera.projectionMatrix.copy(lens.projectionMatrix);
     camera.projectionMatrixInverse.copy(lens.projectionMatrixInverse);
     camera.updateMatrixWorld(true);
+    let wide = 1;
     if (afloat !== undefined) {
-      // 翻过去的画面里，天边以下全是空的。把这一截挪上去照更高的地方：浪面一歪，看见的比平水面高得多
       const [e, turn] = [camera.projectionMatrix.elements, camera.matrixWorldInverse.elements], edge = (x: number) => (e[5]! * (turn[6]! - (turn[4]! * (x + e[8]!)) / e[0]!)) / turn[5]! - e[9]!;
-      const spare = turn[5]! > 0.5 ? Math.min(edge(-1), edge(1)) + 0.9 : 0;
-      if (spare > 0) { e[9]! += spare; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert(); }
+      // 浪面往两边一歪，照见的就在画面外头了，所以左右各多照一圈。镜头越长，同样一歪偏出去越多，这一圈越宽
+      wide = Math.min(1.5, 1 + 0.07 * e[0]!); e[0]! /= wide; e[8]! /= wide;
+      // 翻过去的画面里，天边以下全是空的。把这一截挪上去照更高的地方：浪面一歪，看见的比平水面高得多
+      e[9]! += turn[5]! > 0.5 ? Math.max(0, Math.min(edge(-1), edge(1)) + 0.9) : 0;
+      camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     }
     // 世界坐标 → 倒影贴图坐标
     matrix.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1)
       .multiply(camera.projectionMatrix).multiply(camera.matrixWorldInverse);
     back.copy(matrix).invert();
 
-    const width = Math.max(2, Math.round(size.x * scale));
+    const width = Math.max(2, Math.round(size.x * scale * wide));
     const tall = Math.max(2, Math.round(size.y * scale));
     if (target.width !== width || target.height !== tall) target.setSize(width, tall);
     const previous = {target: renderer.getRenderTarget(), tone: renderer.toneMapping};
@@ -79,8 +96,10 @@ export function createMirror(three: typeof THREE, air: Air, mesh: THREE.Mesh, he
     const skies = afloat === undefined ? [] : air.backdrops.filter(one => one.visible), alpha = renderer.getClearAlpha();
     if (afloat !== undefined) renderer.setClearColor(renderer.getClearColor(ink), 0);   // 没画到东西的地方要空着
     for (const one of skies) one.visible = false;
+    const restore = afloat === undefined ? undefined : lightOnly(three, scene);
     renderer.clear();
     renderer.render(scene, camera);
+    restore?.();
     for (const one of skies) one.visible = true;
     if (afloat !== undefined) renderer.setClearColor(ink, alpha);
     air.uniforms.uMirror.value.set(0, height);

@@ -249,19 +249,24 @@ export function createSea(stage: Stage, input: {
       /** 倒影图上 s 这一点的颜色，a 是有没有东西 */
       vec4 heldAt(vec3 s){ vec2 edge = smoothstep(vec2(0.), vec2(.04), s.xy)*smoothstep(vec2(0.), vec2(.04), 1. - s.xy); vec4 c = textureLod(uMirrorMap, s.xy, s.z); return vec4(c.rgb, min(c.a, 1.))*edge.x*edge.y; }
       /** 很远又贴着天边的（落日、月亮、远山），人看着就是天上的：1 是。按真实距离映，比它更远的水面上会断开一道缝 */
-      float skyward(vec2 m){ float d = m.g/max(m.r, 1e-5); return smoothstep(450., 800., d)*smoothstep(.02, .012, cameraPosition.y/d); }
-      /** 从水面 p 朝 r 弹出去，碰到了船、塔、岸上的什么，a 是碰没碰到。天边的只看方向，垫在底下；烟、水花、灯柱不记远近，按猜的来；别的先猜有多远，看那一带的东西其实在多远，再对准，两次就准了 */
+      float skyward(vec2 m){ float d = max(m.g/max(m.r, 1e-5), 1.); return smoothstep(450., 800., d)*smoothstep(.02, .012, cameraPosition.y/d); }
+      /** 倒影图上 s 这一片的实物：红是一米分之几，绿是占了几成。bodyOf 说画出来的里头几成是实物，剩下的是烟、水花、灯光。fits 说它该不该在这里映：比这一点水面还近的是挡在前面的，不映；天边的另算 */
+      vec2 farOf(vec3 s){ return textureLod(uMirrorFar, s.xy, s.z).rg; }
+      float bodyOf(vec2 m, float all){ return clamp(m.g/max(all, .001), 0., 1.)*smoothstep(.004, .04, m.g); }
+      float fits(vec2 m, float own){ return smoothstep(.9, .97, m.g/max(m.r, 1e-5)/own)*(1. - skyward(m)); }
+      /** 从水面 p 朝 r 弹出去，碰到了船、塔、岸上的什么，a 是碰没碰到。天边的只看方向，垫在底下。实物先猜有多远，看那一带的东西其实在多远，再对准；东西越少挪得越少，边上才不碎。烟、水花、灯光不记远近，按猜的来，猜的那里被实物占着就跟着实物走 */
       vec4 standing(vec3 p, vec3 r, float far, float soft){
         if (uFloat < .5) return vec4(0.);
-        vec3 from = p - cameraPosition*vec3(1., -1., 1.), s = spotOf(p, r, far, 1e4, soft); float b = dot(from, r);
-        vec2 m = textureLod(uMirrorFar, s.xy, s.z).rg; vec4 back = m.g < .004 ? vec4(0.) : heldAt(s)*skyward(m);
-        s = spotOf(p, r, far, clamp(far*.3, 2., 400.), soft); vec2 close = textureLod(uMirrorFar, s.xy, s.z).rg; if (close.g > .004) m = close;
-        vec4 veil = heldAt(s); veil *= clamp(1. - close.g/max(veil.a, .001), 0., 1.); back = veil + back*(1. - veil.a);
-        for (int k = 0; k < 2; k++) {
-          if (m.g < .004) return back;
-          float d = m.g/m.r; s = spotOf(p, r, far, clamp(sqrt(max(b*b + d*d - dot(from, from), 0.)) - b, .3, 4000.), soft); m = textureLod(uMirrorFar, s.xy, s.z).rg;
+        vec3 from = p - cameraPosition*vec3(1., -1., 1.), s = spotOf(p, r, far, 1e4, soft); float own = length(from), b = dot(from, r), away = clamp(far*.3, 2., 400.);
+        vec2 m = farOf(s); vec4 back = m.g < .004 ? vec4(0.) : heldAt(s)*skyward(m), veil = vec4(0.); float held = 0.;
+        for (int k = 0; k < 3; k++) {
+          if (k == 1) { s = spotOf(p, r, far, clamp(far*.3, 2., 400.), soft); m = farOf(s); veil = heldAt(s); held = bodyOf(m, veil.a); }
+          if (k == 2) m = farOf(spotOf(p, r, far, away, soft));
+          float d = m.g/max(m.r, 1e-5); away = mix(away, clamp(sqrt(max(b*b + d*d - own*own, 0.)) - b, .3, 4000.), smoothstep(.004, .04, m.g)*fits(m, own));
         }
-        vec4 front = m.g < .004 ? vec4(0.) : heldAt(s)*(1. - skyward(m)); return front + back*(1. - front.a);
+        s = spotOf(p, r, far, away, soft); m = farOf(s); vec4 front = heldAt(s); float body = bodyOf(m, front.a);
+        veil = veil*(1. - held) + front*(1. - body)*held; front *= body*fits(m, own);
+        back = veil + back*(1. - veil.a); return front + back*(1. - front.a);
       }
       float cloudOver(vec2 p){ ${clouds ? 'return uLayer.z > 0. ? smoothstep(0., .5, liftAt(overAt(p))) : 0.;' : 'return 0.;'} }
       /** 碎光的颗粒：站得越高，花纹铺得越大，一粒总是一两个像素，高处看不会一格一格重复 */
