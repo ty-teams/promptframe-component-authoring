@@ -114,6 +114,7 @@ export function createFlow({three, air, noise, seed}: Stage, input: {
       const [angle, away, pick] = [random() * 6.2832, strands > 1 ? Math.sqrt(random()) * spread : 0, strand > 0 || wisp ? random() : (line * 0.37) % 1];
       // 走直线时每一段单独成一条，拐弯处两个圆头叠在一起，正好是光打在镜面上的那一点亮
       const pieces = input.straight ? points.slice(1).map((to, i) => [points[i]!, to]) : [points];
+      const aside = new three.Vector3();
       let from = 0;
       for (const piece of pieces) {
         const road = trace(piece, input.straight);
@@ -126,10 +127,11 @@ export function createFlow({three, air, noise, seed}: Stage, input: {
           const step = length(back, on) || 1;
           const ahead = [0, 1, 2].map(k => (on[k]! - back[k]!) / step) as V3;
           if (away > 0) {
-            // 离开中线的方向：取一个和前进方向垂直的，绕着它转
-            const up: V3 = Math.abs(ahead[1]) > 0.94 ? [1, 0, 0] : [0, 1, 0];
-            const side = new three.Vector3(...up).cross(new three.Vector3(...ahead)).normalize();
-            const over = new three.Vector3(...ahead).cross(side);
+            // 离开中线的方向：起头取一个和前进方向垂直的，往后跟着路一点点转。每个点各取各的，路一竖起来就跳到另一边，线上打一个折
+            const way = new three.Vector3(...ahead);
+            if (!aside.lengthSq()) aside.set(...(Math.abs(ahead[1]) > 0.94 ? [1, 0, 0] : [0, 1, 0]) as V3).cross(way);
+            aside.addScaledVector(way, -aside.dot(way)).normalize();
+            const [side, over] = [aside.clone(), way.clone().cross(aside)];
             const turn = angle + u * (pick - 0.5) * 2;
             const far = away * (0.55 + 0.45 * u);
             side.multiplyScalar(Math.cos(turn) * far).addScaledVector(over, Math.sin(turn) * far);
