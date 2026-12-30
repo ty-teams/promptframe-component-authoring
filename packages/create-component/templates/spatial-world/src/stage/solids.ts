@@ -254,8 +254,10 @@ export function createMatter({three, air, noise, slope}: Stage, input: Matter & 
   const {geometry} = input;
   const plain = plainOf(input), hard = hardOf(input);
   if (!geometry.boundingBox) geometry.computeBoundingBox();
-  if (plain) { if (!input.warp) for (const find of [findEdges, findBends]) find(three, geometry, geometry.boundingBox!.getSize(new three.Vector3()).length()); }
-  const base = !plain ? touch(input, hard) : grain({hard, edge: !!geometry.getAttribute('aEdge'), nook: !!geometry.getAttribute('aNook'), bend: !!geometry.getAttribute('aBend')}), written = `${input.surface}${input.declare}${base}`;
+  // 细节的疏密照个头定。绳、线、围巾、旗这种每帧现算顶点的，这时还全是 0，量不出个头，就不垫。也不等有了形状再量：一帧一个尺寸，花纹会在上面爬
+  const size = geometry.boundingBox!.getSize(new three.Vector3()), whole = size.length(), sized = whole > 0 && whole < Infinity;
+  if (plain && sized && !input.warp) for (const find of [findEdges, findBends]) find(three, geometry, whole);
+  const base = !sized ? '' : !plain ? touch(input, hard) : grain({hard, edge: !!geometry.getAttribute('aEdge'), nook: !!geometry.getAttribute('aNook'), bend: !!geometry.getAttribute('aBend')}), written = `${input.surface}${input.declare}${base}`;
   const own = /finer\(/.test(written);
   const coated = plain && !hard || /\bcoat\b/.test(`${input.surface}`);   // 漆、塑料、橡胶：粗的反光上面还有一道窄的
   const grooves = /grooved\(/.test(`${input.surface}${input.declare}`), gloss = input.gloss === undefined ? '' : '*uFinish.y', {soft} = input;
@@ -265,7 +267,7 @@ export function createMatter({three, air, noise, slope}: Stage, input: Matter & 
     uShadowMap: {value: null as THREE.Texture | null}, uShadowMatrix: {value: new three.Matrix4()}, uShadowOn: {value: new three.Vector3()}, uGround: {value: new three.Vector4(0, 0, 0, -1e6)}, uSunlit: {value: null as THREE.Texture | null},
     ...(input.through ? {uThrough: {value: new three.Vector3(...input.through)}, uDeep: {value: input.deep ?? 0.3}} : {}),
     ...(input.door ? {uDoor: {value: 0}} : {}),
-    ...(base ? {uSize: {value: geometry.boundingBox!.getSize(new three.Vector3())}} : {}),
+    ...(base ? {uSize: {value: size}} : {}),
     ...input.uniforms,
   };
   /** 几何体自带的顶点数据，aBark 到了着色器里就是 vBark。没有就一个字都不加 */

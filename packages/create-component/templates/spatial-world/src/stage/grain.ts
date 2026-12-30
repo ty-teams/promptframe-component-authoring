@@ -160,7 +160,7 @@ export const FINE_GLSL = /* glsl */ `
 /** 垫的那一层。uSize 是几何体的长宽高，花纹的大小跟着东西自己的个头走；detail 给的强弱在 uFinish.x，hard 是粗糙的那种脾气 */
 export const grain = ({hard, edge, nook, bend}: {hard: boolean; edge: boolean; nook: boolean; bend: boolean}) => /* glsl */ `
       { // 没挑材质时垫的底子
-        vec3 dims = uSize*vSize; float lo = min(dims.x, min(dims.y, dims.z)), hi = max(dims.x, max(dims.y, dims.z)), body = max(dims.x + dims.y + dims.z - lo - hi, hi*.08)/max(vUnit, 1e-6);
+        vec3 dims = uSize*vSize; float lo = min(dims.x, min(dims.y, dims.z)), hi = max(dims.x, max(dims.y, dims.z)), body = max(max(dims.x + dims.y + dims.z - lo - hi, hi*.08), 1e-5)/max(vUnit, 1e-6);
         float s = .62/body, much = uFinish.x, foot = max(length(dFdx(vWorld)), length(dFdy(vWorld))); vec3 plain = n, up;
         // 长条的、棕黄色的多半是木头：花纹顺着长边拉开，成了一丝一丝的木纹，每一根深浅不同
         float most = max(albedo.r, .001), hue = (albedo.g - albedo.b)/max(albedo.r - albedo.b, .001), woody = (1. - metal)*step(albedo.b, albedo.g)*step(albedo.g, albedo.r)*smoothstep(.45, .7, 1. - albedo.b/most)*smoothstep(.1, .2, hue)*(1. - smoothstep(.6, .75, hue))*smoothstep(1.3, 2.2, hi/max(dims.x + dims.y + dims.z - lo - hi, 1e-6));
