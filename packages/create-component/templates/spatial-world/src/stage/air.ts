@@ -13,6 +13,16 @@ type Three = typeof THREE;
 
 export type Air = ReturnType<typeof createAir>;
 
+const soft = new WeakMap<object, boolean>();
+/** 要不要省着画：画面小（网页里的预览），或者这台机器没有显卡，全靠处理器算 */
+export function sparing(renderer: THREE.WebGLRenderer, height: number) {
+  if (!soft.has(renderer)) {
+    const gl = renderer.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info');
+    soft.set(renderer, !!info && /SwiftShader|llvmpipe/i.test(String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL))));
+  }
+  return height < 700 || soft.get(renderer)!;
+}
+
 /** 一组共享的 uniform。多个材质引用同一份对象，每帧只更新一次。 */
 export function createAir(three: Three, settings: AirSettings = {haze: 0, veil: 0, disc: 0, stars: 0}, lit = false) {
   /** 只有写了 lampsAt 的片子才有 */
@@ -38,6 +48,7 @@ export function createAir(three: Three, settings: AirSettings = {haze: 0, veil: 
   const backdrops: THREE.Object3D[] = [];
   return {
     uniforms, lamps,
+    backdrops,
     /** 登记背景。它要一直跟着镜头，走多远都碰不到 */
     backdrop(object: THREE.Object3D) { backdrops.push(object); },
     follow(eye: THREE.Vector3) {

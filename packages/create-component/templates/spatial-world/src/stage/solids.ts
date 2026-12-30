@@ -434,7 +434,7 @@ ${FINE_GLSL}
         #ifdef USE_THROUGH
         color += through*lampBack;
         #endif` : ''}
-        gl_FragColor = vec4(throughAir(color, cameraPosition, vWorld), ${input.door ? '1. - clamp(door, 0., 1.)' : '1.002 + .9*clamp(sunny/max(dot(color, vec3(1.)), 1e-5), 0., 1.)'});
+        gl_FragColor = vec4(throughAir(color, cameraPosition, vWorld), ${input.door ? '1. - clamp(door, 0., 1.)' : 'uMirror.x > .5 ? 1. : 1.002 + .9*clamp(sunny/max(dot(color, vec3(1.)), 1e-5), 0., 1.)'});
         // 倒影里不该看到镜面以下的东西。放在最后：早丢掉，旁边几格求差就会取到没画过的值
         if (uMirror.x > .5 && vWorld.y < uMirror.y) discard;
         #ifdef USE_GLASS

@@ -6,19 +6,21 @@ import type * as THREE from 'three';
 import type {Air} from './air';
 import {PAGE_LAYER} from './page';
 
-export function createMirror(three: typeof THREE, air: Air, mesh: THREE.Mesh, height = 0, scale = 0.5) {
-  const target = new three.WebGLRenderTarget(16, 16, {type: three.HalfFloatType});
+/** afloat 给起伏的海面用：天不画进来（海面另有办法倒映天），东西没进水里这么深还照画，每一点另记下有多远。海面自己决定什么时候调 draw */
+export function createMirror(three: typeof THREE, air: Air, mesh: THREE.Mesh, height = 0, scale = 0.5, afloat?: number) {
+  const target = new three.WebGLRenderTarget(16, 16, {type: three.HalfFloatType, ...(afloat === undefined ? {} : {generateMipmaps: true, minFilter: three.LinearMipmapLinearFilter, depthTexture: new three.DepthTexture(16, 16)})});
   const camera = new three.PerspectiveCamera();
-  camera.layers.enableAll(); // 光点在单独的图层，倒影里要看得到
+  if (afloat === undefined) camera.layers.enableAll(); // 光点在单独的图层，倒影里要看得到
   camera.layers.disable(PAGE_LAYER); // 贴在镜头上的字不会映在水里
   const matrix = new three.Matrix4();
   const size = new three.Vector2(960, 540);
   const eye = new three.Vector3();
   const forward = new three.Vector3();
   const up = new three.Vector3();
+  const [back, ink] = [new three.Matrix4(), new three.Color()];
   let drawing = false;
 
-  mesh.onBeforeRender = (renderer, scene, from) => {
+  const draw = (renderer: THREE.WebGLRenderer, scene: THREE.Object3D, from: THREE.Camera) => {
     if (drawing) return;
     drawing = true;
     const lens = from as THREE.PerspectiveCamera;
@@ -35,6 +37,7 @@ export function createMirror(three: typeof THREE, air: Air, mesh: THREE.Mesh, he
     // 世界坐标 → 倒影贴图坐标
     matrix.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1)
       .multiply(camera.projectionMatrix).multiply(camera.matrixWorldInverse);
+    back.copy(matrix).invert();
 
     const width = Math.max(2, Math.round(size.x * scale));
     const tall = Math.max(2, Math.round(size.y * scale));
@@ -42,19 +45,26 @@ export function createMirror(three: typeof THREE, air: Air, mesh: THREE.Mesh, he
     const previous = {target: renderer.getRenderTarget(), tone: renderer.toneMapping};
     renderer.toneMapping = three.NoToneMapping;
     mesh.visible = false;
-    air.uniforms.uMirror.value.set(1, height);
+    air.uniforms.uMirror.value.set(1, height - (afloat ?? 0));
     renderer.setRenderTarget(target);
+    const skies = afloat === undefined ? [] : air.backdrops.filter(one => one.visible), alpha = renderer.getClearAlpha();
+    if (afloat !== undefined) renderer.setClearColor(renderer.getClearColor(ink), 0);   // 没画到东西的地方要空着
+    for (const one of skies) one.visible = false;
     renderer.clear();
     renderer.render(scene, camera);
+    for (const one of skies) one.visible = true;
+    if (afloat !== undefined) renderer.setClearColor(ink, alpha);
     air.uniforms.uMirror.value.set(0, height);
     mesh.visible = true;
     renderer.toneMapping = previous.tone;
     renderer.setRenderTarget(previous.target);
     drawing = false;
   };
+  if (afloat === undefined) mesh.onBeforeRender = draw;
 
   return {
-    uniforms: {uMirrorMap: {value: target.texture}, uMirrorMatrix: {value: matrix}},
+    draw,
+    uniforms: {uMirrorMap: {value: target.texture}, uMirrorMatrix: {value: matrix}, ...(afloat === undefined ? {} : {uMirrorDeep: {value: target.depthTexture}, uMirrorBack: {value: back}})},
     setSize: (width: number, tall: number) => size.set(width, tall),
     dispose: () => target.dispose(),
   };
