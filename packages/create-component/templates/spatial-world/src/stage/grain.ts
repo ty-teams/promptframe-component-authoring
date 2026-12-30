@@ -25,7 +25,7 @@ export function findEdges(three: typeof THREE, geometry: THREE.BufferGeometry, s
     const [a, b, c] = [spot(t * 3), spot(t * 3 + 1), spot(t * 3 + 2)], [p, q, r] = [read(at, a), read(at, b), read(at, c)]; face.push(unit(cross(less(q, p), less(r, p))));
     for (const [u, v] of [[a, b], [b, c], [c, a]] as const) { const [m, n] = [Math.min(same[u]!, same[v]!), Math.max(same[u]!, same[v]!)]; if (m === n) continue; const key = m * seen.size + n, list = sides.get(key); if (list) list.push({tri: t, a: u, b: v}); else sides.set(key, [{tri: t, a: u, b: v}]); }
   }
-  type Edge = {on: P; along: P; out: boolean; tris: [number, number]};
+  type Edge = {on: P; along: P; long: number; out: boolean; tris: [number, number]};
   const edges: Edge[] = [], around = new Map<number, Edge[]>();
   for (const pair of sides.values()) {
     if (pair.length !== 2) continue;
@@ -33,7 +33,7 @@ export function findEdges(three: typeof THREE, geometry: THREE.BufferGeometry, s
     if (dot(n1, n2) > 0.93) continue;                                                       // 折得不到二十度，算平的
     const near = same[one.a] === same[two.a] ? two.a : two.b; if (dot(unit(read(normal, one.a)), unit(read(normal, near))) > 0.97) continue;   // 明暗是连着的，本来就画成圆的
     const on = read(at, one.a), far = [0, 1, 2].map(k => spot(two.tri * 3 + k)).find(k => same[k] !== same[one.a] && same[k] !== same[one.b]); if (far === undefined) continue;
-    const edge: Edge = {on, along: unit(less(read(at, one.b), on)), out: dot(n1, less(read(at, far), on)) < 0, tris: [one.tri, two.tri]};
+    const edge: Edge = {on, along: unit(less(read(at, one.b), on)), long: Math.hypot(...less(read(at, one.b), on)), out: dot(n1, less(read(at, far), on)) < 0, tris: [one.tri, two.tri]};
     edges.push(edge); for (const k of [same[one.a]!, same[one.b]!]) { const list = around.get(k); if (list) list.push(edge); else around.set(k, [edge]); }
   }
   if (!edges.length) return;
@@ -58,10 +58,12 @@ export function findEdges(three: typeof THREE, geometry: THREE.BufferGeometry, s
       const key = root(spot(t * 3)), had = flat.get(key) ?? {lines: [], plane: face[t]!, even: true}; flat.set(key, had); if (dot(had.plane, face[t]!) < 0.9995) had.even = false;
       for (const one of mine(t)) if (!had.lines.some(old => dot(old.inward, one.inward) > 0.999 && Math.abs(dot(less(old.edge.on, one.edge.on), one.inward)) < cell * 4 && old.edge.out === one.edge.out)) had.lines.push(one);
     }
+    /** 弯的面量到那一小段棱，不量它的延长线：不然叶尖的一道折边会在整片叶子上划出一条锯齿线 */
+    const from = (i: number, {edge: {on, along, long}}: ReturnType<typeof mine>[0]) => { const d = less(read(at, i), on), k = Math.max(0, Math.min(long, dot(d, along))); return Math.hypot(d[0] - along[0] * k, d[1] - along[1] * k, d[2] - along[2] * k); };
     for (let i = 0; i < at.count; i += 1) {
       const {lines, even} = flat.get(root(i)) ?? {lines: [], even: false}, outer = lines.filter(one => one.edge.out), inner = lines.filter(one => !one.edge.out);
-      if (even && outer.length <= 4) outer.forEach((one, k) => { edge[i * 4 + k] = off(i, one); }); else for (const one of outer) edge[i * 4] = Math.min(edge[i * 4]!, off(i, one));
-      for (const one of inner) nook[i] = Math.min(nook[i]!, off(i, one));
+      if (even && outer.length <= 4) outer.forEach((one, k) => { edge[i * 4 + k] = off(i, one); }); else for (const one of outer) edge[i * 4] = Math.min(edge[i * 4]!, even ? off(i, one) : from(i, one));
+      for (const one of inner) nook[i] = Math.min(nook[i]!, even ? off(i, one) : from(i, one));
     }
   }
   geometry.setAttribute('aEdge', new three.BufferAttribute(edge, 4)); if (nook.some(v => v < FAR)) geometry.setAttribute('aNook', new three.BufferAttribute(nook, 1));
@@ -169,7 +171,7 @@ export const grain = ({hard, edge, nook, bend}: {hard: boolean; edge: boolean; n
         float most = max(albedo.r, .001), hue = (albedo.g - albedo.b)/max(albedo.r - albedo.b, .001), woody = (1. - metal)*step(albedo.b, albedo.g)*step(albedo.g, albedo.r)*smoothstep(.45, .7, 1. - albedo.b/most)*smoothstep(.1, .2, hue)*(1. - smoothstep(.6, .75, hue))*smoothstep(1.3, 2.2, hi/max(dims.x + dims.y + dims.z - lo - hi, 1e-6));
         vec3 run = 1. - woody*.93*step(vec3(hi*.999), dims);
         vec4 a = noiseOn(vOwn*s*run + vApart.xyz*7., normalize(vOwnN)), b = finer(vOwn*s*1.9*run + vApart.xyz*3., normalize(vOwnN), 3, up); up *= run; a += b.abba*vec4(.20, .16, .36, 0.);
-        float worn = smoothstep(.36, .68, a.g);
+        float worn = smoothstep(.36, .68, a.g), dusty = much*mix(1., .15, smoothstep(.3, .7, dot(albedo, vec3(.3333))));   // 积灰也是越浅的颜色越少：白的展台、白瓷，角上一圈灰看着是脏
         ${hard ? /* glsl */ `
         float coarse = much*mix(.5, 1., smoothstep(.7, .92, rough)), clean = coarse*mix(1., .35, smoothstep(.3, .75, dot(albedo, vec3(.3333))));   // 越浅的颜色越干净：白墙、纸、泡沫上的暗点看着是脏，不是质感
         albedo *= clamp(1. + clean*(.10*(a.r - .5) + .51*b.a + .26*b.b), .25, 1.8);
@@ -189,7 +191,7 @@ export const grain = ({hard, edge, nook, bend}: {hard: boolean; edge: boolean; n
           albedo = mix(albedo, albedo*${hard ? '1.3 + .02' : '1.14 + .02'}*(1. - metal), rub*${hard ? '.8' : '.6'}*(1. - metal)); rough = mix(rough, rough*${hard ? '.85' : '.6'}, rub);
         }` : ''}
         ${bend ? /* glsl */ `{ // 凸处磨亮，凹处积灰
-          float out_ = smoothstep(2., 7., vBend + 3.*b.b)*(.3 + .8*worn)*much, in_ = smoothstep(1., 6., -vBend - 2.*b.b)*much;
+          float out_ = smoothstep(2., 7., vBend + 3.*b.b)*(.3 + .8*worn)*much, in_ = smoothstep(1., 6., -vBend - 2.*b.b)*dusty;
           albedo = mix(albedo, albedo*1.24 + .015*(1. - metal), out_*.75)*(1. - .4*in_); rough = mix(rough, rough*${hard ? '.88' : '.7'}, out_); }` : ''}
-        ${nook ? /* glsl */ `{ vec3 dx = dFdx(vWorld), dy = dFdy(vWorld), A = cross(dy, plain), B = cross(plain, dx), g = (dFdx(vNook)*A + dFdy(vNook)*B)/(abs(dot(dx, A)) + 1e-20); float l = length(g); if (l > 1e-7) albedo *= mix(1., .58 + .42*smoothstep(0., much*.16*max(lo, hi*.02), vNook/l), much); }` : ''}
+        ${nook ? /* glsl */ `{ vec3 dx = dFdx(vWorld), dy = dFdy(vWorld), A = cross(dy, plain), B = cross(plain, dx), g = (dFdx(vNook)*A + dFdy(vNook)*B)/(abs(dot(dx, A)) + 1e-20); float l = length(g); if (l > 1e-7) albedo *= mix(1., .58 + .42*smoothstep(0., much*.16*max(lo, hi*.02), vNook/l), dusty); }` : ''}
       }`;
