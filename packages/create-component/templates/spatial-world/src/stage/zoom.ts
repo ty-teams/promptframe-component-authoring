@@ -7,7 +7,7 @@
  *   createLogRig   一个世界，远近按倍数走
  *   createNest     许多小世界，一个装在另一个里面
  *
- * 物体表面的花纹要用 homeNoise、homeBump、vHome 写（见 solids.ts），才会贴在东西上跟着一起缩放。
+ * 物体表面的花纹用 ownNoise、ownBump 写，好几块连成一片用 homeNoise、homeBump（见 solids.ts），才会贴在东西上跟着一起缩放。
  */
 import type * as THREE from 'three';
 import {add, curve, curve3, scale, type V3} from './maths';

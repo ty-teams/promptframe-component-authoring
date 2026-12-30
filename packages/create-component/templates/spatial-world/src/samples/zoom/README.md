@@ -31,7 +31,7 @@ groups.forEach((group, i) => path.nest.place(t, group, i));
 - **先冲后停**。中间一直快，最后留两秒停稳；每一层至少露面半秒，不然看不出是什么。
 - **主角要一直认得出**。远到看不见时，用一颗同色的光点替它亮着，见 `pull.ts` 的 `spark`；别让太阳的反光压在它上面。
 - **雾、影子按画面里的大小写**。镜头到主角的距离一直是 1，所以影子的 `reach` 用 1 上下，`haze` 也按这个距离写。
-- **花纹跟着东西走**。用 `homeNoise`、`homeBump`、`vHome`，`vSize` 除以 `vUnit`；用 `vWorld` 写的会在表面滑动。
+- **花纹跟着东西走**。用 `ownNoise`、`ownBump`，好几块连成一片用 `homeNoise`、`homeBump`，`vSize` 除以 `vUnit`；用 `vWorld` 写的会在表面滑动。
 - **远了会闪、会重复**。细花纹用 `fadeDetail`、`stripe` 化开，再由更大的一层接上，见 `pull.ts` 的 `layer`。
 - **自己包一层 `cameraAt` 时**，第二个参数 `seenFrom` 也要传下去，不然没有运动模糊。
 - **竖屏**左右窄，结尾要再退远一些，见 `pull.ts` 的 `narrow`。

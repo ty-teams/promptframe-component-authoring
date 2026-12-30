@@ -12,15 +12,14 @@
  * 想在表面加花纹、窗灯、剖切，传 surface 这段 GLSL。能改：
  *   albedo、rough、metal、glow（自发光）、n（法线）；写 discard 就是剖开
  * 能读：vLocal（物体自己的坐标）、vSize（缩放）、vWorld、vPick（每个实例固定的四个随机数）、uTime、uNoise
- * 现成的两个函数，石头、金属、土都靠它们才不像塑料：
- *   vec4 g = noiseOn(vWorld*.4, n);                         // 从三个方向取噪声，侧面不会拉丝
- *   n = bumped(n, vWorld*.4, .2);                           // 让 g.g 有真的起伏，坐标和上一行一致，.2 是最高和最低差多少
+ * 现成的两个函数，石头、金属、土都靠它们才不像塑料。花纹粘在东西自己身上，它走、转、弯，外面的 Group 缩放（zoom.ts、chain.ts），都不会滑：
+ *   vec4 g = ownNoise(.4);                                  // 从三个方向取噪声，侧面不会拉丝。.4 是多密。一次建的几个花纹各不相同，分几次建的会一样，要错开就传 pick
+ *   n = ownBump(n, .4, .2);                                 // 让 g.g 有真的起伏，多密和上一行一致，.2 是最高和最低差多少
  *   n = leaned(n, vOwn, vec3(0., .02, 0.));                 // 起伏是自己算的（钢板鼓一点、铆钉）：传高度沿坐标三个方向各涨多快
  * 自己写的格子、条纹、窗户：用 stripe(x, 宽) 和 fadeDetail(p)，远看才不闪（见 air.ts）。
- * 装在会缩放、会转的 Group 里（见 zoom.ts），vWorld 会一直变，花纹要改用 Group 自己的坐标才贴得住：
- *   vHome、nHome 是这套坐标里的位置和朝向；homeNoise(4.) 和 homeBump(n, 4., .0015) 就是上面两个函数，坐标取 vHome*4.
- *   vSize 也会跟着缩放，除以 vUnit 才是 Group 里的大小
- * 东西自己会转、会动，花纹要粘在它身上：用 ownNoise(4.) 和 ownBump(n, 4., .0015)，坐标是 vOwn。现成材质见 surfaces.ts
+ * 好几块要连成一片（一圈山、一面拼起来的墙）用 homeNoise(.4) 和 homeBump(n, .4, .2)，坐标是 vHome，朝向是 nHome，也跟着外面的 Group 走
+ * 自己配坐标用 noiseOn(坐标, n) 和 bumped(n, 坐标, .2)，粘在东西上的坐标是 vOwn。vWorld 是世界里的位置，问水线、离地多高时用；拿它取花纹，东西一动花纹就在表面滑
+ * vSize 会跟着外面的 Group 缩放，除以 vUnit 才是原来的大小。现成材质见 surfaces.ts
  * 传了 through，surface 里还能改 through（透出来的颜色）和 deep（多厚就透不过来）
  * 几何体上可以带自己的顶点数据：geometry.setAttribute('aBark', …)，名字用 a 加大写开头，surface 和 declare 里读 vBark。别和上面这些 v 开头的重名
  * 要自己变形（一张纸卷起来、一条布在飘），传 warp 这段 GLSL，写一个 void warp(inout vec3 p, inout vec3 n)，影子跟着一起变，见 cells.ts
