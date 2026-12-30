@@ -9,7 +9,7 @@
  *   3. 透镜和运动模糊：透镜要折射它背后的真实画面，所以排在云后面（extras 里的 lens，可以没有）
  *   4. 光点：叠在云的前面，不糊也不虚
  *   5. 泛光和光束
- *   6. 调色，转成显示颜色，再压暗角、加颗粒
+ *   6. 调色：一大片都过亮的先收一收（grade.hold），转成显示颜色，再压暗角、加颗粒
  *   7. 版面上的字，见 page.ts
  */
 import type * as THREE from 'three';
@@ -61,7 +61,7 @@ export function mixGrade(a: Grade, b: Grade, u: number): Grade {
   }
   return out;
 }
-const NEUTRAL: Partial<Grade> = {tone: 1, contrast: 1, curve: 'soft', shadows: [1, 1, 1], highlights: [1, 1, 1]};
+const NEUTRAL: Partial<Grade> = {hold: 0.75, tone: 1, contrast: 1, curve: 'soft', shadows: [1, 1, 1], highlights: [1, 1, 1]};
 
 /** 片子没写 lightAt 时用的光：侧上方一盏白灯，四周是中性灰 */
 export const PLAIN_LIGHT: Light = {sun: [0.4, 0.8, 0.45], sunColor: [1, 1, 1], zenith: [0.3, 0.32, 0.35], horizon: [0.5, 0.5, 0.5], glow: [0, 0, 0], fog: 0};
@@ -393,8 +393,11 @@ ${glass ? '      vec4 skin; vec2 at = throughGlass(vUv, skin);\n' : ''}      vec
   const downPass = stage({uSource: {value: null}, uTexel: {value: new three.Vector2()}, uFirst: {value: 0}, uFrom: {value: 0}}, /* glsl */ `
     uniform sampler2D uSource; uniform vec2 uTexel; uniform float uFirst; uniform float uFrom; varying vec2 vUv;
     vec3 bright(vec3 c){ return ${rich ? 'uFrom > 0. ? c*smoothstep(uFrom*.6, uFrom*1.6, max(c.r, max(c.g, c.b))) : ' : ''}c; }   // 只留亮处
-    vec3 take(vec2 o){ vec3 c = max(texture2D(uSource, vUv + o*uTexel).rgb, vec3(0.)); return uFirst > .5 ? bright(min(c, vec3(12.))) : c; }
-    void main(){ gl_FragColor = vec4((take(vec2(-1., -1.)) + take(vec2(1., -1.)) + take(vec2(-1., 1.)) + take(vec2(1., 1.)))*.25, 1.); }`);
+    vec4 take(vec2 o){   // 透明通道里另带一份：这里有多亮，不管亮不亮都算，下面测光用
+      vec4 v = max(texture2D(uSource, vUv + o*uTexel), vec4(0.)); if (uFirst < .5) return v;
+      vec3 c = min(v.rgb, vec3(12.)); return vec4(bright(c), dot(c, vec3(.2126, .7152, .0722)));
+    }
+    void main(){ gl_FragColor = (take(vec2(-1., -1.)) + take(vec2(1., -1.)) + take(vec2(-1., 1.)) + take(vec2(1., 1.)))*.25; }`);
   const upPass = stage({uSource: {value: null}, uSmall: {value: null}, uTexel: {value: new three.Vector2()}}, /* glsl */ `
     uniform sampler2D uSource; uniform sampler2D uSmall; uniform vec2 uTexel; varying vec2 vUv;
     void main(){
@@ -404,6 +407,18 @@ ${glass ? '      vec4 skin; vec2 at = throughGlass(vUv, skin);\n' : ''}      vec
       c += (texture2D(uSmall, vUv + uTexel).rgb + texture2D(uSmall, vUv - uTexel).rgb
           + texture2D(uSmall, vUv + uTexel*vec2(1., -1.)).rgb + texture2D(uSmall, vUv + uTexel*vec2(-1., 1.)).rgb)*.0625;
       gl_FragColor = vec4(mix(texture2D(uSource, vUv).rgb, c, .62), 1.);
+    }`);
+  /** 测光：周围一大圈里，亮的那些地方平均有多亮（红），占了多大一片（绿）。暗的不算进平均，亮东西的边上才不会多出一圈光 */
+  const meterPass = stage({uSource: {value: null}, uExposure: {value: 1}}, /* glsl */ `
+    uniform sampler2D uSource; uniform float uExposure; varying vec2 vUv;
+    void main(){
+      float sum = 0., many = 1e-4, all = 0.;
+      for (int i = 0; i < 49; i++) {
+        vec2 o = vec2(i%7, i/7) - 3.;
+        float bright = min(texture2D(uSource, vUv + o*vec2(.036, .064)).a*uExposure, 3.5), near = exp(-dot(o, o)*.12), w = smoothstep(.6, 1.6, bright)*near;
+        sum += bright*w; many += w; all += near;
+      }
+      gl_FragColor = vec4(sum/many, many/all, 0., 1.);
     }`);
   const raysPass = stage({uSource: {value: null}, uSunAt: {value: new three.Vector2()}, uStrength: {value: 0}}, /* glsl */ `
     uniform sampler2D uSource; uniform vec2 uSunAt; uniform float uStrength; varying vec2 vUv;
@@ -421,21 +436,20 @@ ${glass ? '      vec4 skin; vec2 at = throughGlass(vUv, skin);\n' : ''}      vec
       gl_FragColor = vec4(min(sum/weight, vec3(2.))*uStrength*exp(-dot(vUv - uSunAt, vUv - uSunAt)*2.2), 1.);
     }`);
   const gradePass = stage({
-    uScene: {value: null}, uBloom: {value: null}, uRays: {value: null}, uFrame: {value: 0},
-    uGrade: {value: new three.Vector4()}, uSaturation: {value: 1}, uTone: {value: 1}, uCurve: {value: 0}, uAspect: {value: 16 / 9},
+    uScene: {value: null}, uBloom: {value: null}, uRays: {value: null}, uMeter: {value: null}, uFrame: {value: 0},
+    uGrade: {value: new three.Vector4()}, uSaturation: {value: 1}, uTone: {value: 1}, uCurve: {value: 0}, uAspect: {value: 16 / 9}, uHold: {value: 0},
     uFrom: {value: 0}, uContrast: {value: 1}, uShadows: {value: new three.Vector3()}, uHighlights: {value: new three.Vector3()},
   }, /* glsl */ `
-    uniform sampler2D uScene; uniform sampler2D uBloom; uniform sampler2D uRays; uniform float uFrame; uniform vec4 uGrade; uniform float uSaturation; uniform float uTone; uniform float uCurve; uniform float uAspect;
+    uniform sampler2D uScene; uniform sampler2D uBloom; uniform sampler2D uRays; uniform sampler2D uMeter; uniform float uFrame; uniform vec4 uGrade; uniform float uSaturation; uniform float uTone; uniform float uCurve; uniform float uAspect; uniform float uHold;
     uniform float uFrom; uniform float uContrast; uniform vec3 uShadows; uniform vec3 uHighlights;
     varying vec2 vUv;
     // 软曲线：暗处和中间跟胶片一样，往亮处去不提前压平，所以白东西照亮了还带着光的颜色。最后一小截慢慢收，再亮也还分得出一点层次
     vec3 softCurve(vec3 v){
       v = mat3(.92, .036, .012, .07, .954, .078, .01, .01, .91)*max(v, vec3(1e-6));  // 特别艳的光互相漏一点，亮到头才不会剩一块纯色。红的往绿里漏得多，亮起来是往橙走，不发粉
       float top = max(v.r, max(v.g, v.b)), vivid = 1. - min(v.r, min(v.g, v.b))/top;
-      vec4 x = max(log(vec4(v, top)/.194)*1.17, vec4(-8.)), up = step(vec4(0.), x), k = 1. + .3*up;
-      x += .06*x*x*(1. - up);                                       // 暗处放软一点，夜里的东西才看得见
-      vec4 y = .5 + k*(1./(1. + exp(-x/k)) - .5), over = max(y - .93, 0.);
-      y = min(y, vec4(.93)) + .07*(1. - exp(-over/.07));
+      vec4 x = max(log(vec4(v, top)/.194)*1.17, vec4(-8.));
+      x += .06*x*x*step(x, vec4(0.));                               // 暗处放软一点，夜里的东西才看得见
+      vec4 y = 1./(1. + exp(-x));                                   // 往亮处一直慢慢收，晒着的石头、纸面上还分得出纹理，不会早早顶到头糊成一片
       float keep = .35*vivid*(1. - smoothstep(5., 16., top));       // 越艳越要留住自己的颜色，不然落日的天、灯笼一亮就成了柠檬黄；日轮、灯芯这种光源自己照旧亮到发白
       return pow(mix(y.rgb, pow(v/top, vec3(1./2.2))*y.a, keep), vec3(2.2));
     }
@@ -451,7 +465,11 @@ ${glass ? '      vec4 skin; vec2 at = throughGlass(vUv, skin);\n' : ''}      vec
     void main(){
       vec3 c = max(texture2D(uScene, vUv).rgb, vec3(0.));
       c = ${rich ? 'uFrom > 0. ? c + texture2D(uBloom, vUv).rgb*uGrade.y + texture2D(uRays, vUv).rgb : ' : ''}mix(c, texture2D(uBloom, vUv).rgb, uGrade.y) + texture2D(uRays, vUv).rgb;
-      c = ${rich ? '.18*pow(max(c*uGrade.x, 0.)/.18, vec3(uContrast))' : 'c*uGrade.x'};   // 反差以中灰为轴拉开
+      c *= uGrade.x;
+      // 拍雪地、白墙要压一档曝光。这里照做：一整片都过亮，就整片往回收，里面的明暗和纹理一点不少，不会被曲线压成一张白纸。旁边暗的地方不动，小块的高光、水面的碎光也不动
+      vec2 meter = texture2D(uMeter, vUv).rg;
+      c *= mix(1., pow(max(meter.r, 1.), -uHold*smoothstep(.06, .3, meter.g)), smoothstep(.5, 1.6, dot(c, vec3(.2126, .7152, .0722))));
+      ${rich ? 'c = .18*pow(max(c, 0.)/.18, vec3(uContrast));   // 反差以中灰为轴拉开' : ''}
       c = uCurve > 1.5 ? c/(1. + max(c - .72, 0.)*.45) : uCurve > .5 ? filmCurve(c*1.55) : softCurve(c);
       float grey = dot(c, vec3(.2126, .7152, .0722));
       c = mix(vec3(grey), c, uSaturation);
@@ -459,7 +477,7 @@ ${glass ? '      vec4 skin; vec2 at = throughGlass(vUv, skin);\n' : ''}      vec
       c += vec3(-.006, .002, .010)*uTone*(1. - smoothstep(0., .35, grey));
       c = mix(c, c*vec3(1.02, 1., .965), uTone*smoothstep(.45, 1., grey));
       ${rich ? 'c *= mix(uShadows, uHighlights, smoothstep(.02, .6, grey));' : ''}
-      c = clamp(c, 0., 1.);
+      c = max(c, 0.); if (uCurve < 1.5) c = min(c, .86) + .14*(1. - exp(-max(c - .86, 0.)/.14));   // 偏色、饱和会把某一个颜色先推到顶，顶住了那一块就是平的。最后一截也慢慢收
       c = mix(c*12.92, 1.055*pow(c, vec3(1./2.4)) - .055, step(vec3(.0031308), c));
       c *= 1. - uGrade.z*smoothstep(.2, .95, length((vUv - .5)*vec2(uAspect, 1.))*2./length(vec2(uAspect, 1.)));   // 暗角放在最后压，白的地方也压得下去；放在曲线前面，白的一压又被抬回来
       float level = dot(c, vec3(.2126, .7152, .0722)), grain = (noise_(1u) + noise_(2u) - 1.)*uGrade.w*(.5 + 2.*level*(1. - level));   // 颗粒落在不明不暗的地方，全黑全白减半
@@ -477,10 +495,11 @@ ${glass ? '      vec4 skin; vec2 at = throughGlass(vUv, skin);\n' : ''}      vec
   const downs = Array.from({length: LEVELS}, hdr);
   const ups = Array.from({length: LEVELS - 1}, hdr);
   const rays = hdr();
+  const meter = hdr();
   const focused = hdr();
   const whipped = [hdr(), hdr()];
   let ready = false; // 甩镜头的那一遍备好料没有，不影响画面
-  const targets = [contactTarget, volumeTarget, merged, focused, lensed, ...downs, ...ups, rays, ...whipped];
+  const targets = [contactTarget, volumeTarget, merged, focused, lensed, ...downs, ...ups, rays, meter, ...whipped];
   const resize = (target: THREE.WebGLRenderTarget, width: number, height: number) => {
     const w = Math.max(2, Math.round(width));
     const h = Math.max(2, Math.round(height));
@@ -662,15 +681,21 @@ ${glass ? '      vec4 skin; vec2 at = throughGlass(vUv, skin);\n' : ''}      vec
       raysPass.uniforms.uStrength!.value = ahead ? GRADE.rays * Math.max(0, 1 - Math.max(0, offScreen - 0.9) * 1.4) : 0;
       draw(raysPass, rays);
 
-      // 6 调色
+      // 6 测光、调色
+      resize(meter, downs[4]!.width, downs[4]!.height);
+      meterPass.uniforms.uSource!.value = downs[4]!.texture;
+      meterPass.uniforms.uExposure!.value = graded.exposure;   // 镜头表里故意冲亮的那一下不算，照样冲得白
+      draw(meterPass, meter);
       gradePass.uniforms.uScene!.value = lensed.texture;
       gradePass.uniforms.uBloom!.value = ups[0]!.texture;
       gradePass.uniforms.uRays!.value = rays.texture;
+      gradePass.uniforms.uMeter!.value = meter.texture;
       gradePass.uniforms.uFrame!.value = clock.worldFrame;
       gradePass.uniforms.uGrade!.value.set(GRADE.exposure, GRADE.bloom, GRADE.vignette, GRADE.grain);
       gradePass.uniforms.uSaturation!.value = GRADE.saturation;
       gradePass.uniforms.uTone!.value = GRADE.tone ?? 1;
       gradePass.uniforms.uCurve!.value = ['soft', 'film', 'plain'].indexOf(GRADE.curve ?? 'soft');
+      gradePass.uniforms.uHold!.value = GRADE.curve === 'plain' ? 0 : GRADE.hold ?? NEUTRAL.hold;
       gradePass.uniforms.uFrom!.value = GRADE.bloomFrom ?? 0;
       gradePass.uniforms.uContrast!.value = GRADE.contrast ?? 1;
       gradePass.uniforms.uShadows!.value.set(...(GRADE.shadows ?? [1, 1, 1]));
