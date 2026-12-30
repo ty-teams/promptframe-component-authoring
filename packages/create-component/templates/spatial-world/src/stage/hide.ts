@@ -43,7 +43,7 @@ export const hide = ({color = hex('#2b3640'), belly, scale = 1, along = 'x', fol
   surface: /* glsl */ `{
     const float S = ${f(scale)}; float unit_ = vUnit/S;
     vec3 q = vOwn.${swizzle[along]}*S, m = normalize(vOwnN.${swizzle[along]});
-    vec4 mass = noiseOn(q*.42 + vPick.xyz*7., m), mid = noiseOn(q*1.7 + 3.1, m), fine = noiseOn(q*9., m);
+    vec4 mass = noiseOn(q*.42 + vApart.xyz*7., m), mid = noiseOn(q*1.7 + 3.1, m), fine = noiseOn(q*9., m);
     // 大块深浅，一层压一层；背深肚浅，交界是碎的
     albedo *= .62 + .5*mass.r + .34*(mid.r - .5);
     albedo = mix(albedo, albedo*vec3(1.12, 1., .86), smoothstep(.45, .7, mass.a));
@@ -113,7 +113,7 @@ export const scales = ({color = hex('#3b4d45'), belly = hex('#cfcab8'), size = 0
   color, roughness: 0.4, declare: HIDE,
   surface: /* glsl */ `{
     vec3 own = vOwn.${along === 'x' ? 'xyz' : 'zyx'}, m = normalize(vOwnN.${along === 'x' ? 'xyz' : 'zyx'}), up_ = normalize(vOwnN);
-    vec4 mass = noiseOn(own*${f(0.12 / size)} + vPick.xyz*7., m), mid = noiseOn(own*${f(0.5 / size)}, m);
+    vec4 mass = noiseOn(own*${f(0.12 / size)} + vApart.xyz*7., m), mid = noiseOn(own*${f(0.5 / size)}, m);
     float back = up_.y + .35*(mass.r - .5), skull = smoothstep(${f(head - 0.5 * size)}, ${f(head)}, own.x + .4*${f(size)}*(mid.g - .5));
     // 一列列错开半片；几片都盖得到的地方，归最靠头的那一片
     vec2 p = flatOn(own, m)*${f(1 / size)}, on_ = vec2(0.), id = vec2(0.); float row = floor(p.x*2.), hit = 0.;
@@ -166,7 +166,7 @@ export const fur = (three: typeof THREE, skin: THREE.BufferGeometry, {color = he
     geometry, color, roughness: 0.9, thin: true, through: color.map(c => c * 0.75) as V3, declare: HIDE,
     surface: /* glsl */ `{
       vec3 m = normalize(vOwnN); vec2 p = flatOn(vRoot, m)*${f(9 / length)}, c = floor(p); vec3 h = dice(c); float near = fadeDetail(p);
-      vec4 mass = noiseOn(vRoot*${f(0.06 / length)} + vPick.xyz*7., m), tuft = noiseOn(vRoot*${f(0.5 / length)}, m);
+      vec4 mass = noiseOn(vRoot*${f(0.06 / length)} + vApart.xyz*7., m), tuft = noiseOn(vRoot*${f(0.5 / length)}, m);
       float high = (.45 + .55*h.x)*(.45 + 1.1*tuft.g), r = length(fract(p) - .5 - (h.yz - .5)*.5);
       if (vTall > .02 && (vTall > mix(.35, high, near) || r > mix(1., .62*sqrt(max(1. - vTall/high, 0.)), near))) discard;
       ${belly ? `{ float under = smoothstep(.1, -.4, m.y + .5*(mass.r - .5) + .2*(tuft.r - .5)); albedo = mix(albedo, ${v(belly)}, under); through = mix(through, ${v(belly)}*.75, under); }` : ''}

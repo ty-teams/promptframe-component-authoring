@@ -23,7 +23,7 @@ const used = (old: number, scale: number) => old > 0 ? /* glsl */ `
     { vec4 film = ownNoise(${float(0.9 * scale)}), spot = ownNoise(${float(4.5 * scale)});
       float dull = smoothstep(.36, .7, film.g*.65 + spot.g*.35), brown = smoothstep(.56, .8, film.a*.5 + spot.b*.5);
       vec3 q = vOwn*mat3(.8, .6, 0., -.6, .8, 0., 0., 0., 1.);
-      float cut = smoothstep(.7, .78, noiseOn(q*vec3(.5, 13., 13.)*${float(scale)} + vPick.xyz*3., normalize(vOwnN)).b)*(1. - .6*dull);
+      float cut = smoothstep(.7, .78, noiseOn(q*vec3(.5, 13., 13.)*${float(scale)} + vApart.xyz*3., normalize(vOwnN)).b)*(1. - .6*dull);
       albedo *= 1. - ${float(0.42 * old)}*dull; albedo = mix(albedo, albedo*vec3(.72, .52, .36), ${float(0.8 * old)}*brown);
       rough += ${float(old)}*(.34*dull + .2*brown - .07 - .12*cut); }` : '';
 
@@ -54,10 +54,10 @@ export const clay = ({color = hex('#b5654a'), scale = 1}: Choice = {}) => ({
 export const wood = ({color = hex('#9a6238'), scale = 1, along = 'x'}: Grain = {}) => ({
   color, roughness: 0.55,
   surface: /* glsl */ `{
-    vec3 q = vOwn.${lengthwise[along]}*${float(scale)} + vPick.xyz*7., m = normalize(vOwnN.${lengthwise[along]});
+    vec3 q = vOwn.${lengthwise[along]}*${float(scale)} + vApart.xyz*7., m = normalize(vOwnN.${lengthwise[along]});
     vec4 sway = noiseOn(q*vec3(.05, .12, .12), m);
     vec3 bent = q + vec3(0., sway.a - .5, sway.r - .5)*.5;
-    float ring = length(bent.yz - vPick.yz*7. - vec2(.2, -1.3))*11.;
+    float ring = length(bent.yz - vApart.yz*7. - vec2(.2, -1.3))*11.;
     float late = smoothstep(.15, .85, fract(ring))*(1. - smoothstep(.88, 1., fract(ring)));   // 一圈里慢慢变深，再一下变浅
     float hair = noiseOn(q*vec3(.25, 5., 5.), m).b;
     float show = fadeDetail(vec2(ring));
@@ -87,18 +87,18 @@ export const brushed = ({color = hex('#d9c08c'), scale = 1, along = 'x', old = 0
   surface: /* glsl */ `{
     float r = max(length(vOwn.xz), 1e-4); vec2 d = vOwn.xz/r; bool flat_ = abs(normalize(vOwnN).y) > .5;
     float ring = (flat_ ? r : vOwn.y)*${float(7 * scale)};
-    vec4 line = texture2D(uNoise, vec2(ring, .31 + vPick.x) + d*.05), soft = texture2D(uNoise, vec2(ring*.13, .77 + vPick.y) + d*.03);
+    vec4 line = texture2D(uNoise, vec2(ring, .31 + vApart.x) + d*.05), soft = texture2D(uNoise, vec2(ring*.13, .77 + vApart.y) + d*.03);
     albedo *= .84 + .3*line.b;
     rough += .16*(line.g - .5) + .12*(soft.g - .5);
     n = grooved(n, vOwn, flat_ ? vec3(d.x, 0., d.y) : vec3(0., 1., 0.), .4, .28*(line.g - .5) + .26*(line.b - .5));
     vec3 o = reflect(normalize(vWorld - cameraPosition), n); float side = length(o.xz);                    // 四周总有明有暗：墙、柜子、人。金属照得出来，玻璃和塑料照不出
-    float dark = smoothstep(.3, .7, textureLod(uNoise, vec2(atan(o.x, o.z + 1e-5)*.15915*2., .43 + vPick.z), 4.).g);
+    float dark = smoothstep(.3, .7, textureLod(uNoise, vec2(atan(o.x, o.z + 1e-5)*.15915*2., .43 + vApart.z), 4.).g);
     albedo *= mix(.72, mix(.3, 1., dark), smoothstep(.08, .5, side));${used(old, scale)}
   }`,
 } : {
   color, roughness: 0.38, metal: 0.8,
   surface: /* glsl */ `{
-    vec3 q = vOwn.${lengthwise[along]}*vec3(.1, 9., 9.)*${float(scale)} + vPick.xyz*7., m = normalize(vOwnN.${lengthwise[along]});
+    vec3 q = vOwn.${lengthwise[along]}*vec3(.1, 9., 9.)*${float(scale)} + vApart.xyz*7., m = normalize(vOwnN.${lengthwise[along]});
     vec4 line = noiseOn(q, m);
     albedo *= .8 + .4*line.b;
     rough += .22*(line.g - .5);
@@ -229,7 +229,7 @@ export const weathered = ({color = hex('#3a464c'), plate: [long, tall] = [6, 1.6
     float wall = 1. - smoothstep(.6, .85, am.y), foot = max(length(dFdx(vOwn)), length(dFdy(vOwn)));   // foot：一个像素盖住多少
     vec2 q = level ? vOwn.zx : vec2(ahead ? vOwn.z : vOwn.x, vOwn.y);
     vec4 broad = ownNoise(${s(0.11)}), mid = ownNoise(${s(0.55)}), fine = ownNoise(${s(2.6)}), grit = ownNoise(${s(11)});
-    vec4 wash = noiseOn(vec3(vOwn.x, vOwn.y*.05, vOwn.z)*${s(1.1)} + vPick.xyz*7., m);                // 雨水冲出来的竖道
+    vec4 wash = noiseOn(vec3(vOwn.x, vOwn.y*.05, vOwn.z)*${s(1.1)} + vApart.xyz*7., m);                // 雨水冲出来的竖道
 
     // ---- 一块块板：各自深浅，缝里暗，缝上一线亮，中间微微鼓凹
     float row = floor(q.y/${f(1)}), cx = q.x/${float(long)} + .5*mod(row, 2.) + .17*row;

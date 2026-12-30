@@ -82,6 +82,9 @@ attribute vec4 aTint; varying vec4 vTint;
 #ifdef USE_HOME
 varying vec3 vHome; varying vec3 vHomeN; varying float vUnit; varying vec3 vOwn; varying vec3 vOwnN;
 #endif
+#ifdef USE_APART
+varying vec3 vApart;
+#endif
 #ifdef USE_MODEL
 #include <morphtarget_pars_vertex>
 #include <skinning_pars_vertex>
@@ -101,6 +104,9 @@ void main(){
 #ifdef USE_INSTANCING
   place = modelMatrix*instanceMatrix;
   vPick = aPick;
+#endif
+#ifdef USE_APART
+  vApart = fract(vPick.xyz + float(gl_InstanceID)*vec3(.618, .755, .57));
 #endif
   vec3 transformed = position, objectNormal = normal;   // 名字照 three，下面两段变形才接得上
 #ifdef USE_MODEL
@@ -181,9 +187,11 @@ export function createSolids(stage: Stage, input: Matter & {
   const random = seededRandom(seed + count);
   // 每个实例的四个数挂在几何体上。几何体已经给别的一组用过就复制一份，否则这次会按自己的个数改写它，实例多的那组读越界，画面成片发黑
   const geometry = input.geometry.getAttribute('aPick') ? input.geometry.clone() : input.geometry;
-  geometry.setAttribute('aPick', new three.InstancedBufferAttribute(
-    new Float32Array(Array.from({length: count}, (_, i) => input.pick?.(i) ?? [random(), random(), random(), random()]).flat()), 4));
-  const {material, depth, uniforms} = createMatter(stage, input);
+  const picks = Array.from({length: count}, (_, i) => input.pick?.(i) ?? [random(), random(), random(), random()]);
+  geometry.setAttribute('aPick', new three.InstancedBufferAttribute(new Float32Array(picks.flat()), 4));
+  // 花纹靠这四个数错开。片子拿它存编号、颜色时会撞上：同色的一样，整数的全一样（贴图一格一重复）。撞上了就再按第几个错开
+  const alike = !!input.pick && new Set(picks.map(pick => pick.slice(0, 3).map(v => Math.round(v * 7e4) % 1e4).join())).size < count;
+  const {material, depth, uniforms} = createMatter(stage, {...input, alike});
   const mesh = new three.InstancedMesh<THREE.BufferGeometry, THREE.Material>(geometry, material, count);
   mesh.frustumCulled = false;
   mesh.userData.depth = depth;
@@ -231,7 +239,7 @@ const GROOVED = /* glsl */ `
     }`;
 
 /** 实体和模型共用的材质：光、影子、反射和空气都在这里算。平时不用直接叫它，用 createSolids 或 model.ts 的 createModel */
-export function createMatter({three, air, noise, slope}: Stage, input: Matter & {model?: Record<string, string>; glass?: boolean}) {
+export function createMatter({three, air, noise, slope}: Stage, input: Matter & {model?: Record<string, string>; glass?: boolean; alike?: boolean}) {
   const {geometry} = input;
   const grooves = /grooved\(/.test(`${input.surface}${input.declare}`), gloss = input.gloss === undefined ? '' : `*${input.gloss.toFixed(3)}`, {soft} = input;
   const uniforms: Record<string, {value: unknown}> = {
@@ -284,8 +292,13 @@ export function createMatter({three, air, noise, slope}: Stage, input: Matter & 
     vec4 homeNoise(float s){ return noiseOn(vHome*s, nHome); }
     vec3 homeBump(vec3 n, float s, float height){ return bumped(n, vHome*s, height*vUnit, nHome); }
     varying vec3 vOwn; varying vec3 vOwnN;
-    vec4 ownNoise(float s){ return noiseOn(vOwn*s + vPick.xyz*7., normalize(vOwnN)); }
-    vec3 ownBump(vec3 n, float s, float height){ return bumped(n, vOwn*s + vPick.xyz*7., height*vUnit, normalize(vOwnN)); }
+    #ifdef USE_APART
+    varying vec3 vApart;   // 光靠 vPick 错不开时才有，见 createSolids
+    #else
+    #define vApart vPick
+    #endif
+    vec4 ownNoise(float s){ return noiseOn(vOwn*s + vApart.xyz*7., normalize(vOwnN)); }
+    vec3 ownBump(vec3 n, float s, float height){ return bumped(n, vOwn*s + vApart.xyz*7., height*vUnit, normalize(vOwnN)); }
     #endif
     #ifdef USE_THROUGH
     uniform vec3 uThrough; uniform float uDeep;
@@ -300,7 +313,7 @@ export function createMatter({three, air, noise, slope}: Stage, input: Matter & 
   const defines: Record<string, string> = {
     ...input.model,
     ...(input.glass ? {USE_GLASS: ''} : {}),
-    ...(/vHome|nHome|vUnit|homeNoise|homeBump|vOwn|ownNoise|ownBump/.test(`${input.surface}${input.declare}`) ? {USE_HOME: ''} : {}),
+    ...(/vHome|nHome|vUnit|homeNoise|homeBump|vOwn|ownNoise|ownBump/.test(`${input.surface}${input.declare}`) ? {USE_HOME: '', ...(input.alike ? {USE_APART: ''} : {})} : {}),
     ...(geometry.getAttribute('aTint') ? {USE_TINT: ''} : {}),
     ...(input.through ? {USE_THROUGH: ''} : {}),
   };
