@@ -53,7 +53,7 @@ export function createFloor({three, air, noise}: Stage, input: {
         ${input.surface ?? ''}
         { // 单独一层作用域，surface 里的变量名可以随便起
         float lit = sunlight(vWorld, vec3(0., 1., 0.))*throughGobo(vWorld);
-        if (uShadowOn.z > 0.) lit = calm(lit);
+        lit = calm(lit);
         vec3 color = albedo*(uSunColor*max(uSun.y, 0.)*lit*1.7 + skyDown());${air.lamps ? `
         vec3 lampLit, lampGloss, lampBack, lampRoom;
         studioLight(vWorld, vec3(0., 1., 0.), vec3(0., 1., 0.), view, clamp(rough, .06, 1.), vec3(.04), lampLit, lampGloss, lampBack, lampRoom);

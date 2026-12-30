@@ -379,7 +379,7 @@ ${spray ? /* glsl */ `          float H = uBow[i].x;
         vec3 ray = vWorld - cameraPosition; float far = length(ray); vec3 v = -ray/far;
         vec2 p = vBase;
         float foot = far*uPix/sqrt(max(abs(v.y), .03));                            // 一个像素盖住多少米，斜着看会拉长
-        float shaded = sunlight(vWorld, vec3(0., 1., 0.));
+        float shaded = calm(sunlight(vWorld, vec3(0., 1., 0.)));
         float sunny = 1. - .72*cloudOver(p + uSun.xz/max(uSun.y, .2)*${clouds ? 'mix(uLayer.x, uLayer.y, .3)' : '0.'});
         vec3 dome = uZenith*1.5 + uHorizon*.55;
 

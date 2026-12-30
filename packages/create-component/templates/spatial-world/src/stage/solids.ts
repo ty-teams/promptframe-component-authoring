@@ -35,7 +35,8 @@ import type {Stage, V3} from './types';
 export const SHADOW_GLSL = /* glsl */ `
 uniform sampler2D uShadowMap; uniform mat4 uShadowMatrix; uniform vec3 uShadowOn;
 vec2 spread_(int i, float n, float turn){ float a = turn + float(i)*2.4; return vec2(cos(a), sin(a))*sqrt((float(i) + .5)/n); }
-float turn_(){ return fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))))*6.2832; }
+/** 左右相邻的两个像素取的点正好相反，calm 一平均就等于取了两倍的点，没有颗粒。上下两行取得一样：有的显卡只按一行求差，上下也错开会剩下一排点子 */
+float turn_(){ return step(.5, fract(gl_FragCoord.x*.5))*3.1416; }
 /** 主光照得到多少。uShadowOn：x 有没有影子（1 是平常的深浅，大于 1 是朝太阳那边看得更远，深浅按它换算），y 贴图一格多大，z 影子随距离散开多快 */
 float sunlight(vec3 p, vec3 n){
   if (uShadowOn.x < .5) return 1.;
@@ -44,33 +45,28 @@ float sunlight(vec3 p, vec3 n){
   float turn = turn_(), sum = 0., r = .0022;
   vec2 lean = vec2(0.);
   if (uShadowOn.z > 0.) {
-    // 先看周围有没有东西挡着、挡在多远的地方，再决定影子边缘多宽。全亮和全暗的地方到这里就结束，不多花时间
+    // 先看周围有没有东西挡着、挡在多远的地方，再决定影子边缘多宽。一点都没挡的到这里就结束，不多花时间
     vec3 m = mat3(uShadowMatrix)*n;
     lean = clamp(-.1111*m.xy/min(m.z*uShadowOn.x, -1e-5), -2., 2.);    // 顺着受光面的斜度比较，取得再宽也不会自己挡自己
     float wide = min(uShadowOn.z*.4, .03), found = 0.;
-    for (int i = 0; i < 8; i++) {
-      float a = turn + float(i)*2.4;
-      vec2 o = vec2(cos(a), sin(a))*wide*float(i)/7.;       // 正中间一定看一眼，越往里越密，小东西才不会漏掉
+    for (int i = 0; i < 12; i++) {
+      float a = float(i)*(i < 4 ? 2.094 : .7854);
+      vec2 o = vec2(cos(a), sin(a))*wide*(i > 3 ? 1. : i > 0 ? .45 : 0.);   // 正中间一眼，半路三眼，小东西才不会漏掉；最外面整整一圈，影子边上才不出一排齿
       float gap = q.z*uShadowOn.x + dot(lean, o) - texture2D(uShadowMap, q.xy + o).x*uShadowOn.x;
       if (gap > .0004) { sum += gap; found += 1.; }          // 深度按 reach 的 6 倍归一，下面几个数跟着它
     }
     if (found < .5) return 1.;
-    if (found > 7.5) return 0.;
     r = clamp(sum/found*uShadowOn.z*3., .001, wide);
     sum = 0.;
   }
-  for (int i = 0; i < 12; i++) {
-    vec2 o = spread_(i, 12., turn)*r;
+  for (int i = 0; i < 18; i++) {
+    vec2 o = spread_(i, 18., turn)*r;
     sum += 1. - clamp((q.z*uShadowOn.x + dot(lean, o) - texture2D(uShadowMap, q.xy + o).x*uShadowOn.x)*1875. - .75, 0., 1.);   // 刚贴上的地方慢慢变暗，不出黑点
   }
-  return sum/12.;
+  return sum/18.;
 }
-/** 相邻四个像素取的点各不相同，互相平均一下，散开的影子才没有颗粒 */
-float calm(float lit){
-  vec2 side = .5 - step(.5, fract(gl_FragCoord.xy*.5));
-  lit += dFdx(lit)*side.x;
-  return clamp(lit + dFdy(lit)*side.y, 0., 1.);
-}
+/** 和旁边那个像素平均一下 */
+float calm(float lit){ return clamp(lit + dFdx(lit)*(.5 - step(.5, fract(gl_FragCoord.x*.5))), 0., 1.); }
 `;
 
 const VERTEX = /* glsl */ `
@@ -412,7 +408,7 @@ ${FINE_GLSL}
         vec3 f = base + (1. - base)*pow(1. - max(dot(h, view), 0.), 5.);
         ${coated ? '{ float s = a*.32, s2 = s*s; d = mix(d, s2/(3.1416*pow(nh*nh*(s2 - 1.) + 1., 2.)), coat*(1. - metal)); }   // 那道窄的跟着形状走\n        ' : ''}vec3 face = normalize(gl_FrontFacing ? vNormalW : -vNormalW);   // 影子只看真实的朝向，不看花纹的起伏
         ${soft ? `float wide = mix(nl, max(dot(n, uSun)*.6 + .4, 0.), ${soft.toFixed(3)});\n        ` : ''}float lit = (${soft ? 'wide' : 'nl'} > 0. ? sunlight(vWorld, face) : 0.)*throughGobo(vWorld);
-        if (uShadowOn.z > 0.) lit = calm(lit);
+        lit = calm(lit);
         vec3 color = ${soft ? 'uSunColor*lit*(matte*wide*1.7 + nl*min(d*v, 40.)*f*1.7' : 'uSunColor*nl*lit*(matte*1.7 + min(d*v, 40.)*f*1.7'}${gloss});
         float sunny = dot(color, vec3(1.));                    // 太阳直接照到的这一份单独记着，cinema 的接触影只压它
         #ifdef USE_THROUGH
