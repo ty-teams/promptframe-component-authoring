@@ -405,6 +405,7 @@ ${FINE_GLSL}
         // 主光：漫射加高光
         vec3 h = normalize(view + uSun);
         float nl = max(dot(n, uSun), 0.), nv = max(dot(n, view), 1e-3), nh = max(dot(n, h), 0.);
+        float haze = max(uShadowOn.z, .05); nl *= nl*(1. + haze)/(nl + haze);    // 灯有大小，到了明暗交界的地方是慢慢没的，不是一条硬线。灯越大越软
         float a = rough*rough, a2 = a*a;
         float d = a2/(3.1416*pow(nh*nh*(a2 - 1.) + 1., 2.));
         float v = .5/(nl*sqrt(nv*nv*(1. - a2) + a2) + nv*sqrt(nl*nl*(1. - a2) + a2) + 1e-4);
@@ -413,6 +414,7 @@ ${FINE_GLSL}
         ${soft ? `float wide = mix(nl, max(dot(n, uSun)*.6 + .4, 0.), ${soft.toFixed(3)});\n        ` : ''}float lit = (${soft ? 'wide' : 'nl'} > 0. ? sunlight(vWorld, face) : 0.)*throughGobo(vWorld);
         if (uShadowOn.z > 0.) lit = calm(lit);
         vec3 color = ${soft ? 'uSunColor*lit*(matte*wide*1.7 + nl*min(d*v, 40.)*f*1.7' : 'uSunColor*nl*lit*(matte*1.7 + min(d*v, 40.)*f*1.7'}${gloss});
+        float sunny = dot(color, vec3(1.));                    // 太阳直接照到的这一份单独记着，cinema 的接触影只压它
         #ifdef USE_THROUGH
         ${input.thin ? 'float leak = max(-dot(n, uSun), 0.)*calm(dot(face, uSun) < 0. ? sunlight(vWorld, -face) : 0.);' : 'float leak = smoothstep(.3, -.7, dot(n, uSun))*calm(exp(-buried(vWorld)/deep));'}
         color += uSunColor*through*leak*(1. + 1.5*pow(max(-dot(view, uSun), 0.), 4.));   // 正对着光看过去最亮
@@ -430,7 +432,7 @@ ${FINE_GLSL}
         #ifdef USE_THROUGH
         color += through*lampBack;
         #endif` : ''}
-        gl_FragColor = vec4(throughAir(color, cameraPosition, vWorld), ${input.door ? '1. - clamp(door, 0., 1.)' : '1.'});
+        gl_FragColor = vec4(throughAir(color, cameraPosition, vWorld), ${input.door ? '1. - clamp(door, 0., 1.)' : '1.002 + .998*clamp(sunny/max(dot(color, vec3(1.)), 1e-5), 0., 1.)'});
         // 倒影里不该看到镜面以下的东西。放在最后：早丢掉，旁边几格求差就会取到没画过的值
         if (uMirror.x > .5 && vWorld.y < uMirror.y) discard;
         #ifdef USE_GLASS

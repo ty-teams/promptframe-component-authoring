@@ -145,20 +145,29 @@ export const cinema = <P extends Path>(settings: {
       vec3 dx = at(here + vec2(uTexel.x, 0.)) - p, ex = p - at(here - vec2(uTexel.x, 0.));
       vec3 dy = at(here + vec2(0., uTexel.y)) - p, ey = p - at(here - vec2(0., uTexel.y));
       vec3 n = normalize(cross(abs(dx.z) < abs(ex.z) ? dx : ex, abs(dy.z) < abs(ey.z) ? dy : ey));
-      if (n.z > 0.) n = -n;
+      if (dot(n, p) > 0.) n = -n;                          // 朝不朝镜头要看和视线的夹角。看前后分量的话，平视的海面、地面会一块块翻过去
       float reach = p.z*.075;                              // 看得越远，影响的范围越大，屏幕上的宽度不变
       vec2 cell = mod(floor(gl_FragCoord.xy), 3.);         // 每 3x3 格转满一圈，后面按 3x3 平均才不留条纹
-      float turn = (cell.x + cell.y*3.)/9.*6.2832, sum = 0.;
-      vec3 near = vec3(0.);                                // 挡在旁边的东西是什么颜色
-      for (int i = 0; i < 12; i++) {
-        float r = (float(i) + .5)/12.;
-        float a = turn + float(i)*2.4;
-        vec2 uv = here + vec2(cos(a), sin(a))*r*.075/uLens;
-        vec3 q = at(uv) - p;
-        float far = length(q);
-        float w = max(dot(q/max(far, 1e-5), n) - .08, 0.)*(1. - smoothstep(reach*.5, reach*1.6, far));
-        sum += w;
-        if (i%3 == 1 && w > 0.) near += min(max(texture2D(uScene, uv).rgb, vec3(0.)), vec3(3.))*w;   // 颜色只取四个点，够了
+      float turn = (cell.x + cell.y*3.)/9.*6.2832, start = .15 + .85*fract((cell.x*3. + cell.y)*.4444), open = 0.;
+      vec3 near = vec3(0.), v = -normalize(p);             // 挡在旁边的东西是什么颜色
+      // 沿两个方向各往两边看：旁边的东西把天挡到多高，剩下的那一截天就是这里接得到的光。近处看得密，缝里才暗得下去
+      for (int s = 0; s < 2; s++) {
+        float a = (float(s) + turn/6.2832)*1.5708;
+        vec3 side = vec3(cos(a), sin(a), 0.), level = side - dot(side, v)*v, axis = normalize(cross(level, v)), m = n - axis*dot(n, axis);
+        float size = length(m), up = clamp(dot(m, v)/max(size, 1e-5), -1., 1.), lean = sign(dot(level, m))*acos(up);
+        vec2 low = vec2(cos(lean + 1.5708), cos(lean - 1.5708)), high = low;
+        for (int i = 0; i < 6; i++) {
+          float r = (float(i) + start)/6.;
+          for (int k = 0; k < 2; k++) {
+            vec2 uv = here + side.xy*(k == 0 ? 1. : -1.)*(r*r*.07 + .0008)/uLens;
+            vec3 q = at(uv) - p;
+            float far = length(q), keep = 1. - smoothstep(reach*.4, reach*1.8, far), rise = dot(q/max(far, 1e-5), v);
+            high[k] = max(high[k], mix(low[k], rise, keep));
+            if (i == 3) near += min(max(texture2D(uScene, uv).rgb, vec3(0.)), vec3(3.))*max(dot(q/max(far, 1e-5), n) - .08, 0.)*keep;   // 颜色只取四个点，够了
+          }
+        }
+        vec2 h = vec2(acos(high.x), -acos(high.y));
+        open += size*.25*(2.*up + 2.*(h.x + h.y)*sin(lean) - cos(2.*h.x - lean) - cos(2.*h.y - lean))*.5;
       }
       near *= 2.6/4.;${lamps ? `
       near = vec3(0.);                                     // 有灯时改收映过来的光：取得更远，只要在这块面的上方
@@ -173,7 +182,7 @@ export const cinema = <P extends Path>(settings: {
         near += min(max(texture2D(uScene, uv).rgb, vec3(0.)), vec3(6.))*w;
       }
       near *= 6./16.;` : ''}
-      gl_FragColor = vec4(sqrt(near/(1. + near)), clamp(1. - sum/12.*2.6, 0., 1.));   // 压进 0 到 1，画布用 8 位的就行
+      gl_FragColor = vec4(sqrt(near/(1. + near)), clamp(open, 0., 1.));   // 压进 0 到 1，画布用 8 位的就行
     }`);
 
   const volumePass = extras.volume ? stage({...air.uniforms, ...view, ...extras.volume.uniforms}, /* glsl */ `
@@ -188,13 +197,31 @@ export const cinema = <P extends Path>(settings: {
   const glass = extras.volume?.glass, at = glass ? 'at' : 'vUv';   // 镜头上没沾东西时，着色器一个字都不变
   const mergePass = stage({
     ...(glass ? {...air.uniforms, ...extras.volume!.uniforms} : {}), ...view, uScene: {value: null}, uCloud: {value: null}, uContact: {value: null}, uTexel: {value: new three.Vector2()},
-    uContactTexel: {value: new three.Vector2()}, uUse: {value: new three.Vector2()}, uCrevice: {value: new three.Vector3(-1)},
+    uContactTexel: {value: new three.Vector2()}, uUse: {value: new three.Vector2()}, uCrevice: {value: new three.Vector3(-1)}, uLens: {value: new three.Vector2()}, uSunHere: {value: new three.Vector3()},
   }, /* glsl */ `${glass ? AIR_GLSL : ''}
     ${VIEW_GLSL}${glass ?? ''}
     uniform sampler2D uScene; uniform sampler2D uCloud; uniform sampler2D uContact; uniform vec2 uTexel; uniform vec2 uContactTexel; uniform vec2 uUse; uniform vec3 uCrevice;
     float away(vec2 uv){ float z = texture2D(uDepth, uv).x; return uClip.x*uClip.y/mix(uClip.y, uClip.x, z); }
+    uniform vec2 uLens; uniform vec3 uSunHere;   // 太阳在镜头里的方向：往右、往上、往前
+    vec3 spot(vec2 uv){ return vec3((uv*2. - 1.)*uLens, 1.)*away(uv); }
+    /** 只有几个像素宽的缝：x 是这里露着几成；y 是太阳照得到几成——影子图一格好几毫米到好几厘米，贴着东西的那一条它画不出来，这里朝太阳再走短短一段看有没有挡着 */
+    vec2 seams(vec2 uv, vec3 p, float sunny){
+      vec2 one = 1./vec2(textureSize(uDepth, 0)); vec3 dx = spot(uv + vec2(one.x, 0.)) - p, ex = p - spot(uv - vec2(one.x, 0.)), dy = spot(uv + vec2(0., one.y)) - p, ey = p - spot(uv - vec2(0., one.y));
+      vec3 n = normalize(cross(abs(dx.z) < abs(ex.z) ? dx : ex, abs(dy.z) < abs(ey.z) ? dy : ey)); if (dot(n, p) > 0.) n = -n;
+      float px = p.z*2.*uLens.y*one.y, size = max(.6, 1./one.y/1080.), sum = 0., weight = 0.;
+      // 只认和这里连着的面：隔着空挡在前面的不算，不然每样东西的轮廓外面都会描一圈黑边
+      for (int i = 0; i < 9; i++) { float a = float(i)*2.4 + .4, r = (1.1 + float(i)*.75)*size, w = 1./(1. + r*.35); vec3 q = spot(uv + vec2(cos(a), sin(a))*r*one) - p; float far = length(q); sum += w*max(dot(q/max(far, 1e-6), n) - .1, 0.)*(1. - smoothstep(px*r*3., px*r*7., far)); weight += w; }
+      float lit = 1.; vec2 cell = mod(floor(gl_FragCoord.xy), 2.), turn = .5 - cell;
+      if (sunny > .02) {
+        float long_ = p.z*.045, part = (cell.x + cell.y*2. + .5)/4.; vec3 from = p + n*px*1.5;   // 相邻四个像素各走一份步子，合起来是 48 步
+        for (int i = 0; i < 12; i++) { float s = (float(i) + part)/12.; s *= s; vec3 q = from + uSunHere*long_*s; if (q.z < uClip.x) break; vec2 to = q.xy/q.z/uLens*.5 + .5; if (to.x < 0. || to.y < 0. || to.x > 1. || to.y > 1.) break; float gap = q.z - away(to); if (gap > px*.8 && gap < px*4. + long_*(.05 + .3*s)) { lit = smoothstep(.35, 1., s); break; } }
+      }
+      lit += dFdx(lit)*turn.x; lit = clamp(lit + dFdy(lit)*turn.y, 0., 1.);
+      float near = 1. - smoothstep(1000., 3000., p.z/uClip.x);   // 太远的地方深度只剩一格一格，不找缝
+      return vec2(1. - clamp(sum/weight*3.6, 0., 1.)*near, lit);
+    }
     void main(){
-${glass ? '      vec4 skin; vec2 at = throughGlass(vUv, skin);\n' : ''}      vec3 color = max(texture2D(uScene, ${at}).rgb, vec3(0.));   // 着色器算出的无效值在这里归零，不让虚焦和泛光摊开。取值写在前面、常量写在后面：软件渲染只在这个顺序下得到 0
+${glass ? '      vec4 skin; vec2 at = throughGlass(vUv, skin);\n' : ''}      vec4 raw = texture2D(uScene, ${at}); vec3 color = max(raw.rgb, vec3(0.));   // 着色器算出的无效值在这里归零，不让虚焦和泛光摊开。取值写在前面、常量写在后面：软件渲染只在这个顺序下得到 0
       if (uUse.x > 0.) {
         float here = away(${at}), weight = 0.; vec4 sum = vec4(0.);
         for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
@@ -211,7 +238,10 @@ ${glass ? '      vec4 skin; vec2 at = throughGlass(vUv, skin);\n' : ''}      vec
         float backdrop = max(smoothstep(.35, .5, here/uClip.y), smoothstep(16000., 24000., here/uClip.x));
         float shaded = 1. - smoothstep(.8, 2.5, top);
         if (uCrevice.x >= 0.) { dim = color*mix(uCrevice, vec3(1.), sum.a); shaded = 1. - smoothstep(8., 14., top); }   // 晒着的白纸是 3 到 5，都压；亮过 14 的是灯和火，不压
-        color = mix(color, dim, uUse.x*shaded*(1. - backdrop));${lamps ? `
+        float sunny = clamp((raw.a - 1.002)/.998, 0., 1.);   // 材质写了自己有几成是太阳直接照到的：那几成归接触影管，遮蔽压的是剩下的天光和灯光
+        vec2 thin = seams(${at}, spot(${at}), sunny);
+        if (raw.a > 1.001 && uCrevice.x < 0.) color = mix(color, mix(color, dim*mix(.35, 1., thin.x), 1. - smoothstep(.8, 2.5, top*(1. - sunny)))*(1. - sunny) + color*sunny*thin.y*mix(.55, 1., thin.x), uUse.x*(1. - backdrop));
+        else color = mix(color, dim*mix(.5, 1., thin.x), uUse.x*shaded*(1. - backdrop));${lamps ? `
         color += sum.rgb*(color/(top + .25))*uUse.x*(1. - backdrop);   // 映过来的光单独加：亮处的纸也要能染上旁边的颜色` : ''}
       }
       // 低分辨率的云用九点平均放大。这种抖动图案每 3x3 格正好均匀，所以九点要等权，颗粒才会完全抹平
@@ -457,7 +487,7 @@ ${glass ? '      vec4 skin; vec2 at = throughGlass(vUv, skin);\n' : ''}      vec
     if (target.width !== w || target.height !== h) target.setSize(w, h);
   };
   const sunPoint = new three.Vector3();
-  const forward = new three.Vector3();
+  const forward = new three.Vector3(), flip = new three.Vector3(1, 1, -1);
 
   return {
     /** area 是只要画面里的这一块（门里那一边，见 doors.ts），不写是整幅。bare 是版面先不盖，等两边合好再说 */
@@ -512,6 +542,8 @@ ${glass ? '      vec4 skin; vec2 at = throughGlass(vUv, skin);\n' : ''}      vec
         contactPass.uniforms.uTexel!.value.set(1 / width, 1 / height);
         const tall = Math.tan((lens.fov * Math.PI) / 360);
         contactPass.uniforms.uLens!.value.set(tall * lens.aspect, tall);
+        mergePass.uniforms.uLens!.value.set(tall * lens.aspect, tall);
+        (mergePass.uniforms.uSunHere!.value as THREE.Vector3).set(...light.sun).transformDirection(lens.matrixWorldInverse).multiply(flip);
         draw(contactPass, contactTarget);
       }
       if (foggy) {
