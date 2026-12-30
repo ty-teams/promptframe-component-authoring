@@ -187,13 +187,13 @@ const make = (frame: Frame): World<ReportPath> => ({
     title: '最闷的一页', description: '一张工作汇报自己待不住了：掉了一个字，标题改成「谁要看这个？」，字全掉到地上；柱子往上一顶，平平的线弹上了天，板子倒了，柱子站成一排楼。', frame,
     beats: [{id: 'flat', seconds: 2.95, label: '一页工作汇报，掉了一个字，标题被改成「谁要看这个？」'}, {id: 'loose', seconds: 1.25, label: '剩下的字全掉下来，站在地上'}, {id: 'pull', seconds: 1.1, label: '拽着最后一根柱子往上，顶住那条线，顶得直抖'}, {id: 'burst', seconds: 3.45, label: '弹上天，板子往后倒，一张推倒一张，太阳露出来'}, {id: 'after', seconds: 3.65, label: '柱子站成楼，打上「这样呢？」'}],
     words: WORDS, narration: [],
-    // 前三秒只有屋子的嗡嗡声、掉了一个字的嗒一声、点鼠标、敲键盘，越平常越好。弹开之前那一秒绷得越来越高，然后全断，只剩一声弦；板子拍下去，风和鸟才进来
+    // 前三秒只有屋子的嗡嗡声、掉了一个字的嗒一声、点鼠标、敲键盘，越平常越好。弹开之前那一秒绷得越来越高，然后全断，只剩一声弦；板子开始倒，风和鸟就轻轻垫着
     sound: {
       spaces: [{from: at(0), kind: 'ear'}, {from: at(TIMES.fall), kind: 'field'}],
       layers: [
         {kind: 'hum', from: at(0), to: at(TIMES.snap), gain: [0.16, 0.05]}, {kind: 'room', from: at(0), to: at(TIMES.snap), gain: 0.3},
         {kind: 'taut', from: at(TIMES.pull), to: at(TIMES.snap), gain: [0.1, 0.8], pitch: [[at(TIMES.pull), 0.7], [at(TIMES.snap), 1.5]]},
-        {kind: 'breeze', from: at(TIMES.down), to: at(TIMES.end), gain: [0.3, 0.16]}, {kind: 'birds', from: at(TIMES.down + 0.8), to: at(TIMES.end), gain: [0.1, 0.42]},
+        {kind: 'breeze', from: at(TIMES.down), to: at(TIMES.end), gain: [0.3, 0.16]}, {kind: 'birds', from: at(TIMES.fall), to: at(TIMES.end), gain: [0.08, 0.2]},
       ],
       hits: [
         {kind: 'peg', at: at(TIMES.slip), gain: 0.35}, {kind: 'hook', at: at(TIMES.slip + 0.12), gain: 0.16}, {kind: 'knock', at: at(TIMES.drop + 0.33), gain: 0.5, size: 0.2}, {kind: 'tile', at: at(TIMES.drop + 0.52), gain: 0.25, size: 0.1},
@@ -201,9 +201,9 @@ const make = (frame: Frame): World<ReportPath> => ({
         ...Array.from({length: 13}, (_, i) => ({kind: 'knock' as const, at: at(TIMES.loose + 0.36 + Math.floor(i / 4) * 0.06 + (i % 4) * 0.035), gain: 0.42 - 0.018 * i, size: 0.14 + 0.05 * (i % 3)})),
         {kind: 'creak', at: at(TIMES.pull + 0.45), gain: 0.4, size: 0.5}, {kind: 'riser', at: at(TIMES.snap), gain: 0.34}, {kind: 'peg', at: at(TIMES.snap), gain: 1}, {kind: 'pluck', at: at(TIMES.snap), gain: 0.9, note: 73.4}, {kind: 'whoosh', at: at(TIMES.snap + 0.12), gain: 0.8},
         {kind: 'door', at: at(TIMES.down), gain: 0.9, size: 2}, {kind: 'splash', at: at(TIMES.down + 0.02), gain: 0.35},
-        ...FALLS.slice(1).map(([start, takes], i) => ({kind: 'book' as const, at: at(start + takes), gain: 0.62 * 0.88 ** i, size: 1.8})),
+        ...FALLS.slice(1).map(([start, takes], i) => ({kind: 'tile' as const, at: at(start + takes), gain: 0.4 + 0.022 * i, size: 0.75 * 0.95 ** i})),   // 脆的，一张比一张响、比一张亮，听着是冲着人来的
         ...[146.8, 220, 293.7, 440].map((note, i) => ({kind: 'piano' as const, at: at(TIMES.down + 0.1 + i * 0.09), gain: 0.42, note})), ...[196, 293.7, 370, 587.3].map((note, i) => ({kind: 'piano' as const, at: at(TIMES.say + 0.62 + i * 0.05), gain: 0.4, note})),
-        {kind: 'whoosh', at: at(TIMES.stick - 0.2), gain: 0.4}, {kind: 'knock', at: at(TIMES.stick), gain: 0.8, size: 0.6}, ...[0, 1, 2, 3].map(i => ({kind: 'door' as const, at: at(TIMES.say + LAND + i * SLAM), gain: 0.42 + 0.1 * i, size: 0.9})), ...STAY.map((_, n) => ({kind: 'drop' as const, at: at(knocked(n) + 0.36), gain: 0.3})),
+        {kind: 'whoosh', at: at(TIMES.stick - 0.2), gain: 0.4}, {kind: 'knock', at: at(TIMES.stick), gain: 0.8, size: 0.6}, ...[0, 1, 2, 3].map(i => ({kind: 'door' as const, at: at(TIMES.say + LAND + i * SLAM), gain: i < 3 ? 0.42 + 0.1 * i : 1.1, size: i < 3 ? 0.9 : 1.6})), {kind: 'boom', at: at(TIMES.say + LAND + 3 * SLAM), gain: 0.62}, ...STAY.map((_, n) => ({kind: 'drop' as const, at: at(knocked(n) + 0.36), gain: 0.3})),
       ],
       sprinkles: [], pads: [{from: at(TIMES.down), to: at(TIMES.end), notes: [73.4, 146.8, 220, 370], gain: 0.16}],
     },

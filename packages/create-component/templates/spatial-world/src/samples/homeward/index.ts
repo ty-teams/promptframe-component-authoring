@@ -63,7 +63,7 @@ function noted(frame: Frame, which: 'a' | 'b') {
   const top = page[1] / 2;
   if (which === 'a') {
     const edge = tall ? -0.66 : -1.42, right = -edge;
-    write(tall ? '二等座  08 车 05A' : '2 月 16 日 08:05 开', edge, top + 0.045, 0.078, '#f00'); write(tall ? '08:05 开' : '08 车 05A  二等座', right, top + 0.045, 0.078, '#f00', 'right');
+    write(tall ? '二等座  08 车 05A' : '2 月 5 日 08:05 开', edge, top + 0.045, 0.078, '#f00'); write(tall ? '08:05 开' : '08 车 05A  二等座', right, top + 0.045, 0.078, '#f00', 'right');
     write('限乘当日当次车', edge, -top - 0.035, 0.062, '#f00'); write('检票口 7', right, -top - 0.035, 0.062, '#f00', 'right');
     const [cw, ch] = [0.3733, 0.4133], rows: [string, number][] = tall ? [['08:05', 1.24 + ch / 2], ['检票口7', -1.24 - ch / 2]] : [['G72 8:05', 0.62 + ch / 2], ['检票口7 正点', -0.62 - ch / 2]];
     for (const [text, y] of rows) [...text].forEach((char, i) => write(char, (i - (text.length - 1) / 2) * cw, y - 0.01, 0.25, '#0f0', 'center', 700));
