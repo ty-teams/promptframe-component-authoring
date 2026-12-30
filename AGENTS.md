@@ -14,6 +14,7 @@
 
 - 维护公开 contracts、组件 helper、CLI、模板、示例和文档。
 - 组件应有清晰 props、响应式布局、安全默认值和可自动处理的 diagnostics。私有组件使用平台的 `project_private_generation` 上传目标。
+- 模板 `src/stage/` 里的零件：每一件的尺寸、颜色、数量走 uniform 或顶点属性，不拼进着色器文字。拼进去，几十件同类道具就是几十份程序，每拍一张图都要重新编译一遍（实测一个场景 18 秒，占拍图时间六成）。
 - 平台集成使用公开 API 和版本化 contracts。本地 package link 用于开发；Docker、CI 和兼容性验证使用正式 npm 包或固定候选 tarball。
 - Token、API key、Cookie、用户数据和私有端点不进入仓库。平台服务实现、内部提示和运维资料不属于公开包内容。具体范围见公开导出政策。
 

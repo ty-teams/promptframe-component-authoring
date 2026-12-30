@@ -124,7 +124,7 @@ export const room: Scene = {
 - **光点**：字散成光、尘埃聚成零件，用 `createPoints`。
 - **从头长到尾的线**：光线、电流、气流、水流、一段路程，从哪儿走到哪儿，用 `createFlow`。看 `samples/flow`。
 - **字印在东西上**：不进 page，直接摆 `title.mesh`，`title.mesh.scale.setScalar(.01)` 缩小。
-- **自己的形状和花纹**：`createSolids(stage, {geometry, color, count: 1, roughness: .6, metal: 0, thin: false, surface: 'vec4 g = ownNoise(.4); albedo *= .6 + .8*g.r; n = ownBump(n, .4, .02);'})`，前两项必填，纸、叶子这类薄片 thin 要 true。`surface` 是 GLSL，小数写成 `1.`，`discard` 是裁掉；本地构建和校验不编译它，写错要到看图或正式构建才报。变量名别用 GLSL 保留字，常撞上的有 `cast filter input output sample half common active using template`。`pow` 的底数、`sqrt` 和 `normalize` 的输入可能为负或为零时先 `max` 一下，不然本机看着正常，真显卡上是黑白碎块。
+- **自己的形状和花纹**：`createSolids(stage, {geometry, color, count: 1, roughness: .6, metal: 0, thin: false, surface: 'vec4 g = ownNoise(.4); albedo *= .6 + .8*g.r; n = ownBump(n, .4, .02);'})`，前两项必填，纸、叶子这类薄片 thin 要 true。`surface` 是 GLSL，小数写成 `1.`，`discard` 是裁掉；每多一种写法就多编译一两秒，拍图、开预览都要等，几件只差颜色、亮度、大小的就共用同一段，差别放进 `pick`、`uniforms`；本地构建和校验不编译它，写错要到看图或正式构建才报。变量名别用 GLSL 保留字，常撞上的有 `cast filter input output sample half common active using template`。`pow` 的底数、`sqrt` 和 `normalize` 的输入可能为负或为零时先 `max` 一下，不然本机看着正常，真显卡上是黑白碎块。
   - 实体能改 `vec3 albedo glow n`、`float rough metal`，能读 `vWorld vLocal vSize vPick`。`ownNoise(多密)` 返回四层 0~1 的噪声，r 最粗、b 最细，粘在东西上，走、转、缩都不滑；好几块要连成一片用 `homeNoise`、`homeBump`。`ownBump` 末项是起伏多高，光滑的金属给 .002。
   - 自己画的格子、条纹、灯点，远了会闪：条纹用 `stripe(x, 宽)`，其余用 `mix(平均色, 花纹, fadeDetail(p))`，`p` 一格等于 1、取小数之前的。
   - 地面写在 `createFloor` 的 `surface` 里，能改 `vec3 albedo glow`、`float wet rough`，能读 `vec2 p`（即 `vWorld.xz`）和噪声 `vec4 grain fine`，没有 `ownNoise`。`uTime` 是第几秒。
