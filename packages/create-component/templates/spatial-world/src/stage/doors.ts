@@ -20,8 +20,8 @@ type Input = Parameters<Awaited<ReturnType<ReturnType<Look<Path>>>>['render']>[0
 type Render = (input: Input & {area?: Area; bare?: boolean}) => void;
 
 const GLSL = /* glsl */ `varying vec2 vUv; uniform sampler2D uNow; uniform sampler2D uRaw; uniform sampler2D uDepth; uniform sampler2D uPage; uniform vec2 uClip; uniform vec2 uPixel; uniform float uDeep; uniform float uPaged;
-uniform sampler2D uFar0; uniform sampler2D uFar1; uniform int uCount; uniform vec3 uAt[2]; uniform vec3 uX[2]; uniform vec3 uY[2]; uniform float uShow[2]; uniform vec4 uKind[2];   // 圆的（小数是边有多软）、自己画的、没有形状的（2 是亮处先换，3 是一条线的右边，uShow 是线在横向几成处）、门多高
-uniform vec3 uAhead; uniform vec3 uAcross; uniform vec3 uAbove; uniform mat4 uBefore;
+uniform sampler2D uFar0; uniform sampler2D uFar1; uniform int uCount; uniform vec3 uAt[2]; uniform vec3 uX[2]; uniform vec3 uY[2]; uniform float uShow[2]; uniform vec4 uKind[2]; uniform vec4 uDrops[8]; uniform float uWaves[2];   // 圆的（小数是边有多软）、自己画的、没有形状的（2 是亮处先换，3 是一条线的右边，uShow 是线在横向几成处）、门多高
+uniform float uWind; uniform vec3 uAhead; uniform vec3 uAcross; uniform vec3 uAbove; uniform mat4 uBefore;
 vec3 rayOf(vec2 uv){ return uAhead + uAcross*(uv.x*2. - 1.) + uAbove*(uv.y*2. - 1.); }
 float farAt(vec2 uv){ float z = texture2D(uDepth, uv).x; return uClip.x*uClip.y/mix(uClip.y, uClip.x, z); }
 /** 这条视线落在门的哪里，边上是 1；z 是离镜头多深，背对着或者在身后是负的 */
@@ -54,6 +54,22 @@ float show(int i, vec3 a, vec3 b){
   float light = clamp(dot(max(a, b), vec3(.3, .55, .15))*1.25, 0., 1.);
   return smoothstep(0., 1., (uShow[i]*1.7 - (1. - light))/.7);
 }
+/** 门是水面：波纹有坡度，照出来的东西就偏一点。视线照坡度掰弯，再落回画面上去取；z 是这一处朝着光还是背着光 */
+vec3 wavy(int i){
+  vec3 ray = rayOf(vUv), p = onDoor(i, ray); if (uWaves[i] <= 0. || p.z <= 0.) return vec3(vUv, 0.);
+  vec2 wide = vec2(length(uX[i]), length(uY[i])), q = p.xy*wide/wide.y;
+  vec2 slope = .0035*vec2(sin(q.x*9. + q.y*5. + uWind*1.7) + sin(q.y*14. - q.x*4. - uWind*2.3), sin(q.y*11. + q.x*3. - uWind*1.9) + sin(q.x*13. + q.y*7. + uWind*1.3));
+  for (int k = 0; k < 4; k++) {
+    vec4 d = uDrops[i*4 + k]; if (d.w <= 0.) continue;
+    vec2 o = q - d.xy; float r = length(o) + 1e-4, s = r - d.z*.62;                                          // 一圈往外走，前头密、后头疏，越远越平
+    slope += o/r*sin(s*mix(30., 21., smoothstep(-.3, .1, s)))*exp(-s*s*(s > 0. ? 60. : 9.))*d.w*.055*exp(-d.z*.75)*smoothstep(0., .07, d.z)/(.55 + r);
+  }
+  slope *= uWaves[i];
+  vec3 n = normalize(cross(uX[i], uY[i])), bent = ray + (uX[i]/wide.x*slope.x + uY[i]/wide.y*slope.y)*2.*abs(dot(ray, n));
+  vec2 go = vec2(dot(bent, uAcross)/dot(uAcross, uAcross), dot(bent, uAbove)/dot(uAbove, uAbove))/max(dot(bent, uAhead), .05)*.5 + .5 - vUv;
+  return vec3(vUv + go/(1. + length(go)/.055), dot(slope, vec2(.35, .94)));                                     // 对面只画了门那一块、四周多出一点，偏得再远也别出去
+}
+vec3 beyond(int i, sampler2D far){ vec3 at = wavy(i); return texture2D(far, at.xy).rgb*(1. + clamp(at.z*3.2, -.45, .8)) + vec3(.5, .55, .6)*smoothstep(.05, .16, at.z)*.35; }
 /** 能推的那条线：一根白线，正中一个圆把手，左右各一个小箭头。长短都按 1080 高算 */
 vec3 handled(vec3 c, float x){
   vec2 p = vec2((vUv.x - x)*uPixel.y/uPixel.x, vUv.y - .5)*1080.; float one = 900.*uPixel.y, line = min(abs(p.x) - 1.5, length(p) - 20.);
@@ -63,8 +79,8 @@ vec3 handled(vec3 c, float x){
 }
 void main(){
   vec3 now = texture2D(uNow, vUv).rgb, c = now, far;
-  if (uCount > 1) { far = texture2D(uFar1, vUv).rgb; c = mix(c, far, show(1, c, far)); }
-  far = texture2D(uFar0, vUv).rgb; c = mix(c, far, show(0, c, far));
+  if (uCount > 1) { far = beyond(1, uFar1); c = mix(c, far, show(1, c, far)); }
+  far = beyond(0, uFar0); c = mix(c, far, show(0, c, far));
   if (uKind[0].z > 2.5) c = handled(c, uShow[0]);
   if (uPaged > .5) c = mix(c, now, texture2D(uPage, vUv).a);   // 贴在画面上的字一直在最前面
   gl_FragColor = vec4(c, 1.);
@@ -76,7 +92,7 @@ export function createDoors(three: typeof THREE, root: THREE.Object3D, render: R
   const u = {
     uNow: {value: null as THREE.Texture | null}, uRaw: {value: null as THREE.Texture | null}, uDepth: {value: null as THREE.Texture | null}, uPage: {value: null as THREE.Texture | null},
     uFar0: {value: null as THREE.Texture | null}, uFar1: {value: null as THREE.Texture | null}, uClip: {value: new three.Vector2()}, uPixel: {value: new three.Vector2()}, uDeep: {value: 0}, uPaged: {value: 0}, uCount: {value: 0},
-    uAt: pair(() => new three.Vector3()), uX: pair(() => new three.Vector3()), uY: pair(() => new three.Vector3()), uShow: {value: [0, 0]}, uKind: pair(() => new three.Vector4()),
+    uAt: pair(() => new three.Vector3()), uX: pair(() => new three.Vector3()), uY: pair(() => new three.Vector3()), uShow: {value: [0, 0]}, uKind: pair(() => new three.Vector4()), uDrops: {value: Array.from({length: 8}, () => new three.Vector4())}, uWaves: {value: [0, 0]}, uWind: {value: 0},
     uAhead: {value: new three.Vector3()}, uAcross: {value: new three.Vector3()}, uAbove: {value: new three.Vector3()}, uBefore: {value: new three.Matrix4()},
   };
   const material = new three.ShaderMaterial({uniforms: u, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: GLSL, depthTest: false, depthWrite: false, toneMapped: false});
@@ -99,13 +115,16 @@ export function createDoors(three: typeof THREE, root: THREE.Object3D, render: R
       const {renderer, width, height, clock} = input, t = clock.worldFrame / clock.fps, road = path.road!;
       const compose = (now: THREE.Texture, color: THREE.Texture, depth: THREE.Texture | undefined, camera: THREE.PerspectiveCamera, list: Opening[], beyond: THREE.Texture[], target: THREE.WebGLRenderTarget, area?: Area, page?: THREE.Texture) => {
         const {eye} = path.cameraAt(t);
-        list.forEach(({door, show}, i) => {
+        u.uWind.value = t;
+        list.forEach(({door, show, waves}, i) => {
           const {at, x, y} = road.cornersOf(door);
           u.uAt.value[i]!.set(...less(at, eye));
           u.uX.value[i]!.set(...x);
           u.uY.value[i]!.set(...y);
           u.uShow.value[i] = show;
           u.uKind.value[i]!.set(door.round ? 1 + Math.min(0.99, door.soft ?? 0) : 0, Number(Boolean(door.drawn)), door.mist ? {light: 2, split: 3}[String(door.mist)] ?? 1 : 0, door.high);
+          u.uWaves.value[i] = waves?.much ?? 0;
+          for (let k = 0; k < 4; k += 1) u.uDrops.value[i * 4 + k]!.set(...waves?.drops[k] ?? [0, 0, 0, 0] as const);
         });
         u.uCount.value = list.length;
         u.uFar0.value = beyond[0]!;

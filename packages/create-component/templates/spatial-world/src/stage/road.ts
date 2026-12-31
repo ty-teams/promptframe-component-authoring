@@ -46,7 +46,11 @@ export type Door = {
   /** 不写是贴到门跟前、中间八成铺满画面就进去了，图和纸用它。写 0 是真的穿过去，窗格子、门洞、水面用它 */ clear?: number;
   /** 门是慢慢张开的：张开几成，1 是整个地方都换过来了 */ grown?: (t: number) => number;
   /** 走近几成时，这块面自己的画面化进另一边，[开始, 完全]。不写是一直通透 */ melt?: [number, number];
+  /** 门是一面水（水洼、井、茶碗、铜镜似的湖）：里头的画面顺着波纹晃，贴近了自己静下来。返回这一刻水面上的几圈涟漪，每圈 [横, 竖, 滴下去几秒了, 多重]，横竖从门的正中算、门的半高是 1，最多四圈。返回 [] 只有风吹的细纹 */ ripples?: (t: number) => Ripple[];
 };
+export type Ripple = [number, number, number, number];
+/** 这一刻的水面：几圈涟漪，还剩几成。门快铺满画面时平下来，过门那一下才接得上 */
+export const wavesOf = ({ripples}: Pick<Door, 'ripples'>, fill: number, t: number) => ripples ? {waves: {drops: ripples(t).slice(0, 4), much: 1 - ease(0.4, 0.9, fill)}} : {};
 export type Stop = CameraKey & {/** 过这一站的快慢，1 是顺着走，小了是放慢看 */ pace?: number; /** 虚化多强 */ blur?: number};
 export type Leg<S> = S & {in: string; stops: Stop[]};
 export type Place = {/** 最近、最远看到哪，不写照站的远近算 */ near?: number; far?: number; /** 这个地方自己在动（船、车）：机位都相对它写 */ origin?: (t: number) => V3; /** 镜头在这里不能低于哪 */ floor?: (eye: V3, t: number) => number};
@@ -56,7 +60,7 @@ export type RoadNow<S> = Leg<S> & {leg: number; u: number; age: number; left: nu
 /** 画面里的一块，左下角起，整幅是 0 到 1 */
 export type Area = {x: number; y: number; w: number; h: number};
 /** 这一刻画面里露着的门：另一边是第几段，露出几成，占画面哪一块 */
-export type Opening = {door: Door; leg: number; show: number; area: Area; /** 不是门，是整幅翻过去，见 boards.ts */ flip?: Turning; /** 后一幕的东西砸进来，见 slam.ts */ slam?: Slamming; /** 前一幕的东西贴上来变成纸，见 print.ts */ print?: Printing; /** 浪拍在镜头上，见 wash.ts */ wash?: Washing};
+export type Opening = {door: Door; leg: number; show: number; area: Area; /** 不是门，是整幅翻过去，见 boards.ts */ flip?: Turning; /** 后一幕的东西砸进来，见 slam.ts */ slam?: Slamming; /** 前一幕的东西贴上来变成纸，见 print.ts */ print?: Printing; /** 浪拍在镜头上，见 wash.ts */ wash?: Washing; /** 门是水面时，这一刻的波纹 */ waves?: {drops: Ripple[]; much: number}};
 
 export type Q = [number, number, number, number];
 /** 挪、转、放大：一个地方的坐标换成另一个地方的 */
@@ -323,7 +327,7 @@ export function createRoad<S = object>(timeline: Timeline, rows: (Leg<S> | {by: 
       if (show <= 0 || (door.grown ? fill <= 0 : dot(less(seen.eye, door.at), frameOfSide(door).z) <= 0)) return [];
       const area = door.grown ? within : areaOf(door, seen, aspect, within);
       if (!area) return [];
-      return [{door, leg: enters[i] ? i + 1 : i, show, area}];
+      return [{door, leg: enters[i] ? i + 1 : i, show, area, ...wavesOf(door, fill, t)}];
     });
   };
   return {

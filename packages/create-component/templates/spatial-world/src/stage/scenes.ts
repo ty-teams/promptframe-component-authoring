@@ -22,6 +22,8 @@
  *   {same: [甲, 乙]}  接着走，而且前一幕的甲就是这一幕的乙：同一个位置、一样大，只有别的东西换掉。甲乙写 {at, size}，两边量法一样就行
  *   {through: 门}     穿过去。门是前一幕画面里的一块面，写法和 road.ts 的门一样（不写 of）：窗、纸、瞳孔、一滴水。最后一段镜头自己加速冲到门跟前，不用凑机位。
  *                    门在动，写成 t => 门。近了才化开；clear 写 0 的是窗洞，一直看得见外面
+ *   {through: 门, spin: 180}   转着穿过去：一边冲一边绕自己的轴往右翻，过门那一下转得最快，落定正好是正的。写度数，负的往左翻，360 是翻一整圈。
+ *                    门里那一边先倒着露出来，翻过去就正了。要有个倒过来的由头才好看：水里的倒影、瞳孔里倒着的像、球里的房间，见 samples/transitions/puddle
  *   'whip' 甩过去、'crash' 撞上去、'into' 钻进照片、'out' 从照片里退出来：写法和各项见 enter.ts
  *   {flip: 'left'}   翻牌：整幅画面是一块牌，朝左翻过去，背面就是这一幕，两面都是活的，停下来前晃两下。一件事的两面、同一处换了年代。
  *                    切成许多块写 {flip: {way: 'up', across: [16, 9], from: [.2, .1]}, takes: 2.4}，从哪一点起、一浪一浪翻过去，各项见 boards.ts。
@@ -48,7 +50,7 @@ import {sidesOf, type Enter} from './enter';
 import {frameOf, type Frame} from './frame';
 import type {Camera, Crash, Spot} from './joins';
 import {clamp01, ease, mix, mix3, softEase} from './maths';
-import {areaOf, coverOf, frameOfSide, move, quat, spin, through, twice, undo, type Area, type Door, type Opening, type Q, type Turn} from './road';
+import {areaOf, coverOf, frameOfSide, move, quat, spin, through, twice, undo, wavesOf, type Area, type Door, type Opening, type Q, type Turn} from './road';
 import {createSets} from './sets';
 import {NEAR, type Print, type Printing} from './print';
 import {FALL, type Slam, type Slamming} from './slam';
@@ -69,7 +71,7 @@ export type Scene<P extends Omit<Path, 'timeline'> = Omit<Path, 'timeline'>> = {
 /** 两幕之间的门：和一条路的门一样，只是不用写 of */
 export type Gate = Omit<Door, 'of' | 'grown'>;
 export type Change = 'cut' | Exclude<Enter, {by: 'match'}> | {takes?: number}
-  | {through: Gate | ((t: number) => Gate); takes?: number} | {same: readonly [was: Spot, now: Spot]; takes?: number}
+  | {through: Gate | ((t: number) => Gate); takes?: number; /** 边冲边往右翻多少度 */ spin?: number} | {same: readonly [was: Spot, now: Spot]; takes?: number}
   | {flip: Way | Flip; takes?: number; quiet?: boolean}
   | (Slam & {takes?: number; /** 镜头震多狠，不写 1 */ shake?: number; quiet?: boolean})
   | (Print & {takes?: number; quiet?: boolean})
@@ -114,7 +116,7 @@ type Joint = {
   by: string; at: number; turn: number; to?: (t: number) => Turn;
   /** 换之前（写在前一幕的坐标里）、换之后（写在后一幕的坐标里）机位怎么改 */
   before(own: (t: number) => CameraPose, t: number): Pose | CameraPose; after(own: (t: number) => CameraPose, t: number): Pose | CameraPose;
-  /** 露出后一幕 */ opening?(pose: () => Pose, t: number, within: Area): {door: Gate; show: number; area: Area; flip?: Turning; slam?: Slamming; print?: Printing; wash?: Washing} | undefined;
+  /** 露出后一幕 */ opening?(pose: () => Pose, t: number, within: Area): {door: Gate; show: number; area: Area; flip?: Turning; slam?: Slamming; print?: Printing; wash?: Washing; waves?: Opening['waves']} | undefined;
 };
 
 /** 接着走：两幕的机位在同一套坐标里，中间走得最快的时候化过去 */
@@ -128,12 +130,20 @@ function pass(at: number, room: [number, number], own: [Camera, Camera], to: Tur
     opening: (_, t, area) => t <= turn - melt ? undefined : {door: MELT, show: clamp01((t - turn + melt) / melt), area},
   };
 }
-/** 穿过门：换之前冲到门跟前，换之后带着那股劲接着走 */
-function gate(at: number, room: [number, number], own: [Camera, Camera], input: Gate | ((t: number) => Gate), aspect: number, takes = 2.6): Joint {
-  const doorAt = typeof input === 'function' ? input : () => input, [slow, rest] = [Math.min(takes * 0.55, room[0]), Math.min(takes * 0.45, room[1])], turn = Math.round(at * FPS) / FPS, power = 2.6;
+/** 机身绕着看出去的那根轴往右翻几弧度 */
+const roll = (pose: Pose, a: number): Pose => a ? {...pose, q: twice(pose.q, [0, 0, -Math.sin(a / 2), Math.cos(a / 2)])} : pose;
+/** 从 a 的朝向到 b 的朝向，绕着看出去的那根轴往右翻了几弧度 */
+const rollOf = (a: Q, b: Q) => { const [, , z, w] = twice([-a[0], -a[1], -a[2], a[3]], b); return -2 * Math.atan2(z, w); };
+/** 门没写哪边朝上，又要转着进去：里面先倒着放，转完才是正的 */
+const turnedOver = (door: Gate, a: number): Gate => { const {x, y} = frameOfSide(door.to); return door.to.up ? door : {...door, to: {...door.to, up: plus(plus([0, 0, 0], y, Math.cos(a)), x, -Math.sin(a))}}; };
+/** 穿过门：换之前冲到门跟前，换之后带着那股劲接着走。turns 是一路上往右翻几弧度 */
+function gate(at: number, room: [number, number], own: [Camera, Camera], input: Gate | ((t: number) => Gate), aspect: number, takes = 2.6, turns = 0): Joint {
+  const plain = typeof input === 'function' ? input : () => input, doorAt = turns ? (t: number) => turnedOver(plain(t), turns) : plain, [slow, rest] = [Math.min(takes * 0.55, room[0]), Math.min(takes * 0.45, room[1])], turn = Math.round(at * FPS) / FPS, power = 2.6;
   const fovAt = (t: number, a: number, b: number) => mixFov(a, b, softEase(turn - slow, turn + rest, t));
-  /** 停在离门多远，门正好铺满画面 */
-  const close = ({wide, high, round, clear}: Gate, fov: number) => { const tall = Math.tan((fov * Math.PI) / 360) * 1.05, [u, v] = [(tall * aspect * 2) / wide, (tall * 2) / high]; return (clear || 0.98) / (round ? Math.hypot(u, v) : Math.max(u, v)); };
+  /** 翻到几成：慢慢歪过去，过门前后最快，进来以后收得比起得长 */
+  const over = (t: number) => { const u = clamp01((t - turn + slow) / (slow + rest * 0.94)); return u ** 3 * (u * (u * 6 - 15) + 10); };
+  /** 停在离门多远，门正好铺满画面。过门时画面是歪着的，要照歪着的四个角来量 */
+  const [c, s] = [Math.abs(Math.cos(turns * over(turn))), Math.abs(Math.sin(turns * over(turn)))], close = ({wide, high, round, clear}: Gate, fov: number) => { const tall = Math.tan((fov * Math.PI) / 360) * 1.05, [u, v] = [(tall * (aspect * c + s) * 2) / wide, (tall * (aspect * s + c) * 2) / high]; return (clear || 0.98) / (round ? Math.hypot(u, v) : Math.max(u, v)); };
   const fovs = (t: number) => fovAt(t, own[0](t).fov, own[1](t).fov);
   const rush = (t: number, start: Pose): Pose => {
     const u = clamp01(1 - (turn - t) / slow), door = doorAt(t), {y, z} = frameOfSide(door), from = less(start.eye, door.at), fov = fovs(t), lean = softEase(0, 0.8, u);
@@ -142,22 +152,26 @@ function gate(at: number, room: [number, number], own: [Camera, Camera], input: 
     return {eye, q: facing(unit(less(look, eye)), unit(mix3(spin(start.q, [0, 1, 0]), y, lean))), far: Math.hypot(...less(look, eye)), fov};
   };
   const to = (t: number) => through(doorAt(t));
+  /** 一共翻多少，落定才是正的：照 turns 写的，差的那一点补上 */
+  const whole = !turns ? 0 : (() => { const short = rollOf(twice(to(turn).q, rush(turn, poseOf(full(own[0](turn)))).q), poseOf(full(own[1](turn + rest))).q) - turns; return turns + Math.atan2(Math.sin(short), Math.cos(short)); })();
   const land = (t: number): Pose => {
     // 冲到门跟前时一秒走多远，换成门里的尺寸，进来以后渐渐松掉
     const door = doorAt(turn), last = rush(turn, poseOf(full(own[0](turn)))), start = Math.hypot(...less(own[0](turn).eye, door.at)), near = Math.hypot(...less(last.eye, door.at));
-    const speed = ((power / slow) * Math.log(start / near)) * near, inner = to(turn), here = carry(inner, last), soft = rest * 0.45, gone = speed * inner.s * soft * (1 - Math.exp(-(t - turn) / soft)), next = poseOf(full(own[1](t)));
+    const speed = ((power / slow) * Math.log(start / near)) * near, inner = to(turn), here = roll(carry(inner, last), whole), soft = rest * 0.45, gone = speed * inner.s * soft * (1 - Math.exp(-(t - turn) / soft)), next = poseOf(full(own[1](t)));
     const eye = plus(here.eye, aheadOf(here), gone), u = softEase(0, 1, (t - turn) / rest);
-    return {...between({...here, eye, far: next.far}, next, u), fov: fovs(t)};
+    const on = between({...here, eye, far: next.far}, next, u);
+    // 翻着身进来的，带着那股劲直着冲过去：绕着看的那一点转，人会先往回退一截
+    return roll({...on, ...(turns ? {eye: mix3(eye, next.eye, u)} : {}), fov: fovs(t)}, whole * (over(t) - 1));
   };
   return {
     by: 'through', at: turn, turn, to,
-    before: (pose, t) => t <= turn - slow ? pose(t) : rush(t, poseOf(pose(t))),
+    before: (pose, t) => t <= turn - slow ? pose(t) : roll(rush(t, poseOf(pose(t))), whole * over(t)),
     after: (pose, t) => t >= turn + rest ? pose(t) : land(Math.max(turn, t)),
     opening(pose, t, within) {
       const door = doorAt(t), {melt = door.clear === 0 || door.drawn ? undefined : [0.3, 0.8]} = door;   // drawn 是那块面自己化，见 road.ts
       if ((melt || door.clear !== 0) && t < turn - slow) return undefined;
-      const seen = pose(), show = melt ? ease(melt[0], melt[1], coverOf(door, seen, aspect).fill) : 1, area = show > 0 ? areaOf(door, seen, aspect, within) : undefined;
-      return area && {door, show, area};
+      const seen = pose(), {fill} = coverOf(door, seen, aspect), show = melt ? ease(melt[0], melt[1], fill) : 1, area = show > 0 ? areaOf(door, seen, aspect, within) : undefined;
+      return area && {door, show, area, ...wavesOf(door, fill, t)};
     },
   };
 }
@@ -273,7 +287,7 @@ export function createFilm({scenes: rows, title, description, frame, voice, word
         const pose = (t: number, seen: number) => ({...full(camera(t, seen)), ...(over ? {over: over(t)} : {})});
         return {by: 'own', at: cut, turn: cut, before: (was, t) => ({...pose(t, Math.min(t, cut - 0.5 / FPS)), shot: was(t).shot}), after: (now, t) => ({...pose(t, Math.max(t, cut)), shot: now(t).shot})};
       }
-      if (typeof enter === 'object' && 'through' in enter) return gate(at, room, own, enter.through, aspect, enter.takes);
+      if (typeof enter === 'object' && 'through' in enter) return gate(at, room, own, enter.through, aspect, enter.takes, ((enter.spin ?? 0) * Math.PI) / 180);
       if (typeof enter === 'object' && 'same' in enter) { const [was, now] = enter.same, s = now.size / was.size; return pass(at, room, own, {s, q: SAME.q, p: plus(now.at, was.at, -s)}, 'same', enter.takes); }
       if (typeof enter === 'object' && 'flip' in enter) return flips(at, room, flipOf(enter.flip), enter.takes ?? takesOf(enter.flip));
       if (typeof enter === 'object' && 'slam' in enter) return slams(at, room, enter);
