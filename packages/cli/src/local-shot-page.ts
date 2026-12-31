@@ -48,13 +48,19 @@ function secondsOf(item) {
 const left = window.promptframeLocalShotLeft ??= {compiled: new Set()};
 let host, size = '';
 async function open(width, height) {
+  // A restored context cannot use or delete objects from its predecessor. Let the existing retry open a fresh page.
+  if (left.lost) throw new Error('graphics context lost');
   if (size === width + 'x' + height) return;
   if (host?.resize) host.resize(width, height);
   else {
     const {host: old, renderer} = left;
     left.host = host = undefined;
     old?.dispose(true);
-    if (!renderer) { left.canvas?.remove(); left.canvas = document.body.appendChild(document.createElement('canvas')); }
+    if (!renderer) {
+      left.canvas?.remove();
+      left.canvas = document.body.appendChild(document.createElement('canvas'));
+      left.canvas.addEventListener('webglcontextlost', () => { left.lost = true; }, {once: true});
+    }
     [left.canvas.width, left.canvas.height] = [width, height];
     left.host = host = await createLocalHost(left.canvas, width, height, defaultProps, undefined, renderer);
     left.renderer = host.renderer;      // projects from before 0.1.115 keep theirs to themselves
@@ -132,7 +138,7 @@ window.promptframeLocalShot = {
     // Counted as used once more, a compiled material outlives the world it was made for: compiling is the slow part of a first frame.
     for (const program of left.renderer?.info.programs ?? []) if (!left.compiled.has(program)) { left.compiled.add(program); program.usedTimes += 1; }
     const info = gl.getExtension('WEBGL_debug_renderer_info');
-    if (gl.isContextLost()) throw new Error('graphics context lost');
+    if (left.lost || gl.isContextLost()) throw new Error('graphics context lost');
     const result = {sheet: await encode(sheet, 'image/jpeg'), pictures, renderer: info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '', refused, seconds};
     step('sheet');
     return result;
