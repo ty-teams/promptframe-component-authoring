@@ -5,29 +5,39 @@
  *   node tools/checkup.mjs 草稿.mp4 --pace                  # 多列节奏：每个镜头多长，每隔两秒多亮、动多少、声音多大
  *   node tools/checkup.mjs 草稿.mp4 --pace 3.2,5.87         # 再看这几个时刻，画面最大的一跳和声音最陡的一下各差几帧
  *   node tools/checkup.mjs 草稿.mp4 --phone 3.2,8,15        # 这几个时刻缩到手机那么大拼成一张图，看字幕和画面里的字读不读得清
+ *   node tools/checkup.mjs 新.mp4 --before 旧.mp4           # 先说两版差在哪几秒、从哪一秒起错开，再出一张图，变得最多的几处上旧下新对着看
+ *   node tools/checkup.mjs 草稿.mp4 --sheet                 # 出审片图：密帧、响度、旁白画在同一条时间轴上，短片一行十秒
  *
  * 列出：一闪而过的画面、忽明忽暗的段落、黑白和没内容的帧、几乎不动的段落、硬切和突变的位置、声音的响度和最长的一段无声。
  * 片里有旁白时，再一行一句列出旁白比底下的音乐和环境声高多少，句子的时间从 dist/cues.json 读，出草稿前跑过 plan.mjs 就有。
  * 帧号从 0 数，和拍图的帧号一致。只用机器上的 ffmpeg，两三分钟的片子十几秒看完。
  *
+ * 两版对着看时，重新压缩、换了清晰度不算变；画面里比三十分之一屏还小、又很淡的改动看不出来。
+ *
  * 它看不出来的：很小的东西没了几帧（1080p 里不到两百个像素宽）；小东西冒出来一下，雨点、枪火也这样，分不开；镜头正在猛甩时的闪；整幅只忽闪一点点（亮度差不到百分之三）；颜色慢慢变错。
  */
 import {spawn} from 'node:child_process';
 import {existsSync, readFileSync} from 'node:fs';
+import {availableParallelism} from 'node:os';
+import {differ as versus, ear, framed, halve, pairs, plot, review} from './sheets.mjs';
 
 const stop = text => { console.error(text); process.exit(1); };
 const file = process.argv[2];
-if (!file) stop('用法：node tools/checkup.mjs 草稿.mp4 [--pace [秒,秒]] [--phone 秒,秒]');
+if (!file) stop('用法：node tools/checkup.mjs 草稿.mp4 [--pace [秒,秒]] [--phone 秒,秒] [--before 旧.mp4] [--sheet]');
 /** 没写是 undefined，写了就是后面那串秒数 */
 const moments = name => {
   const at = process.argv.indexOf(`--${name}`), list = process.argv[at + 1] ?? '';
   return at < 0 ? undefined : list.startsWith('--') ? [] : list.split(',').filter(Boolean).map(Number).filter(Number.isFinite);
 };
-const [pace, phone] = [moments('pace'), moments('phone')];
+const [pace, phone, sheet] = [moments('pace'), moments('phone'), moments('sheet')];
+const before = process.argv.includes('--before') ? process.argv[process.argv.indexOf('--before') + 1] : undefined;
+if (process.argv.includes('--before') && !existsSync(before ?? '')) stop(`--before 后面写旧的那份：没找到 ${before ?? '文件名'}`);
 
-/** 跑一条命令。take 一块块接住画面，不写就把打印的字收回来 */
-const run = (name, args, take) => new Promise(done => {
-  const child = spawn(name, args, {stdio: ['ignore', 'pipe', 'pipe']});
+/** 跑一条命令。take 一块块接住画面，不写就把打印的字收回来；also 接第二路画面，input 是喂进去的 */
+const run = (name, args, take, {also, input} = {}) => new Promise(done => {
+  const child = spawn(name, args, {stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe', ...(also ? ['pipe'] : [])]});
+  child.stdin?.on('error', () => {}).end(input);
+  child.stdio[3]?.on('data', also);
   let [out, log] = ['', ''];
   child.on('error', () => stop(`这台机器上没有 ${name}。装好 ffmpeg 再跑：Mac 用 brew install ffmpeg，Windows 用 winget install ffmpeg，Linux 用 apt install ffmpeg。`));
   child.stdout.on('data', take ?? (part => { out += part; }));
@@ -55,7 +65,7 @@ const second = Math.round(fps);
 const kept = Array.from({length: second + 1}, () => new Uint8Array(wide * tall * 3));   // 只留最近一秒，片子再长也不占内存
 const change = Array.from({length: MOST + 2}, () => []);   // change[k][t]：第 t 帧和它前面第 k 帧，每格差多少，0 到 255
 const [alike, blank, still, detail, glow] = [[], [], [], [], []];   // detail[t]：第 t 帧每格里明暗起伏多大，有没有东西看它；glow[t]：整幅平均多亮
-let [count, filled] = [0, 0];
+let count = 0;
 
 const cellOf = (x, y) => Math.floor(y / CELL) * cols + Math.floor(x / CELL);
 const differ = (now, before) => {
@@ -87,8 +97,10 @@ const look = now => {
   const light = sum.map(x => x / (CELL * CELL));
   return {light, peak, rough: square.map((x, i) => Math.sqrt(Math.max(0, x / (CELL * CELL) - light[i] ** 2)))};
 };
+const small = [];   // 每帧的小图，两版对着看时才留
 const see = () => {
   const now = kept[count % kept.length];
+  if (before) small.push(halve(now, wide, tall));
   const back = k => kept[(count - k) % kept.length];
   for (let k = 1; k < change.length; k += 1) change[k].push(count >= k ? differ(now, back(k)) : new Float32Array(cells));
   alike.push(count ? outline(now, back(1)) : 1);
@@ -109,6 +121,9 @@ const power = [];   // 每帧声音的能量，量节奏时才用
 const fine = [];    // 每 20 毫秒声音的能量，量旁白时才用
 const [RATE, HOP, FINE] = [24000, Math.round(24000 / fps), 480];
 let [energy, got, spare, sip, sipped] = [0, 0, Buffer.alloc(0), 0, 0];
+const [RATIO, THREADS] = [`scale=${wide}:${tall}:flags=area`, ['-threads', String(Math.min(4, availableParallelism()))]];
+const [hear, hearOld, old] = [ear(RATE, HOP), ear(RATE, HOP), []];
+const shown = [], grid = sheet && plot(video, Number(video.duration) || 60);
 const listen = part => {
   const all = Buffer.concat([spare, part]), bytes = all.length - (all.length % 4);
   for (let i = 0; i < bytes; i += 4) {
@@ -120,19 +135,15 @@ const listen = part => {
   }
   spare = all.subarray(bytes);
 };
+const raw = ['-f', 'rawvideo', '-pix_fmt', 'rgb24'], sound = (from, take) => run('ffmpeg', ['-nostdin', '-v', 'error', '-i', from, '-map', '0:a:0?', '-f', 'f32le', '-ac', '1', '-ar', String(RATE), '-'], take);
 const [seen, heard] = await Promise.all([
-  run('ffmpeg', ['-nostdin', '-v', 'error', '-i', file, '-map', '0:v:0', '-vf', `scale=${wide}:${tall}:flags=area,setpts=N/${fps}/TB`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], part => {
-    for (let at = 0; at < part.length;) {
-      const now = kept[count % kept.length];
-      const many = Math.min(part.length - at, now.length - filled);
-      now.set(part.subarray(at, at + many), filled);
-      at += many;
-      filled += many;
-      if (filled === now.length) { filled = 0; see(); }
-    }
-  }),
+  run('ffmpeg', ['-nostdin', '-v', 'error', ...THREADS, '-i', file, '-filter_complex', `[0:v:0]split=${grid ? 2 : 1}[a]${grid ? '[b]' : ''};[a]${RATIO},setpts=N/${fps}/TB[small]${grid
+    ? `;[b]select='gte(n,ceil(selected_n*${grid.every * fps}))',scale=${grid.w}:${grid.h}:flags=area,setpts=N/${fps}/TB[row]` : ''}`,
+  '-map', '[small]', ...raw, 'pipe:1', ...(grid ? ['-map', '[row]', ...raw, 'pipe:3'] : [])], framed(wide * tall * 3, now => { kept[count % kept.length].set(now); see(); }), grid ? {also: framed(grid.size, one => shown.push(one.slice()))} : {}),
   audio && run('ffmpeg', ['-nostdin', '-hide_banner', '-i', file, '-map', '0:a:0', '-af', 'silencedetect=noise=-60dB:d=0.3,ebur128=framelog=verbose', '-f', 'null', '-']),
-  audio && (pace || spoken.length) && run('ffmpeg', ['-nostdin', '-v', 'error', '-i', file, '-map', '0:a:0', '-f', 'f32le', '-ac', '1', '-ar', String(RATE), '-'], listen),
+  audio && (pace || sheet || before || spoken.length) && sound(file, part => { listen(part); if (before) hear.take(part); }),
+  before && run('ffmpeg', ['-nostdin', '-v', 'error', ...THREADS, '-i', before, '-map', '0:v:0', '-vf', `fps=${fps},${RATIO}`, ...raw, '-'], framed(wide * tall * 3, now => old.push(halve(now, wide, tall)))),
+  before && sound(before, hearOld.take),
 ]);
 if (!count) stop(`画面读不出来。${lastLine(seen.log)}`);
 
@@ -309,6 +320,14 @@ else if (audio && spoken.length) {
   lines.push([`旁白比底声高多少，${rows.length} 句：`, ...rows].join('\n  '));
 }
 
+if (before) {
+  if (!old.length) stop(`打不开 ${before}，或者里面没有画面。`);
+  const [w, h] = [wide >> 1, tall >> 1], cell = CELL >> 1, squares = {cells, cols, rows, each: cell * cell, of: Array.from({length: w * h}, (_, p) => Math.floor(Math.floor(p / w) / cell) * cols + Math.floor((p % w) / cell))};
+  const {lines: found, picks} = versus({frames: small, sound: hear.rows}, {frames: old, sound: hearOld.rows}, squares, fps, place);
+  console.log(found.join('\n'));
+  if (picks.length) console.log(`对着看的图：${await pairs(run, picks, {file, before, video, grid: squares, fps, name: `${file.replace(/\.[^.]*$/, '')}-对比.jpg`})}`);
+  console.log('');
+}
 console.log(`${total.toFixed(1)} 秒，${count} 帧，${video.width}×${video.height}，每秒 ${Number(fps.toFixed(2))} 帧\n${lines.join('\n')}`);
 
 if (pace) {
@@ -336,4 +355,9 @@ if (phone?.length) {
   const sheet = `${file.replace(/\.[^.]*$/, '')}-手机大小.jpg`;
   const made = await run('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-i', file, '-vf', `select='${frames.map(t => `eq(n\\,${t})`).join('+')}',scale=390:-2:flags=area,tile=${across}x${Math.ceil(frames.length / across)}:padding=8`, '-frames:v', '1', '-q:v', '2', sheet]);
   console.log(made.code ? `手机大小的图没拼成：${lastLine(made.log)}` : `手机大小的图：${sheet}，从左到右是第 ${frames.join('、')} 帧，一格宽 390，按原尺寸看`);
+}
+if (sheet) {
+  const said = cues && Math.abs(cues.seconds - total) <= 0.5 ? spoken : [];
+  const files = await review(run, {frames: shown, power, cuts: jumps.filter(isCut), spoken: said, total, fps, name: `${file.replace(/\.[^.]*$/, '')}-审片图.jpg`}, grid);
+  console.log(`审片图：${files.join('、')}`);
 }
